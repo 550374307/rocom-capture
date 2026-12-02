@@ -127,3 +127,7 @@
 .egg-parent-txt { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .egg-parent-ph2 { font-size: 12px; color: var(--fg-dim); padding-left: 2px; }
 .egg-amb { color: var(--gold); }
+
+/* 从背包页跳来时的 itemId 过滤提示(见 EggList.jsx) */
+.eggs-filter-tip { display: flex; align-items: center; gap: 10px; padding: 6px 12px; margin-bottom: 8px;
+  background: #4f8ef718; border: 1px solid #4f8ef744; border-radius: 8px; font-size: 12px; }

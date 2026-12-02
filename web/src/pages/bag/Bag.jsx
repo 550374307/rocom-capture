@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useContext, useMemo } from 'react'
 import { getBag } from '../../api'
 import { AccountContext } from '../../context'
+import { Link } from 'react-router-dom'
 
 // 背包页(二开新增)。
 // 数据来自 /api/bag(后端从 0x1344 ZONE_GET_BAG_ITEM_INFO_BY_PAGE_RSP 解析落库),
@@ -118,6 +119,22 @@ export default function Bag() {
                   {it.num > 1 && <span className="bag-item-num">×{fmtNum(it.num)}</span>}
                 </div>
                 <div className="bag-item-name">{it.name || ('物品#' + it.itemId)}</div>
+                {/* 精灵果实:直接显示这枚果实能吸引的精灵 */}
+                {it.fruitPets && it.fruitPets.length > 0 ? (
+                  <div className="bag-fruit-pets" title={'能吸引: ' + it.fruitPets.join('、')}>
+                    {it.fruitPets.slice(0, 2).join(' / ')}{it.fruitPets.length > 2 ? ' 等' + it.fruitPets.length + '种' : ''}
+                  </div>
+                ) : null}
+                {/* 精灵蛋:显示异色/炫彩/孵化状态,点击跳到精灵蛋页 */}
+                {it.egg ? (
+                  <Link className="bag-egg-link" to={'/eggs?itemId=' + it.itemId}
+                    title={'关联精灵蛋: ' + (it.egg.species || '?') + ' 共' + it.egg.count + '个'}>
+                    {it.egg.shiny ? <span className="bag-tag shiny">异色</span> : null}
+                    {it.egg.colorful ? <span className="bag-tag colorful">炫彩</span> : null}
+                    {it.egg.hatching ? <span className="bag-tag hatching">孵化中</span> : null}
+                    <span className="bag-egg-go">蛋 Tab ›</span>
+                  </Link>
+                ) : null}
                 <div className="bag-item-type">{it.typeName}</div>
               </div>
             ))}

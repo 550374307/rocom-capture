@@ -64,6 +64,9 @@ func (s *Server) handleBattleRounds(w http.ResponseWriter, r *http.Request) {
 						}
 					}
 					pd.Actions = append(pd.Actions, nd.Actions...)
+					// 动作里引用的 petId 若不在 pets 中(如同一敌方的不同 battlePetId),
+					// 用同侧已有宠物补齐,避免前端显示「宠402」。
+					fillMissingPets(pd)
 					// 合并后重新归零:新帧的 deadInfo 可能指向已存在的宠物
 					dead := map[int64]bool{}
 					for _, act := range pd.Actions {
@@ -263,4 +266,46 @@ func cleanDesc(s string) string {
 		b.WriteByte(s[i])
 	}
 	return b.String()
+}
+
+// fillMissingPets 把动作里引用但 pets 缺失的 petId 补上(副本,species 沿用同侧同名宠物)。
+func fillMissingPets(d *RoundDetail) {
+	if d == nil || len(d.Pets) == 0 {
+		return
+	}
+	have := map[int64]bool{}
+	for _, p := range d.Pets {
+		have[p.PetID] = true
+	}
+	// 收集动作里引用的 id
+	need := map[int64]bool{}
+	for _, a := range d.Actions {
+		if a.Caster != 0 {
+			need[a.Caster] = true
+		}
+		if a.Target != 0 {
+			need[a.Target] = true
+		}
+	}
+	for id := range need {
+		if have[id] {
+			continue
+		}
+		// 找同侧模板:id>=300 视为敌方
+		var tpl *RoundPet
+		for i := range d.Pets {
+			p := &d.Pets[i]
+			isEnemy := p.IsEnemy || p.PetID >= 400 || p.PetID >= 300
+			if isEnemy == (id >= 300) {
+				tpl = p
+				break
+			}
+		}
+		if tpl == nil {
+			continue
+		}
+		cp := *tpl
+		cp.PetID = id
+		d.Pets = append(d.Pets, cp)
+	}
 }

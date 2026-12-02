@@ -92,3 +92,67 @@ FROM bag_item WHERE account=? ORDER BY type,item_id,gid`, sc.account)
 }
 
 var _ = json.Marshal
+
+// EggBrief 是背包里某 item_id 的蛋关联信息(供背包页联动「精灵蛋」Tab)。
+type EggBrief struct {
+	ItemID   int64  `json:"itemId"`
+	Count    int    `json:"count"`
+	Species  string `json:"species,omitempty"`
+	Hatching bool   `json:"hatching"`
+	Shiny    bool   `json:"shiny"`
+	Colorful bool   `json:"colorful"`
+	TypeName string `json:"typeName,omitempty"`
+	Family   string `json:"family,omitempty"`
+}
+
+// EggsByItemID 按 item_id 汇总本账号的蛋,供背包页把蛋关联到「精灵蛋」Tab。
+//
+// 关联键就是 item_id(背包物品的 item_id 与 eggs 表的 item_id 同源)。
+// shiny/colorful 从 eggs.data 的 JSON 里读(shiny / colorful 两个布尔字段,
+// 由 pet.EggView 序列化时写入);typeName 是品类名(异色精灵蛋 / 炫彩精灵蛋)。
+func (sc *Scoped) EggsByItemID() (map[int64]*EggBrief, error) {
+	rows, err := sc.rdb.Query(`SELECT item_id, species, hatching, data FROM eggs WHERE account=?`, sc.account)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*EggBrief{}
+	for rows.Next() {
+		var itemID int64
+		var species, data string
+		var hatching int
+		if err := rows.Scan(&itemID, &species, &hatching, &data); err != nil {
+			return nil, err
+		}
+		b := out[itemID]
+		if b == nil {
+			b = &EggBrief{ItemID: itemID}
+			out[itemID] = b
+		}
+		b.Count++
+		if b.Species == "" {
+			b.Species = species
+		}
+		if hatching != 0 {
+			b.Hatching = true
+		}
+		var v struct {
+			Shiny    bool   `json:"shiny"`
+			Colorful bool   `json:"colorful"`
+			TypeName string `json:"typeName"`
+			Parents  any    `json:"parents"`
+		}
+		if data != "" && json.Unmarshal([]byte(data), &v) == nil {
+			if v.Shiny {
+				b.Shiny = true
+			}
+			if v.Colorful {
+				b.Colorful = true
+			}
+			if b.TypeName == "" {
+				b.TypeName = v.TypeName
+			}
+		}
+	}
+	return out, rows.Err()
+}

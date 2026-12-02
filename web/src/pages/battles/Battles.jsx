@@ -81,7 +81,7 @@ function PetCard({ p, side }) {
             {buffs.slice(0, 4).map((b, i) => (
               <span key={i} className={'b-buff ' + (b.type === 2 ? 'neg' : b.type === 3 ? 'sp' : 'pos')} title={b.name || ('buff ' + b.id)}>
                 {b.icon ? <img src={b.icon} alt="" draggable={false} /> : null}
-                {b.name || (b.icon ? null : b.id)}
+                {b.name || (b.icon ? null : '?')}
               </span>
             ))}
             {buffs.length > 4 && <span className="b-buff more">+{buffs.length - 4}</span>}
@@ -94,9 +94,20 @@ function PetCard({ p, side }) {
 
 // ActionRow 技能动作行(带图标)
 function ActionRow({ a, pets }) {
+  // 动作里的 id 可能不在本回合 pets 里(如敌方 401 已倒下、动作仍指向 402),
+  // 回退:先找 pets 同侧宠物,再退回「敌方/我方」泛称。
   const nameOf = (id) => {
     const p = (pets || []).find((x) => x.petId === id)
-    return p ? (p.species || '宠' + id) : '宠' + id
+    if (p && p.species) return p.species
+    // 敌方(>=400 或 isEnemy)且本回合只有一个敌方单位时,用它的名字
+    const enemyPets = (pets || []).filter((x) => x.isEnemy || x.petId >= 400)
+    if ((id >= 400 || id >= 300) && enemyPets.length >= 1) {
+      const e = enemyPets[0]
+      if (e.species) return e.species
+    }
+    const minePets = (pets || []).filter((x) => !x.isEnemy && x.petId < 400)
+    if (id < 400 && minePets.length >= 1 && minePets[0].species) return minePets[0].species
+    return p && p.species ? p.species : '宠' + id
   }
   if (a.type === 'skillCast') {
     return (
@@ -124,7 +135,7 @@ function ActionRow({ a, pets }) {
     )
   }
   const labels = {
-    buffChange: () => <>{a.buffIcon ? <img className='b-buff-ico' src={a.buffIcon} alt='' draggable={false} /> : null}<b>{nameOf(a.target)}</b> 获得 {a.buffName || ('buff#' + (a.buffId || ''))}{a.buffType === 2 ? '（负面）' : ''}</>,
+    buffChange: () => { const bn = a.buffName || (a.buffIcon ? '' : '状态'); return <>{a.buffIcon ? <img className='b-buff-ico' src={a.buffIcon} alt='' draggable={false} /> : null}<b>{nameOf(a.target)}</b> 获得 {bn || ''}{a.buffType === 2 ? '（负面）' : ''}</> },
     deadInfo: () => <><b>{nameOf(a.target)}</b> 倒下</>,
     healInfo: () => <><b>{nameOf(a.target)}</b> 回复生命</>,
     changePet: () => <>换宠 → <b>{nameOf(a.target)}</b></>,

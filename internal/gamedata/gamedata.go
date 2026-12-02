@@ -47,9 +47,11 @@ type DB struct {
 	campNames    map[uint32]string
 	bagItems     map[uint32]BagItemInfo
 	gatherNpcs   map[int32]GatherNpc
+	petFruits    map[uint32]PetFruit
 	bagTypes     map[int32]string
 	skillInfo    map[uint32]SkillInfo
 	buffNames    map[uint32]BuffName
+	buffTypes    map[uint32]string
 	exploreTypes map[uint32]string
 	glass        glassData              // 炫彩外观与色卡素材(见 Glass / GlassDesc)
 	evoIndex     map[uint32][]uint32    // 进化链分组 -> 该链各 petbase_id
@@ -316,9 +318,11 @@ func Load() (*DB, error) {
 		campNames:    loadCampNames(),
 		bagItems:     loadBagItems(),
 		gatherNpcs:   loadGatherNpcs(),
+		petFruits:    loadPetFruits(),
 		bagTypes:     loadBagTypes(),
 		skillInfo:    loadSkillInfo(),
 		buffNames:    loadBuffNames(),
+		buffTypes:    loadBuffTypes(),
 		exploreTypes: loadExploreTypes(),
 		nestFurn:     nestFurn,
 	}, nil
@@ -419,4 +423,22 @@ func loadBuffNames() map[uint32]BuffName {
 func (db *DB) SkillInfoOf(skillID uint32) (SkillInfo, bool) {
 	v, ok := db.skillInfo[skillID]
 	return v, ok
+}
+
+// BuffTypeName 返回 buff 类别中文名(1增益 2减益 3其他 4印记 5特性)。
+func (db *DB) BuffTypeName(t uint32) string { return db.buffTypes[t] }
+
+// loadBuffTypes 从 embed 的 buff_types.json 读 id 到类别名。
+func loadBuffTypes() map[uint32]string {
+	var raw map[string]struct {
+		N string `json:"name"`
+	}
+	_ = json.Unmarshal(buffTypesRaw, &raw)
+	out := make(map[uint32]string, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			out[uint32(id)] = v.N
+		}
+	}
+	return out
 }

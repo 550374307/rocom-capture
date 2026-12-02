@@ -6,6 +6,7 @@ import { PetDetailModal } from '../../components/PetDetailModal'
 import { fmtTime, pctHot, voiceHot } from '../../utils/format'
 import { Marks, Gender } from '../../components/badges'
 import { hatchProgress } from './hatch'
+import { useSearchParams } from 'react-router-dom'
 
 // 精灵蛋页面:左栏孵蛋器(3x3 九宫格,点中一颗在下方看卡片)、右栏背包(其余的,每行六个,
 // 同游戏内布局)。不分标签页——在孵的蛋本来就不出现在背包格子里
@@ -21,6 +22,10 @@ const HATCH_SLOTS = 9
 
 export default function EggList() {
   const account = useContext(AccountContext)
+  // 从背包页跳过来时带 ?itemId=,只显示该 item 的蛋(联动查看)。
+  const [sp, setSp] = useSearchParams()
+  const itemFilter = sp.get('itemId') || ''
+  const clearItemFilter = () => { const n = new URLSearchParams(sp); n.delete('itemId'); setSp(n, { replace: true }) }
   const [sort, setSort] = useState('quality')
   const [order, setOrder] = useState('desc')
   const [search, setSearch] = useState('')
@@ -41,14 +46,25 @@ export default function EggList() {
     return () => clearInterval(id)
   }, [])
 
-  const hatching = data.eggs.filter((e) => e.hatching)
-  const bag = data.eggs.filter((e) => !e.hatching)
+  // 背包传来的 itemId 过滤(按 String 比较,后端 itemId 是数字)
+  const srcEggs = itemFilter
+    ? data.eggs.filter((e) => String(e.itemId) === String(itemFilter))
+    : data.eggs
+  const hatching = srcEggs.filter((e) => e.hatching)
+  const bag = srcEggs.filter((e) => !e.hatching)
   const slots = Math.max(HATCH_SLOTS, hatching.length)
   // 九宫格里点中的那颗:按 gid 记(gid 唯一,重拉列表后仍能对上;它破壳了就回落到第一颗)
   const sel = hatching.find((e) => e.gid === selGid) || hatching[0] || null
 
   return (
     <div className="eggs-page">
+      {/* 从背包页点蛋跳来时带 ?itemId=,这里给一条可清除的提示,避免以为蛋列表变少了。 */}
+      {itemFilter ? (
+        <div className="eggs-filter-tip">
+          正在查看背包物品 <b>#{itemFilter}</b> 关联的 {srcEggs.length} 颗蛋
+          <button className="btn" onClick={clearItemFilter}>显示全部</button>
+        </div>
+      ) : null}
       {/* 两栏的标题都是 eggs-cols 的直接子级(同一网格行),行高一致,两栏的卡片才从同一条
           基线开始;标题若各自塞回栏内,右栏被搜索框撑高就会比左栏低一截(见 eggs.css)。 */}
       <div className="eggs-cols">

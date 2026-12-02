@@ -15,6 +15,9 @@ import (
 //go:embed data/skill_full.json
 var skillFullRaw []byte
 
+//go:embed data/pet_fruits.json
+var petFruitsRaw []byte
+
 //go:embed data/gather_npcs.json
 var gatherNpcsRaw []byte
 
@@ -26,6 +29,10 @@ var bagTypesRaw []byte
 
 //go:embed data/buff_full.json
 var buffFullRaw []byte
+
+//go:embed data/buff_types.json
+var buffTypesRaw []byte
+
 //go:embed data/camp_names.json
 var campNamesRaw []byte
 
@@ -111,6 +118,34 @@ func loadGatherNpcs() map[int32]GatherNpc {
 	for k, v := range raw {
 		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
 			out[int32(id)] = GatherNpc{Name: v.Name, ItemName: v.Item, Quality: v.Quality}
+		}
+	}
+	return out
+}
+
+// PetFruit 是精灵果实的展示信息:能吸引哪些精灵(OWL_PET_FRUIT_CONF)。
+type PetFruit struct {
+	Pets []string // 能吸引的精灵名
+	Icon string   // 图标文件名
+}
+
+// PetFruitInfo 返回果实对应的精灵列表;ok=false 表示不是果实或未配置。
+func (db *DB) PetFruitInfo(itemID uint32) (PetFruit, bool) {
+	v, ok := db.petFruits[itemID]
+	return v, ok
+}
+
+// loadPetFruits 从 embed 的 pet_fruits.json 读果实 → 吸引的精灵。
+func loadPetFruits() map[uint32]PetFruit {
+	var raw map[string]struct {
+		Pets []string `json:"pets"`
+		Icon string   `json:"f"`
+	}
+	_ = json.Unmarshal(petFruitsRaw, &raw)
+	out := make(map[uint32]PetFruit, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			out[uint32(id)] = PetFruit{Pets: v.Pets, Icon: v.Icon}
 		}
 	}
 	return out
