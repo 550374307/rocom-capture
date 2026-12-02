@@ -1,7 +1,10 @@
 package pipeline
 
 import (
+	"log"
+
 	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/whoisnian/rocom-capture/internal/store"
 	"github.com/whoisnian/rocom-parse/capture"
 )
 
@@ -22,7 +25,10 @@ type GatherActor struct {
 	Name    string  `json:"name"`
 	Item    string  `json:"item"`
 	Quality int32   `json:"quality"`
-	U       float64 `json:"u"` // 底图归一化坐标(同 POI)
+	U       float64 `json:"u"`
+	X       int32   `json:"x"`
+	Y       int32   `json:"y"`
+	Z       int32   `json:"z,omitempty"` // 底图归一化坐标(同 POI)
 	V       float64 `json:"v"`
 }
 
@@ -53,10 +59,23 @@ func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte) {
 			ActorID: a.ActorID, CfgID: a.CfgID,
 			Name: info.Name, Item: info.ItemName, Quality: info.Quality,
 			U: u, V: v,
+			X: a.Pos.X, Y: a.Pos.Y, Z: a.Pos.Z,
 		})
 	}
 	if len(added) == 0 {
 		return
+	}
+	// 落库:采集点坐标累积成表,供自动采矿脚本查询(见 docs/SCRIPT_API.md)。
+	pts := make([]store.GatherPoint, 0, len(added))
+	for _, g := range added {
+		pts = append(pts, store.GatherPoint{
+			SceneResID: res, ActorID: g.ActorID, CfgID: g.CfgID,
+			Name: g.Name, Item: g.Item, Quality: g.Quality,
+			X: g.X, Y: g.Y, Z: g.Z,
+		})
+	}
+	if err := p.st.UpsertGatherPoints(pts); err != nil {
+		log.Printf("采集点落库失败: %v", err)
 	}
 	p.srv.Hub().Broadcast("gather", acc, map[string]any{
 		"scene": res,

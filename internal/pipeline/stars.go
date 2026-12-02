@@ -309,6 +309,9 @@ func (p *Pipeline) sweepStars(conn, acc string, res int32, x, y, z int32, now ti
 func (p *Pipeline) onSceneSnapshot(m capture.Message, acc string) {
 	// 家园快照同走这条(0x014a 里的 home_info + 小窝实体),见 pipeline/home.go。
 	p.onHomeSnapshot(m.Session, acc, m.AppBody, p.conn(m.Session).res)
+	// 采集点落库放在 stars 守卫之前:回放/未初始化 stars 的场景里 
+	// cs.stars 可能为 nil,但采集物坐标同样值得记录。
+	p.observeGathers(m, acc, m.AppBody)
 	cs := p.conns[m.Session]
 	if cs == nil || cs.stars == nil {
 		return
@@ -323,7 +326,6 @@ func (p *Pipeline) onSceneSnapshot(m capture.Message, acc string) {
 	ts.snapAt = m.Time
 	p.saveStars(acc, states)
 	p.observeWilds(m.Session, acc, m.AppBody, m.Time, true) // 快照里的野生宠物同批收下
-	p.observeGathers(m, acc, m.AppBody)                 // 快照里的可采集物(矿物/果树)
 }
 
 // onPendantReq 记录 c2s 挂件交互(触碰石像上浮现的星):请求直接带石像刷新行 id,

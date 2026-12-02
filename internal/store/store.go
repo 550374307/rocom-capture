@@ -272,6 +272,23 @@ CREATE TABLE IF NOT EXISTS map_route (
 );
 CREATE INDEX IF NOT EXISTS idx_map_route_scene ON map_route(account, scene_res_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_map_route_code ON map_route(share_code) WHERE share_code IS NOT NULL;
+-- 采集点坐标(二开新增):采集物属于场景实体,配置表只有分类没有坐标,
+-- 坐标只能从进场景快照(0x014a)与 AOI 进入通知(0x0414/0x0413)的 ActorInfo 里抓。
+-- 同一 actor 会重复出现,按 (scene_res_id, actor_id) 去重;场景重进时 actor_id 可能变,
+-- 故同一采集点会有多条记录,查询时按 cfg_id + 坐标近似归并(见 GatherPointsNear)。
+CREATE TABLE IF NOT EXISTS gather_point (
+  scene_res_id INTEGER NOT NULL,
+  actor_id INTEGER NOT NULL,
+  cfg_id INTEGER NOT NULL,
+  name TEXT, item TEXT, quality INTEGER,
+  x INTEGER, y INTEGER, z INTEGER,
+  layer_id INTEGER,
+  seen_at INTEGER,
+  PRIMARY KEY(scene_res_id, actor_id)
+);
+CREATE INDEX IF NOT EXISTS idx_gather_scene ON gather_point(scene_res_id, cfg_id);
+CREATE INDEX IF NOT EXISTS idx_gather_xy ON gather_point(scene_res_id, x, y);
+
 
 
 `)

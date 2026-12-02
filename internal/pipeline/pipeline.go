@@ -35,6 +35,9 @@ type Pipeline struct {
 	// LOGIN_RSP 时解析 user_id 建映射。登录回包自身也带背包/队伍/奖牌快照,须先登记再归属。
 	// 从库中预热已知映射:配合会话密钥缓存,抓包服务重启后无需再等登录回包即可归属消息。
 	connAccount map[string]string
+	// forceAcc 非空时,所有消息都归到这个账号(离线回放: pcap 常从会话中途开始,
+	// 没有登录包就无从归属,全靠它)。
+	forceAcc string
 	conns       map[string]*connState
 	accts       map[string]*acctState
 }
@@ -149,7 +152,10 @@ func (p *Pipeline) handle(m capture.Message) {
 	}
 	acc := p.connAccount[m.Session]
 	if acc == "" {
-		return // 尚未见到该连接的登录(无法归属 user_id),丢弃
+		if p.forceAcc == "" {
+			return // 尚未见到该连接的登录(无法归属 user_id),丢弃
+		}
+		acc = p.forceAcc // 离线回放: 无登录包也能归属
 	}
 
 	// 去抖中的层变化需要「过一会儿再看一眼」才能采纳,而玩家可能站着不动、迟迟没有下一个移动包。
@@ -244,3 +250,6 @@ func uidFromAcc(acc string) (uint32, bool) {
 	}
 	return uint32(v), true
 }
+
+// SetForceAccount 设置强制归属账号(离线回放用)。
+func (p *Pipeline) SetForceAccount(acc string) { p.forceAcc = acc }
