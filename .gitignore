@@ -1,5 +1,7 @@
 # 游戏数据生成物(make gamedata 从 rocom-parse 生成,见 Makefile)
-/internal/gamedata/data/
+# 注意:不能用目录忽略(/internal/gamedata/data/),否则 ! 白名单对目录内文件无效;逐文件忽略才能保留二开的静态表
+/internal/gamedata/data/names.json
+/internal/gamedata/data/img/
 /internal/pb/
 
 # 本机联调 rocom-parse 用的 workspace(go work init . ../rocom-parse)
