@@ -1,0 +1,17 @@
+[Unit]
+Description=rocom 全量 pcap 抓包(游戏流量,离线回放用)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=IFACE=eth0
+Environment=PORT=8195
+Environment=OUT=/opt/rocom/pcap
+ExecStart=/usr/local/bin/rocom-capture-pcap
+Restart=always
+RestartSec=5
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

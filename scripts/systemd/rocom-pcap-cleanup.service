@@ -1,0 +1,8 @@
+[Unit]
+Description=清理 rocom pcap 磁盘占用
+
+[Service]
+Type=oneshot
+Environment=OUT=/opt/rocom/pcap
+Environment=LIMIT_MB=20480
+ExecStart=/usr/local/bin/rocom-pcap-cleanup
