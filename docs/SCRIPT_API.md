@@ -206,3 +206,59 @@ GET /api/stream?account=UID:xxx
 - 所有接口**只读**（路线管理除外），不会向游戏发送任何操作。
 - 接口不负责「操作游戏」——按键/模拟输入需要你自己的方案（ADB、硬件、窗口消息…）。
 - 坐标是**世界坐标**，不同场景不可直接比较；跨场景路线需按 `sceneResId` 分组。
+
+## 5. 系别克制（战斗模拟）
+
+```
+GET /api/type-chart                    # 整张克制表(22 系)
+GET /api/restraint?atk=4&def=3         # 单对查询
+```
+
+```json
+{ "atk": 4, "atkName": "火系", "def": 3, "defName": "草系",
+  "type": 1, "multiplier": 2 }
+```
+
+倍率含义（与游戏 `BATTLE_GLOBAL_CONFIG` 一致，已用抓包伤害值验证）：
+
+| type | 含义 | 倍率 |
+|---|---|---|
+| 0 | 无克制 | ×1.00 |
+| 1 / 2 | 克制 | ×2.00 |
+| 3 | 三克制 | ×3.00 |
+| -1 | 被抵抗 | ×0.50 |
+| -2 | 双抵抗 | ×0.75 |
+| -3 | 三抵抗 | ×0.99 |
+
+常用系别 id：3 草 / 4 火 / 5 水 / 6 光 / 7 地 / 8 石 / 9 冰 / 10 龙 /
+11 电 / 12 毒 / 13 虫 / 14 武 / 15 翼 / 16 萌 / 17 鬼 / 18 恶 / 19 机 / 20 幻
+
+---
+
+## 6. 技能参数
+
+```
+GET /api/skill/{id}
+```
+
+```json
+{ "id": 7040320, "name": "火云车", "desc": "对敌方精灵造成物理伤害。",
+  "icon": "704026", "type": "火", "energy": 5 }
+```
+
+`id` 是 `SKILL_CONF` 的 id，等于战斗帧里 `skillId ` 除以 100。
+
+---
+
+## 完整示例：判断能否秒杀
+
+```python
+def can_oneshot(atk_stat, skill_power, atk_type, def_type, def_hp):
+    mult = json.load(
+        urllib.request.urlopen(
+            B + f"/api/restraint?atk={atk_type}&def={def_type}", context=ctx)
+    )["multiplier"]
+    # 简化公式:威力 × 克制倍率 × 攻击/防御系数(实际公式见 battle-research)
+    dmg = skill_power * mult * (atk_stat / 100.0)
+    return dmg >= def_hp, dmg
+```
