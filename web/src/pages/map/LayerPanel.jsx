@@ -75,7 +75,7 @@ export default function LayerPanel({ pois, wilds, flowers, paint, collapsed, onC
                 {k.collect && (
                   <button className={'map-collect-btn' + (collectOn.has(k.k) ? ' on' : '')}
                     onClick={() => toggleCollect(k.k)} disabled={!poiOn.has(k.k)}
-                    title="收集模式:隐藏已收集的点(需先开启图层)" aria-label={`${k.n}收集模式`}
+                    title="收集模式:显示全部,已收集的点半透明压暗(需先开启图层)" aria-label={`${k.n}收集模式`}
                     aria-pressed={collectOn.has(k.k)}>✓</button>
                 )}
               </div>

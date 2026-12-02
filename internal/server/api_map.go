@@ -141,15 +141,48 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 		kinds = append(kinds, poiKind{K: k.K, N: k.N, Icon: s.db.POIIcon(k), On: k.On, Num: num[k.K], Collect: k.Collect})
 	}
 	// 按区域的收集进度(服务器口径):点的候选区域全部收满 ⇒ 可隐藏(见 poiPoint.Z)。
-	agg := map[int32]*zoneProgress{}
+	// 传送包(0x015c)里的探索进度与进场景包同源但更全。两张表都按 (camp, npc)
+	// 逐条给 got/total,直接按该键合并、取较大值,既不重复加、也不丢哪一份。
+	wmRows, _ := s.store.WorldMapExplore(acc)
+	type pairKey struct {
+		camp, npc int32
+	}
+	best := map[pairKey][2]int32{}
 	for _, z := range s.store.StarZones(acc) {
-		e := agg[z.Camp]
-		if e == nil {
-			e = &zoneProgress{Camp: z.Camp, Name: s.db.ZoneName(z.Camp)}
-			agg[z.Camp] = e
+		k := pairKey{z.Camp, z.NpcID}
+		v := best[k]
+		if z.Got > v[0] {
+			v[0] = z.Got
 		}
-		e.Got += z.Got
-		e.Tot += z.Total
+		if z.Total > v[1] {
+			v[1] = z.Total
+		}
+		best[k] = v
+	}
+	for _, wm := range wmRows {
+		if !starExploreNpc(wm.NPCID) {
+			continue
+		}
+		k := pairKey{int32(wm.Camp), int32(wm.NPCID)}
+		v := best[k]
+		if wm.Got > v[0] {
+			v[0] = wm.Got
+		}
+		if wm.Total > v[1] {
+			v[1] = wm.Total
+		}
+		best[k] = v
+	}
+	// 再按 camp 聚合回 zones。
+	agg := map[int32]*zoneProgress{}
+	for k, v := range best {
+		e := agg[k.camp]
+		if e == nil {
+			e = &zoneProgress{Camp: k.camp, Name: s.db.ZoneName(k.camp)}
+			agg[k.camp] = e
+		}
+		e.Got += v[0]
+		e.Tot += v[1]
 	}
 	zones := []zoneProgress{}
 	for _, z := range agg {
@@ -157,4 +190,12 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(zones, func(i, j int) bool { return zones[i].Camp < zones[j].Camp })
 	writeJSON(w, map[string]any{"kinds": kinds, "pois": pts, "zones": zones})
+}
+// starExploreNpc 报告 npc 是否属于眠枭之星系(合并两表时过滤其它探索类型)。
+func starExploreNpc(npc uint32) bool {
+	switch npc {
+	case 55162, 55163, 55601, 55500, 55510, 55602, 58308, 58318, 55632:
+		return true
+	}
+	return false
 }

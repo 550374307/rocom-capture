@@ -11,6 +11,8 @@ import { useHomeNests, nestTitle } from './useHomeNests'
 import { usePaint } from './usePaint'
 import { PetDetailModal } from '../../components/PetDetailModal'
 import LayerPanel from './LayerPanel'
+import ExplorePanel from './ExplorePanel'
+import { useWorldMap } from './useWorldMap'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -59,6 +61,7 @@ export default function MapPage() {
   const pois = usePois(account, pos && pos.sceneResId)
   const wilds = useWildPets(account)
   const flowers = useFlowers(account, pos && pos.sceneResId)
+  const world = useWorldMap(account)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
   // 看哪片还没扫。分层地图与地表各涂各的,故要把当前层 id 一并给它。
@@ -165,6 +168,8 @@ export default function MapPage() {
           作为浮动控件挂在地图左下角。 */}
       <div className="map-layout">
         <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} collapsed={collapsed} onClose={() => setCollapsed(true)} />
+        <button className="map-explore-btn" onClick={() => world.setOpen(true)}>📍 探索进度</button>
+        {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
@@ -200,7 +205,7 @@ export default function MapPage() {
                 落在层图上。 */}
             {pois.marks.map((p, i) => (
               <img key={i} alt="" draggable={false}
-                className={'map-poi' + (pois.isSure(p) ? ' sure' : '')}
+                className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
                 src={imgURL(pois.iconOf[p.k])} title={p.n}
                 style={{ left: p.u * mapPx, top: p.v * mapPx }} />
             ))}

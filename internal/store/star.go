@@ -49,17 +49,22 @@ type ZoneProgressRow struct {
 }
 
 // SetStarZones 覆盖写入某账号的按区域收集进度(进场景包每次都给全量)。
+// 注意:必须是「删旧插新」而非 upsert——服务器每次下发全量,但账号换设备/重登时
+// 不同 npc 的条目会变(比如某营地从 5 个 npc 变 3 个),upsert 会把已不存在的
+// 旧条目残留下来,聚合 got/total 时被重复计数(实测 140147 因此从 7/7 算成 7/14)。
 func (s *Store) SetStarZones(account string, rows []ZoneProgressRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
 	now := time.Now().Unix()
+	if _, err := s.db.Exec(`DELETE FROM star_zone WHERE account=?`, account); err != nil {
+		return err
+	}
 	batch := make([][]any, 0, len(rows))
 	for _, r := range rows {
 		batch = append(batch, []any{account, r.Camp, r.NpcID, r.Got, r.Total, now})
 	}
-	return execBatch(s.db, `INSERT INTO star_zone(account, camp, npc_id, got, total, updated_at) VALUES(?,?,?,?,?,?)
-		ON CONFLICT(account, camp, npc_id) DO UPDATE SET got=excluded.got, total=excluded.total, updated_at=excluded.updated_at`, batch)
+	return execBatch(s.db, `INSERT INTO star_zone(account, camp, npc_id, got, total, updated_at) VALUES(?,?,?,?,?,?)`, batch)
 }
 
 // StarZones 返回某账号的按区域收集进度。

@@ -83,13 +83,13 @@ export function usePois(account, res) {
   const doneZones = new Set((poi.zones || []).filter((z) => z.tot > 0 && z.got >= z.tot).map((z) => z.camp))
   // 收集模式下隐藏「已收集」的点:逐点确认过的,或候选区域(p.zone 列表)全部收满的。其余一律显示。
   const collected = (p) => starSt[p.r] === ST_COLLECTED || (p.zone?.length > 0 && p.zone.every((c) => doneZones.has(c)))
-  const marks = poi.pois.filter((p) => {
-    if (!poiOn.has(p.k)) return false
-    if (!p.r || !collectOn.has(p.k)) return true
-    return !collected(p)
-  })
+  // 收集模式开启后**不再隐藏**已收集的点,改为半透明确认(用户要求:可看全部,
+  // 已收集的淡化)。collected(p) 的判定不变,只是拿去做视觉区分而不是过滤。
+  const marks = poi.pois.filter((p) => poiOn.has(p.k))
   // 开着收集模式的图层里「已确认还在」的点(高亮一圈;其余是尚未走到过的候选点)。
   const isSure = (p) => collectOn.has(p.k) && starSt[p.r] === ST_UNCOLLECTED
+  // isGot:该点已收集(仅在开着收集模式的图层上标记,否则不动画)。
+  const isGot = (p) => collectOn.has(p.k) && !!p.r && collected(p)
 
-  return { kinds, iconOf, marks, isSure, poiOn, togglePoi, collectOn, toggleCollect }
+  return { kinds, iconOf, marks, isSure, isGot, poiOn, togglePoi, collectOn, toggleCollect }
 }
