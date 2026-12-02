@@ -262,3 +262,88 @@ def can_oneshot(atk_stat, skill_power, atk_type, def_type, def_hp):
     dmg = skill_power * mult * (atk_stat / 100.0)
     return dmg >= def_hp, dmg
 ```
+
+## 7. 采集点坐标（自动采矿）
+
+```
+GET /api/script/gathers?scene=10003&near=1&limit=20
+```
+
+```json
+[{ "sceneResId": 10003, "cfgId": 50096,
+   "name": "可可果树-秋天版", "item": "可可果树-秋天版", "quality": 0,
+   "x": 533350, "y": 578987, "z": 2839, "dist": 420 }]
+```
+
+- `scene` 省略时用玩家当前场景
+- `near=1` 时按与玩家距离升序，并返回 `dist`
+- 同一点位重复出现会被归并（同 cfgId 且距离 < 300 世界单位）
+
+```
+GET /api/gather/stats        # 覆盖情况
+````
+
+```json
+{ "total": 5, "byScene": { "10003": 5 } }
+```
+
+**重要**：采集点坐标**跑过才有**——采集物是场景实体，坐标只在进场景快照
+（0x014a）与 AOI 进入通知（0x0414/0x0413）里下发，配置表
+（`MEGAMAP_GATHERING_CONF`）只有分类没有坐标。跑得越多，库越全。
+
+### 补数据的两种方式
+
+**实时**（游戏在线时自动积累）：抓包服务运行时自动写入，无需干预。
+
+**离线**（用历史 pcap 回放）：
+
+```bash
+rocom-capture -db rocom.db -addr :49399 \
+  -account "UID:436266821" \
+  -pcap "pcap/rocom-20261202-140058.pcap00"
+```
+
+`-account` 是**回放专用**：pcap 常从会话中途开始、没有登录包，
+不加它所有消息会因无法归属账号被丢弃。
+
+---
+
+## 完整示例：自动采矿
+
+```python
+import time, math
+
+def nearest_gather(max_dist=2000):
+    """找最近的采集点。"""
+    r = urllib.request.urlopen(
+        B + "/api/script/gathers?near=1&limit=1", context=ctx)
+    lst = json.load(r)
+    if lst and lst[0].get("dist", 99999) <= max_dist:
+        return lst[0]
+    return None
+
+def move_to(target):
+    """朝目标走一步（换成你的输入方案）。"""
+    snap = json.load(urllib.request.urlopen(
+        B + "/api/script/snapshot?account=" + ACC, context=ctx))
+    p = snap["position"]
+    if not p:
+        return False
+    dx, dy = target["x"] - p["x"], target["y"] - p["y"]
+    dist = math.hypot(dx, dy)
+    if dist < 150:
+        return True   # 到达，可以交互采集
+    heading = math.degrees(math.atan2(dy, dx)) % 360
+    print(f"前往 {target['name']} 距离 {dist:.0f} 朝向 {heading:.0f}°")
+    # TODO: 按 heading 推摇杆
+    return False
+
+while True:
+    t = nearest_gather()
+    if not t:
+        print("附近没有采集点"); time.sleep(5); continue
+    if move_to(t):
+        print(f"到达 {t['name']}，触发采集交互")
+        time.sleep(2)
+    time.sleep(0.2)
+```
