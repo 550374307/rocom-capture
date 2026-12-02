@@ -28,6 +28,9 @@ type battleState struct {
 	chess    bool // 赛季奇遇龙棋士战斗(才有 battle_cfg)
 	polluted bool // 普通对战且进战斗时处于污染状态:等 0x131a 的污染位清零
 	revealed bool
+	// rowID 是 battle_log 里本场的行 id(0 表示没落库,例如写库失败)。
+	// 战斗数据原本只广播不落库(见 docs/parsing.md 6),这里补一份持久化供回查与离线分析。
+	rowID int64
 }
 
 const (
@@ -67,11 +70,23 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 		}
 		pet.FillDerived(p.db, pp)
 		cs.battle = &battleState{chess: chess, polluted: polluted}
+		cs.battle.rowID = p.recordBattleEnter(acc, m, be, pp, chess)
 		p.srv.Hub().Broadcast("battle", acc, map[string]any{
 			"stage": "enter", "revealed": false,
 			"time": m.Time.Unix(), "species": pp.Species, "pet": pp,
 		})
-	case scene.OpBattleRoundStartNotify:
+	case scene.OpBattleRoundStartNotify, scene.OpBattlePerformStart:
+		if cs.battle == nil {
+			return
+		}
+		// 每个回合都落一份原始快照(battle_log 只有进场那一条,回合过程全靠这里)。
+		// 0x131a 是回合开始(双方队伍快照),0x1324 是回合表现(伤害/技能/buff 全量)。
+		// 两种都落库,后端解码时按 opcode 各自解析,合起来才是完整回合。
+		// 与 reveal 无关:即使本回合已推过 reveal 也要记,回放才完整。
+		p.recordBattleRound(acc, cs.battle.rowID, m)
+		if m.Opcode == scene.OpBattlePerformStart {
+			return // 0x1324 只有表现数据,不做 reveal/队伍解析
+		}
 		// reveal 只在两种情况下需要:龙棋士护盾破后宠物现身;普通污染对战把污染打掉。
 		// 之后的回合都会带同一只宠物,只推第一次,避免重复刷新前端。
 		if cs.battle == nil || cs.battle.revealed {
@@ -97,6 +112,7 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 		}
 		cs.battle.revealed = true
 		pet.FillDerived(p.db, pp)
+		p.recordBattleReveal(acc, cs.battle.rowID, pp)
 		p.srv.Hub().Broadcast("battle", acc, map[string]any{
 			"stage": "reveal", "revealed": true,
 			"time": m.Time.Unix(), "species": pp.Species, "pet": pp,
@@ -112,12 +128,14 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 			if pd := scene.ParseBattleCaught(m.AppBody); pd != nil && pd.GetBaseConfId() != chessPetBase {
 				pp := pet.ToPet(pd, p.db)
 				pet.FillDerived(p.db, pp)
+				p.recordBattleReveal(acc, cs.battle.rowID, pp)
 				p.srv.Hub().Broadcast("battle", acc, map[string]any{
 					"stage": "reveal", "revealed": true,
 					"time": m.Time.Unix(), "species": pp.Species, "pet": pp,
 				})
 			}
 		}
+		p.recordBattleEnd(acc, cs.battle.rowID, m.Time.Unix())
 		p.srv.Hub().Broadcast("battle", acc, map[string]any{"stage": "end", "time": m.Time.Unix()})
 		cs.battle = nil
 	}

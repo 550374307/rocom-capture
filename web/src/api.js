@@ -159,3 +159,16 @@ export function subscribe(onMsg) {
     syncStream()
   }
 }
+
+// ---- 战斗记录(二开新增,后端 battle_log 表)----
+// 战斗原本只经 SSE 广播、不落库;这张表是本项目新增的持久化,见 internal/store/battle.go。
+export const getBattles = (params) => getJSON('/api/battles?' + buildQuery(params), [])
+export const getBattleCount = () => getJSON('/api/battles/count', { count: 0 })
+export const getBattle = (id) => getJSON('/api/battles/' + id + '?' + buildQuery({}))
+
+// 回合快照(二开新增):battle_log 只有进场一条,逐回合过程在 battle_round 表。
+export const getBattleRounds = (id) => getJSON('/api/battles/' + id + '/rounds?' + buildQuery({}), [])
+export const getBattleRound = (rid) => getJSON('/api/battlerounds/' + rid + '?' + buildQuery({}))
+
+// 地名探索进度(二开新增,后端从传送通知 0x015c 解析)。
+export const getWorldMap = () => getJSON('/api/worldmap?' + buildQuery({}), [])

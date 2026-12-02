@@ -92,6 +92,7 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 // 库结构只有这一处定义:早先散在下面的一串 ALTER 已并回各自的 CREATE TABLE,不再做旧库升级
 // ——版本对不上就删掉 rocom.db 重启,数据在下次登录的全量快照里重建。
 func (s *Store) initSchema() error {
+	migrateBattleLogTeam(s.db) // 旧库补 owner/team 列
 	_, err := s.db.Exec(`
 -- 宠物当前状态。列大多是 data(整只宠物的 JSON)里挑出来供筛选/排序用的冗余投影。
 -- base_conf_id 是当前形态的 petbase(进化后随之变化):与 conf_id、shiny 一起够经 gamedata
@@ -212,8 +213,55 @@ CREATE TABLE IF NOT EXISTS paint (
   w INTEGER, h INTEGER, cells BLOB, updated_at INTEGER,
   PRIMARY KEY(account, res, layer)
 );
+
+-- 战斗记录(原设计只经 SSE 广播、不落库,见 docs/parsing.md 6;这里补一份持久化供回查与离线分析)。
+-- 一行 = 一场战斗:enter 建行(reveal/end 随后更新同一行)。enemy/reveal 是 BattlePet 的 JSON 投影,
+-- raw 是 0x1316 的完整 protobuf 解码结果(十几 KB,供逆向/重放;不查单场时 ListBattles 也会带出)。
+-- chess=1 表示龙棋士(赛季奇遇)战斗,此时 enemy 已被替换成 battle_cfg 解出的真身种类。
+CREATE TABLE IF NOT EXISTS battle_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL,
+  start_time INTEGER, end_time INTEGER,
+  battle_id TEXT, battle_cfg_id INTEGER, battle_mode INTEGER,
+  chess INTEGER NOT NULL DEFAULT 0,
+  owner TEXT, team TEXT,
+  enemy TEXT, reveal TEXT, raw TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_battle_account ON battle_log(account, id DESC);
+
+-- 地名探索进度(精灵踪迹/露天对战/眠枭之星,二开新增):
+-- 传送通知 0x015c 的 world_map_info.layered_world_map_explore_info 全量下发,
+-- 每行 {npc_id, belong_camp, got, total};客户端大地图点地名按 camp 聚合、按 npc_id 归类。
+CREATE TABLE IF NOT EXISTS worldmap_explore (
+  account TEXT NOT NULL, npc_id INTEGER, camp INTEGER,
+  got INTEGER, total INTEGER,
+  PRIMARY KEY(account, npc_id, camp)
+);
+
+-- 战斗回合快照(二开新增):每收到一条 0x131a BATTLE_ROUND_START_NOTIFY 就存一份原始字节。
+-- battle_log 只在进场时记一条,无法还原回合过程;这张表补齐逐回合状态,供回放与逆向。
+-- raw 是该回合消息解密后的原始 protobuf(几 KB~十几 KB),要用时再按 pbdesc 解码。
+CREATE TABLE IF NOT EXISTS battle_round (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL, battle_row INTEGER NOT NULL, battle_id TEXT,
+  round INTEGER, state_type INTEGER, raw BLOB, updated_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_bround ON battle_round(account, battle_row, round);
 `)
 	return err
+}
+
+// migrateBattleLogTeam 旧库补 owner/team 两列(幂等,已存在时报错忽略)。
+func migrateBattleLogTeam(db *sql.DB) {
+	for _, stmt := range []string{
+		`ALTER TABLE battle_log ADD COLUMN owner TEXT`,
+		`ALTER TABLE battle_log ADD COLUMN team TEXT`,
+	} {
+		_, _ = db.Exec(stmt)
+	}
+	// old rows: fill empty string to avoid Scan NULL->string error.
+	_, _ = db.Exec(`UPDATE battle_log SET owner='' WHERE owner IS NULL`)
+	_, _ = db.Exec(`UPDATE battle_log SET team='' WHERE team IS NULL`)
 }
 
 // execBatch 在一个事务里对每组参数执行同一条语句(upsert 批量写入用)。

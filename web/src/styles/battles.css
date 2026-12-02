@@ -1,0 +1,123 @@
+/* 战斗记录页 · 游戏战报风格(参照 洛克王国战报 UI) */
+.battles-page { padding: 14px; max-width: 1100px; margin: 0 auto; }
+.battles-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.battles-title { font-weight: 700; font-size: 16px; }
+.b-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
+.b-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.b-err { color: var(--red, #e5484d); font-size: 13px; margin-bottom: 8px; }
+.b-empty { color: var(--muted); font-size: 13px; padding: 16px; text-align: center; }
+.b-list { display: flex; flex-direction: column; gap: 8px; }
+
+/* 战斗列表项 */
+.b-item { text-align: left; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; font: inherit; color: inherit; transition: border-color .15s, transform .1s; }
+.b-item:hover { border-color: #4f8ef7; transform: translateX(2px); }
+.b-item-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.b-item-time { font-size: 12px; color: var(--muted); }
+.b-item-name { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.b-item-foot { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+/* 通用小标签 */
+.b-tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 11px; line-height: 17px; font-weight: 600; }
+.b-chess { background: #7c3aed22; color: #a78bfa; }
+.b-mode { background: #3b82f622; color: #60a5fa; }
+.b-done { background: #10b98122; color: #10b981; }
+.b-shiny { background: #f59e0b22; color: #f59e0b; }
+.b-normal { background: #64748b22; color: #94a3b8; }
+.b-crit { background: #ef444422; color: #f87171; }
+.b-restraint { background: #f59e0b22; color: #fbbf24; }
+
+/* 弹窗 */
+.b-modal-bg { position: fixed; inset: 0; background: #000000aa; display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; backdrop-filter: blur(2px); }
+.b-modal { background: var(--card); border: 1px solid var(--line); border-radius: 16px; max-width: 940px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px #000a; }
+.b-modal-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.b-modal-title { font-weight: 700; font-size: 15px; }
+.b-close { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; padding: 2px 8px; border-radius: 6px; }
+.b-close:hover { background: var(--line); color: var(--txt); }
+.b-modal-scroll { overflow-y: auto; padding: 14px 18px 18px; }
+
+/* 玩家条 */
+.b-players { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.b-player { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; }
+.b-player.mine { background: linear-gradient(135deg, #4f8ef726, #4f8ef70d); border: 1px solid #4f8ef755; color: #7db4ff; }
+.b-player.enemy { background: linear-gradient(135deg, #f4586a26, #f4586a0d); border: 1px solid #f4586a55; color: #ff8a9a; }
+.b-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.b-vs { font-size: 12px; font-weight: 800; color: var(--muted); letter-spacing: 2px; }
+
+/* 剩余精灵 */
+.b-bench { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel, #ffffff08); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; overflow-x: auto; }
+.b-bench-label { font-size: 11px; color: var(--muted); white-space: nowrap; margin-right: 4px; }
+.b-bench-slot { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); overflow: hidden; background: #00000033; flex-shrink: 0; cursor: help; transition: transform .12s; }
+.b-bench-slot:hover { transform: scale(1.12); border-color: #4f8ef7; }
+.b-bench-slot img { width: 100%; height: 100%; object-fit: cover; }
+
+/* 进场/现身信息 */
+.b-info-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+@media (max-width: 640px) { .b-info-pair { grid-template-columns: 1fr; } }
+.b-pet-info, .b-pet-empty { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.b-pet-empty { opacity: .55; }
+.b-pet-empty-title, .b-pet-info-title { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; gap: 6px; align-items: center; }
+.b-pet-info-name { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+.b-pet-attrs { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 8px; font-size: 12px; }
+.b-pet-attrs span { color: var(--muted); }
+
+/* 回合卡片 */
+.b-rounds-title { font-size: 13px; font-weight: 600; margin: 4px 0 10px; display: flex; align-items: center; gap: 8px; }
+.b-round { border: 1px solid var(--line); border-radius: 14px; background: var(--panel, #ffffff06); margin-bottom: 12px; overflow: hidden; }
+.b-round-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: linear-gradient(90deg, #4f8ef71a, transparent); border-bottom: 1px solid var(--line); }
+.b-round-no { font-size: 16px; font-weight: 800; color: #ffd54a; }
+.b-round-state { font-size: 11px; color: var(--muted); letter-spacing: .5px; flex: 1; }
+.b-round-size { font-size: 11px; color: var(--muted); }
+.b-round-body { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 14px; }
+@media (max-width: 700px) { .b-round-body { grid-template-columns: 1fr; } }
+.b-side { display: flex; flex-direction: column; gap: 8px; }
+.b-side-title { font-size: 11px; font-weight: 700; letter-spacing: 1px; padding-bottom: 4px; border-bottom: 2px solid; display: inline-block; width: fit-content; }
+.b-side-mine .b-side-title { color: #4f8ef7; border-color: #4f8ef766; }
+.b-side-enemy .b-side-title { color: #f4586a; border-color: #f4586a66; }
+.b-side-empty { font-size: 12px; padding: 12px 0; }
+
+/* 宠物卡(回合内) */
+.b-pet-card { border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; transition: border-color .15s; }
+.b-pet-card:hover { border-color: #ffffff33; }
+.b-pet-main { display: flex; gap: 10px; padding: 10px; }
+.b-pet-face { width: 84px; height: 84px; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #ffffff12, #00000033); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+.b-pet-face img { width: 100%; height: 100%; object-fit: contain; }
+.b-pet-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.b-pet-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.b-pet-avatar { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); object-fit: cover; }
+.b-pet-name { font-size: 14px; font-weight: 700; }
+.b-pet-gender { font-size: 12px; color: var(--muted); }
+.b-pet-lv { font-size: 12px; color: var(--muted); margin-left: auto; }
+.b-pet-hp { display: flex; align-items: center; gap: 8px; }
+.b-hp-bar { flex: 1; height: 10px; background: #00000055; border-radius: 5px; overflow: hidden; border: 1px solid #ffffff14; }
+.b-hp-fill { height: 100%; border-radius: 5px; transition: width .35s ease; }
+.b-hp-fill.ok { background: linear-gradient(90deg, #22c55e, #84cc16); box-shadow: 0 0 8px #22c55e55; }
+.b-hp-fill.mid { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.b-hp-fill.low { background: linear-gradient(90deg, #ef4444, #f43f5e); box-shadow: 0 0 8px #ef444455; }
+.b-hp-num { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.b-pet-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.b-type { font-size: 10px; padding: 1px 7px; border-radius: 4px; background: #4f8ef722; color: #7db4ff; font-weight: 700; }
+.b-buff { font-size: 10px; padding: 1px 7px; border-radius: 10px; border: 1px solid; }
+.b-buff.pos { background: #22c55e18; color: #4ade80; border-color: #22c55e44; }
+.b-buff.neg { background: #f43f5e18; color: #fb7185; border-color: #f43f5e44; }
+.b-buff.sp { background: #a855f718; color: #c084fc; border-color: #a855f744; }
+.b-buff.more { background: transparent; color: var(--muted); border-color: var(--line); border-style: dashed; }
+
+/* 动作区 */
+.b-actions { border-top: 1px dashed var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.b-action-group { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; background: #00000022; border-radius: 8px; border-left: 3px solid #4f8ef766; }
+.b-action { display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap; }
+.b-action-skill { padding: 4px 0; }
+.b-skill-icon { width: 34px; height: 34px; border-radius: 8px; border: 1px solid #ffffff22; flex-shrink: 0; object-fit: cover; background: #00000033; }
+.b-skill-noicon { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+.b-action-text { flex: 1; min-width: 0; }
+.b-skill-name { color: #ffd54a; }
+.b-skill-type { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #4f8ef722; color: #7db4ff; margin-left: 6px; }
+.b-skill-desc { width: 100%; font-size: 11px; color: var(--muted); padding-left: 42px; }
+.b-dmg-num { color: #f87171; font-size: 14px; font-weight: 800; }
+.b-action-dmg.crit .b-dmg-num { color: #fbbf24; text-shadow: 0 0 8px #fbbf2466; }
+.b-action-deadInfo .b-action-text { color: #ff8a80; font-weight: 600; }
+.b-muted { color: var(--muted); font-size: 12px; }
+
+/* buff 图标 */
+.b-buff img { width: 14px; height: 14px; border-radius: 3px; vertical-align: -3px; margin-right: 3px; }
+.b-buff-ico { width: 18px; height: 18px; border-radius: 4px; vertical-align: -4px; margin-right: 4px; border: 1px solid #ffffff22; }
