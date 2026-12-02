@@ -1,0 +1,42 @@
+
+/* 采集点库(二开) */
+.map-gather-btn { position: absolute; right: 14px; top: 92px; z-index: 20; padding: 7px 14px; border-radius: 20px;
+  background: #1f2937dd; color: #e5e7eb; border: 1px solid #374151; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); }
+.map-gather-btn:hover { background: #374151ee; border-color: #10b981; }
+
+.gather-lib-bg { position: fixed; inset: 0; background: #000a; display: flex; align-items: center;
+  justify-content: center; z-index: 200; backdrop-filter: blur(2px); }
+.gather-lib { width: min(760px, 92vw); max-height: 82vh; background: #111827;
+  border: 1px solid #374151; border-radius: 14px; color: #e5e7eb; display: flex;
+  flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px #000c; }
+.gather-lib-head { display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 16px; border-bottom: 1px solid #374151; font-weight: 700; font-size: 15px; }
+.gather-lib-head em { color: #6b7280; font-style: normal; font-weight: 400; font-size: 13px; margin-left: 6px; }
+.gather-lib-head button { background: none; border: none; color: #9ca3af; font-size: 18px; cursor: pointer; }
+.gather-lib-empty { padding: 40px 24px; text-align: center; color: #6b7280; font-size: 13px; line-height: 2; }
+.gather-lib-empty code { display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 5px;
+  background: #1f2937; color: #7db4ff; font-size: 12px; }
+
+.gather-lib-scenes { display: flex; gap: 6px; padding: 10px 16px; overflow-x: auto;
+  border-bottom: 1px solid #374151; flex-shrink: 0; }
+.gather-scene-btn { padding: 5px 12px; border-radius: 16px; border: 1px solid #374151;
+  background: #1f2937; color: #9ca3af; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.gather-scene-btn em { color: #6b7280; font-style: normal; margin-left: 4px; }
+.gather-scene-btn.on { border-color: #10b981; background: #10b98122; color: #34d399; }
+.gather-scene-btn.on em { color: #34d399; }
+
+.gather-lib-body { overflow-y: auto; padding: 12px 16px; flex: 1; }
+.gather-group { border: 1px solid #374151; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #1f2937aa; }
+.gather-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.gather-group-name { font-weight: 700; font-size: 13px; color: #e5e7eb; }
+.gather-group-count { font-size: 11px; padding: 1px 8px; border-radius: 10px; background: #10b98122; color: #34d399; }
+.gather-group-cfg { font-size: 11px; color: #6b7280; margin-left: auto; font-family: monospace; }
+.gather-points { display: flex; flex-wrap: wrap; gap: 6px; }
+.gather-point { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+  border-radius: 6px; background: #0b1220; border: 1px solid #1f2937; font-size: 11px;
+  font-family: ui-monospace, monospace; color: #9ca3af; cursor: help; }
+.gather-point:hover { border-color: #10b981; color: #d1d5db; }
+.gather-scene-tag { font-size: 9px; padding: 0 4px; border-radius: 3px; background: #374151; color: #6b7280; }
+
+.gather-lib-foot { padding: 10px 16px; border-top: 1px solid #374151; font-size: 11px; color: #6b7280; flex-shrink: 0; }
+.gather-lib-foot code { padding: 1px 5px; border-radius: 3px; background: #1f2937; color: #7db4ff; }

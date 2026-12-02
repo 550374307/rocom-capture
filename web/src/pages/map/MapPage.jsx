@@ -16,6 +16,8 @@ import { useWorldMap } from './useWorldMap'
 import { useGathers } from './useGathers'
 import { useRoutes } from './useRoutes'
 import RoutePanel, { RouteDrawBar } from './RoutePanel'
+import { useGatherLib } from './useGatherLib'
+import GatherLibPanel from './GatherLibPanel'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -80,6 +82,7 @@ export default function MapPage() {
   const world = useWorldMap(account)
   const gathers = useGathers(account, pos && pos.sceneResId)
   const routes = useRoutes(account, pos && pos.sceneResId)
+  const gatherLib = useGatherLib(account)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
   // 看哪片还没扫。分层地图与地表各涂各的,故要把当前层 id 一并给它。
@@ -188,6 +191,8 @@ export default function MapPage() {
         <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
         <button className="map-explore-btn" onClick={() => world.setOpen(true)}>📍 探索进度</button>
         <button className="map-route-btn" onClick={() => routes.setOpen(!routes.open)}>🛤 跑图路线</button>
+        <button className="map-gather-btn" onClick={() => gatherLib.setOpen(true)}>⛏ 采集点库</button>
+        {gatherLib.open && <GatherLibPanel lib={gatherLib} onClose={() => gatherLib.setOpen(false)} />}
         {routes.open && <RoutePanel routes={routes} account={account} onClose={() => routes.setOpen(false)} />}
         <RouteDrawBar routes={routes} />
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
