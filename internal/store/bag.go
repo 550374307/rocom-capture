@@ -29,21 +29,30 @@ type BagItem struct {
 	Extra      string `json:"extra,omitempty"` // 蛋数据/勋章等附加信息的 JSON
 }
 
-// SetBagItems 整表替换某账号的背包。
+// SetBagItems 写入某账号的背包物品(累积合并,不删旧)。
+//
+// 服务器按大类分页下发(每帧 bag_info.item_list 只含当页的分类),同一账号一次
+// 完整同步可能触发多帧;早期实现每帧整表替换,后到的部分页会把先前页冲掉,
+// 表现为「背包里只剩最后几类」。故改为按 gid upsert:多帧、多页、重登都自然合并。
 func (sc *Scoped) SetBagItems(items []BagItem) error {
+	if len(items) == 0 {
+		return nil
+	}
 	tx, err := sc.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM bag_item WHERE account=?`, sc.account); err != nil {
-		return err
-	}
 	now := time.Now().Unix()
 	stmt, err := tx.Prepare(`INSERT INTO bag_item(
 account,gid,item_id,num,type,type_name,name,icon,level,stage,
 update_time,expire_time,can_in_battle,flags,extra,updated_at)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(account,gid) DO UPDATE SET item_id=excluded.item_id,num=excluded.num,
+type=excluded.type,type_name=excluded.type_name,name=excluded.name,icon=excluded.icon,
+level=excluded.level,stage=excluded.stage,update_time=excluded.update_time,
+expire_time=excluded.expire_time,can_in_battle=excluded.can_in_battle,
+flags=excluded.flags,extra=excluded.extra,updated_at=excluded.updated_at`)
 	if err != nil {
 		return err
 	}
