@@ -1,0 +1,58 @@
+
+/* 跑图路线(二开) */
+.map-route-btn { position: absolute; right: 14px; top: 52px; z-index: 20; padding: 7px 14px; border-radius: 20px;
+  background: #1f2937dd; color: #e5e7eb; border: 1px solid #374151; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); }
+.map-route-btn:hover { background: #374151ee; border-color: #4f8ef7; }
+
+.map-route-layer { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+.route-line { fill: none; stroke: #4f8ef7; stroke-width: 0.004; stroke-linejoin: round; stroke-linecap: round;
+  vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 2px #4f8ef7aa); }
+.route-line.drawing { stroke: #ffd54a; stroke-dasharray: 6 4; }
+.route-line.saved { stroke: #4f8ef7; }
+.route-dot { fill: #ffd54a; stroke: #111827; stroke-width: 0.0015; vector-effect: non-scaling-stroke; }
+
+.route-panel { position: absolute; right: 14px; top: 92px; z-index: 30; width: 300px; max-height: 60vh;
+  background: #111827f2; border: 1px solid #374151; border-radius: 12px; color: #e5e7eb;
+  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 32px #000a; backdrop-filter: blur(10px); }
+.route-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px;
+  border-bottom: 1px solid #374151; font-weight: 700; font-size: 14px; }
+.route-head em { color: #6b7280; font-style: normal; font-weight: 400; }
+.route-head button { background: none; border: none; color: #9ca3af; cursor: pointer; font-size: 16px; }
+.route-actions { padding: 8px 12px; }
+.route-btn { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #374151; background: #1f2937;
+  color: #e5e7eb; cursor: pointer; font-size: 13px; }
+.route-btn.primary { background: #4f8ef7; border-color: #4f8ef7; color: #fff; font-weight: 600; }
+.route-btn.primary:hover { background: #3b7de8; }
+.route-msg { margin: 0 12px 8px; padding: 6px 10px; border-radius: 6px; background: #4f8ef722; color: #7db4ff; font-size: 12px; }
+.route-list { overflow-y: auto; flex: 1; padding: 0 8px 8px; }
+.route-empty { padding: 20px 12px; color: #6b7280; font-size: 12px; text-align: center; line-height: 1.6; }
+.route-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid #374151; margin-bottom: 6px; background: #1f2937aa; }
+.route-item.active { border-color: #4f8ef7; background: #4f8ef722; }
+.route-item-main { flex: 1; min-width: 0; cursor: pointer; }
+.route-item-main b { display: block; font-size: 13px; margin-bottom: 2px; }
+.route-meta { font-size: 11px; color: #9ca3af; }
+.route-code { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
+  background: #10b98122; color: #34d399; font-size: 10px; font-family: monospace; }
+.route-item-btns { display: flex; gap: 4px; }
+.route-item-btns button { background: none; border: 1px solid #374151; color: #9ca3af; border-radius: 6px;
+  padding: 3px 7px; font-size: 11px; cursor: pointer; }
+.route-item-btns button:hover { border-color: #4f8ef7; color: #7db4ff; }
+.route-import { display: flex; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid #374151; }
+.route-import input { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #374151;
+  background: #0b1220; color: #e5e7eb; font-size: 12px; }
+.route-import button { padding: 6px 12px; border-radius: 6px; border: 1px solid #4f8ef7;
+  background: #4f8ef7; color: #fff; font-size: 12px; cursor: pointer; }
+
+.route-drawbar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 30px;
+  background: #111827f2; border: 1px solid #4f8ef7; color: #e5e7eb; box-shadow: 0 10px 30px #000a;
+  backdrop-filter: blur(10px); font-size: 13px; }
+.route-drawbar-tip { color: #9ca3af; white-space: nowrap; }
+.route-drawbar-tip b { color: #ffd54a; }
+.route-drawbar input { width: 130px; padding: 5px 8px; border-radius: 6px; border: 1px solid #374151;
+  background: #0b1220; color: #e5e7eb; font-size: 12px; }
+.route-drawbar button { padding: 5px 12px; border-radius: 14px; border: 1px solid #374151;
+  background: #1f2937; color: #e5e7eb; font-size: 12px; cursor: pointer; }
+.route-drawbar button:disabled { opacity: .4; cursor: not-allowed; }
+.route-drawbar button.primary { background: #4f8ef7; border-color: #4f8ef7; color: #fff; font-weight: 600; }

@@ -259,6 +259,20 @@ CREATE TABLE IF NOT EXISTS bag_item (
   PRIMARY KEY(account, gid)
 );
 CREATE INDEX IF NOT EXISTS idx_bag_item_type ON bag_item(account, type, item_id);
+-- 跑图路线(二开新增):玩家手动在地图上点的路径点,存成一条路线供复用/分享。
+-- points 是 JSON 数组 [{x,y,z,sceneResId,npcId?,note?,kind?}];scene_res_id 是该路线所属场景。
+-- kind 区分用途:gather(采集)/battle(战斗)/mixed(混合);shared=1 表示可被他人通过 code 导入。
+CREATE TABLE IF NOT EXISTS map_route (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL, name TEXT NOT NULL, note TEXT,
+  scene_res_id INTEGER, layer_id INTEGER, kind TEXT,
+  points TEXT NOT NULL, point_count INTEGER,
+  share_code TEXT, shared INTEGER DEFAULT 0,
+  created_at INTEGER, updated_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_map_route_scene ON map_route(account, scene_res_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_map_route_code ON map_route(share_code) WHERE share_code IS NOT NULL;
+
 
 `)
 	return err

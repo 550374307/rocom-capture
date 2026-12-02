@@ -14,6 +14,8 @@ import LayerPanel from './LayerPanel'
 import ExplorePanel from './ExplorePanel'
 import { useWorldMap } from './useWorldMap'
 import { useGathers } from './useGathers'
+import { useRoutes } from './useRoutes'
+import RoutePanel, { RouteDrawBar } from './RoutePanel'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -77,6 +79,7 @@ export default function MapPage() {
   const flowers = useFlowers(account, pos && pos.sceneResId)
   const world = useWorldMap(account)
   const gathers = useGathers(account, pos && pos.sceneResId)
+  const routes = useRoutes(account, pos && pos.sceneResId)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
   // 看哪片还没扫。分层地图与地表各涂各的,故要把当前层 id 一并给它。
@@ -184,13 +187,33 @@ export default function MapPage() {
       <div className="map-layout">
         <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
         <button className="map-explore-btn" onClick={() => world.setOpen(true)}>📍 探索进度</button>
+        <button className="map-route-btn" onClick={() => routes.setOpen(!routes.open)}>🛤 跑图路线</button>
+        {routes.open && <RoutePanel routes={routes} account={account} onClose={() => routes.setOpen(false)} />}
+        <RouteDrawBar routes={routes} />
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
         {pos && (hasMap ? (
         <div className="map-vp" ref={view.vpRef} {...view.handlers}>
-          <div className="map-world" ref={worldRef} style={{ width: mapPx, height: mapPx }}>
+          <div className="map-world" ref={worldRef} style={{ width: mapPx, height: mapPx }}
+            onClick={(e) => {
+              // 编辑态:点地图落一个路线点。把点击位置换算成世界坐标
+              // (u,v 是底图归一化坐标;x = OX + u*Side,由当前 pos 的 x/u 反解 OX 与 Side)
+              if (!routes.editing || !pos) return
+              const rect = e.currentTarget.getBoundingClientRect()
+              const u = (e.clientX - rect.left) / rect.width
+              const v = (e.clientY - rect.top) / rect.height
+              const side = pos.u ? (pos.x / pos.u) : 0  // 近似:用玩家点反解比例
+              let wx = pos.x, wy = pos.y
+              if (side > 0 && pos.u) {
+                const OX = pos.x - pos.u * side
+                const OY = pos.y - pos.v * side
+                wx = Math.round(OX + u * side)
+                wy = Math.round(OY + v * side)
+              }
+              routes.addPoint({ x: wx, y: wy, z: pos.z || 0, u, v })
+            }}>
             <img className="map-base" src={imgURL(`bigmap/${pos.img}.webp`)} alt={pos.sceneName}
               draggable={false} onError={() => setImgError(true)} />
             {pos.layer && !layerError && (
@@ -218,6 +241,36 @@ export default function MapPage() {
             {/* POI 标记:与底图同属 .map-world(一起平移,不会相对底图抖动);尺寸恒定不随缩放变大,
                 故位置用 left/top + translate(-50%,-50%) 定在锚点上。洞穴层的点也用底图投影,自然
                 落在层图上。 */}
+            {/* 跑图路线:编辑中的点与已保存的路线都画成折线 */}
+            {(() => {
+              const segs = []
+              const cur = routes.editing ? routes.points : []
+              if (cur.length > 1) segs.push({ key: "cur", pts: cur, cls: "drawing" })
+              const act = routes.list.find((x) => x.id === routes.activeId)
+              if (act && act.points && act.points.length > 1) {
+                // 已存路线点是世界坐标,需投影;复用 pos 的 OX/Side 反解
+                const side = pos && pos.u ? (pos.x / pos.u) : 0
+                if (side > 0 && pos) {
+                  const OX = pos.x - pos.u * side
+                  const OY = pos.y - pos.v * side
+                  const pts = act.points.map((pt) => ({ u: (pt.x - OX) / side, v: (pt.y - OY) / side }))
+                  segs.push({ key: "act", pts, cls: "saved" })
+                }
+              }
+              if (!segs.length) return null
+              return (
+                <svg className="map-route-layer" viewBox="0 0 1 1" preserveAspectRatio="none"
+                  style={{ width: mapPx, height: mapPx }}>
+                  {segs.map((sg) => (
+                    <polyline key={sg.key} className={"route-line " + sg.cls}
+                      points={sg.pts.map((p) => p.u + ',' + p.v).join(' ')} />
+                  ))}
+                  {(cur.length > 0 ? cur : []).map((p, i) => (
+                    <circle key={i} className="route-dot" cx={p.u} cy={p.v} r="0.006" />
+                  ))}
+                </svg>
+              )
+            })()}
             {pois.marks.map((p, i) => (
               <img key={i} alt="" draggable={false}
                 className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
