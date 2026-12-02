@@ -2,6 +2,8 @@ package gamedata
 
 import (
 	_ "embed"
+	"encoding/json"
+	"strconv"
 )
 
 // 地名详情聚合所需的两张映射表(由 rocom-parse 解包数据导出的精简版,见 docs/map.md)。
@@ -12,6 +14,15 @@ import (
 
 //go:embed data/skill_full.json
 var skillFullRaw []byte
+
+//go:embed data/gather_npcs.json
+var gatherNpcsRaw []byte
+
+//go:embed data/bag_items.json
+var bagItemsRaw []byte
+
+//go:embed data/bag_types.json
+var bagTypesRaw []byte
 
 //go:embed data/buff_full.json
 var buffFullRaw []byte
@@ -29,4 +40,78 @@ func (db *DB) CampName(camp uint32) string {
 // ExploreTypeName 返回探索统计 npc_id 对应的类型名。
 func (db *DB) ExploreTypeName(npcID uint32) string {
 	return db.exploreTypes[npcID]
+}
+
+// BagItemInfo 是背包物品的展示信息(BAG_ITEM_CONF 精简)。
+type BagItemInfo struct {
+	Name string
+	Icon string
+}
+
+// BagItem 返回物品的展示信息(名称/图标图标文件名)。
+func (db *DB) BagItem(itemID uint32) (BagItemInfo, bool) {
+	v, ok := db.bagItems[itemID]
+	return v, ok
+}
+
+// BagTypeName 返回物品大类中文名。
+func (db *DB) BagTypeName(t int32) string { return db.bagTypes[t] }
+
+// loadBagItems 从 embed 的 bag_items.json 读物品 id → 名称/图标。
+func loadBagItems() map[uint32]BagItemInfo {
+	var raw map[string]struct {
+		Name string `json:"n"`
+		Icon string `json:"f"`
+	}
+	_ = json.Unmarshal(bagItemsRaw, &raw)
+	out := make(map[uint32]BagItemInfo, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			out[uint32(id)] = BagItemInfo{Name: v.Name, Icon: v.Icon}
+		}
+	}
+	return out
+}
+
+// loadBagTypes 从 embed 的 bag_types.json 读大类枚举 → 中文名。
+func loadBagTypes() map[int32]string {
+	var raw map[string]string
+	_ = json.Unmarshal(bagTypesRaw, &raw)
+	out := make(map[int32]string, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
+			out[int32(id)] = v
+		}
+	}
+	return out
+}
+
+// GatherNpc 是野外可采集物(矿物/果树/魔法石等)的展示信息。
+type GatherNpc struct {
+	Name     string // NPC 名(如「普通灵石」)
+	ItemName string // 产出物品名
+	Quality  int32  // 品质 0/2/3/4/5
+}
+
+// GatherNpcInfo 返回可采集物信息;ok=false 表示不是采集物。
+func (db *DB) GatherNpcInfo(npcCfgID int32) (GatherNpc, bool) {
+	v, ok := db.gatherNpcs[npcCfgID]
+	return v, ok
+}
+
+// loadGatherNpcs 从 embed 的 gather_npcs.json 读可采集 NPC 表。
+func loadGatherNpcs() map[int32]GatherNpc {
+	var raw map[string]struct {
+		Name  string `json:"n"`
+		Item  string `json:"i"`
+		Quality int32 `json:"q"`
+	}
+	_ = json.Unmarshal(gatherNpcsRaw, &raw)
+	out := make(map[int32]GatherNpc, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
+			out[int32(id)] = GatherNpc{Name: v.Name, ItemName: v.Item, Quality: v.Quality}
+		}
+	}
+	return out
 }

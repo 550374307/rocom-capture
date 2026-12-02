@@ -120,6 +120,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/accounts", s.handleAccounts)
 	s.mux.HandleFunc("GET /api/battles", s.handleBattles)
 	s.mux.HandleFunc("GET /api/worldmap", s.handleWorldMapExplore)
+	s.mux.HandleFunc("GET /api/bag", s.handleBag)
 	s.mux.HandleFunc("GET /api/battles/count", s.handleBattleCount)
 	s.mux.HandleFunc("GET /api/battles/{id}", s.handleBattle)
 	s.mux.HandleFunc("GET /api/battles/{id}/rounds", s.handleBattleRounds)

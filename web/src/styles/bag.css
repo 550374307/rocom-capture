@@ -1,0 +1,22 @@
+
+/* 背包页(二开新增) */
+.bag-page { padding: 12px; }
+.bag-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.bag-title { font-weight: 600; }
+.bag-controls { display: flex; align-items: center; gap: 10px; }
+.bag-search { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: 13px; min-width: 200px; }
+.bag-sort { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); }
+.bag-err { color: var(--red); font-size: 13px; margin-bottom: 8px; }
+.bag-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.bag-tab { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+.bag-tab.on { border-color: var(--accent); background: #4f8ef718; }
+.bag-tab-count { font-size: 11px; color: var(--muted); }
+.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.bag-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; background: var(--card); text-align: center; cursor: help; }
+.bag-item:hover { border-color: var(--accent); }
+.bag-item-icon { position: relative; font-size: 26px; line-height: 1.2; margin-bottom: 4px; }
+.bag-item-emoji { display: inline-block; }
+.bag-item-num { position: absolute; right: 0; bottom: -2px; font-size: 10px; background: #0009; color: #fff; padding: 0 4px; border-radius: 6px; }
+.bag-item-name { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bag-item-type { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.bag-item-img { width: 34px; height: 34px; object-fit: contain; }

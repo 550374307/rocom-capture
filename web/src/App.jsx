@@ -13,6 +13,7 @@ const NAV = [
   { to: '/eggs', label: '精灵蛋', icon: '🥚' },
   { to: '/map', label: '实时地图', icon: '🗺️' },
   { to: '/battles', label: '战斗记录', icon: '⚔️' },
+  { to: '/bag', label: '背包', icon: '🎒' },
 ]
 
 // uidOf 从账号键 "UID:<user_id>" 取出 user_id(用于展示 nickname(user_id))。

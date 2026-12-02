@@ -45,6 +45,9 @@ type DB struct {
 	npcBosses    map[uint32]bool        // 野外首领的 NPC_CONF id(throwing_interact_type=4,见 3.8)
 	battleCfg    map[uint32]BattleCfg   // 赛季奇遇战斗 battle_cfg_id -> 战斗名/敌方宠物 conf_id
 	campNames    map[uint32]string
+	bagItems     map[uint32]BagItemInfo
+	gatherNpcs   map[int32]GatherNpc
+	bagTypes     map[int32]string
 	skillInfo    map[uint32]SkillInfo
 	buffNames    map[uint32]BuffName
 	exploreTypes map[uint32]string
@@ -311,6 +314,9 @@ func Load() (*DB, error) {
 		eggTypes:     eggTypes,
 		sizeMedals:   raw.SizeMedals,
 		campNames:    loadCampNames(),
+		bagItems:     loadBagItems(),
+		gatherNpcs:   loadGatherNpcs(),
+		bagTypes:     loadBagTypes(),
 		skillInfo:    loadSkillInfo(),
 		buffNames:    loadBuffNames(),
 		exploreTypes: loadExploreTypes(),

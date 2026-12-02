@@ -161,6 +161,10 @@ func (p *Pipeline) handle(m capture.Message) {
 	// 精灵蛋与宠物、场景都相关(破壳回包同时带新宠物,收蛋通知也走奖励通道),
 	// 故不参与「消费即返回」的分发,单独过一遍。
 	p.handleEgg(m, acc)
+	// 背包整包下发(0x1344),只写库不消费其他分发。
+	if p.handleBag(m, acc) {
+		return
+	}
 	// 战斗信息只广播、不消费消息,放在场景/宠物分发之前(0x132c 两处都要看)。
 	p.handleBattleInfo(m, acc)
 

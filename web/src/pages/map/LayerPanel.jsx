@@ -9,7 +9,7 @@ import { WILD_LAYERS, CHESS_LAYER } from './useWildPets'
 // 地图图标,只是点位每天/每两周重投、由流量攒出而非后端 POI 清单(见 useFlowers.js)。
 // 家园小窝不在此列:那层始终开着,不给开关也不占图例(见 useHomeNests.js)。
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
-export default function LayerPanel({ pois, wilds, flowers, paint, collapsed, onClose }) {
+export default function LayerPanel({ pois, wilds, flowers, paint, gathers, collapsed, onClose }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
   // 花种没有收集模式(异色/炫彩随列表就位,不用逐朵去点),故排在同样没有收集开关的图层
   // (魔力之源…眠枭庇护所)之后、带收集开关的那批(眠枭之星/不咕钟零件)之前;
@@ -84,6 +84,22 @@ export default function LayerPanel({ pois, wilds, flowers, paint, collapsed, onC
           {flowerAt >= kinds.length && flowerRow}
           {chessRow}
         </div>
+        {/* 采集物(矿物/果树/魔法石):与野生宠同属「实时刷出的实体」,不是固定 POI。
+            只有走过的地方才会出现在列表里(服务器按 AOI 下发,见 useGathers.js)。 */}
+        {gathers && (
+          <div className="filter-group">
+            <label>采集物</label>
+            <div className="map-layer-row">
+              <button className={'map-layer-btn' + (gathers.on ? ' on' : '')}
+                onClick={gathers.toggle}
+                title="野外可采集的矿物/果树/魔法石(仅显示你走过的区域)">
+                <span className="map-wild-swatch" style={{ borderColor: '#f59e0b' }} />
+                <span className="map-layer-name">矿物 / 果树</span>
+                <span className="muted">{gathers.marks.length}</span>
+              </button>
+            </div>
+          </div>
+        )}
         <div className="filter-group">
           <label>野生宠物</label>
           {WILD_LAYERS.map(({ k, n, color, collect }) => {

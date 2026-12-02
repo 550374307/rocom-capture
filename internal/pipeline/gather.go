@@ -1,0 +1,65 @@
+package pipeline
+
+import (
+	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/whoisnian/rocom-parse/capture"
+)
+
+// 野外可采集物(矿物/果树/魔法石等)——二开新增。
+//
+// 机制与眠枭之星完全相同:采集物就是 NPC 实体(interact_type=2),
+// 未采集的才由服务器在 AOI 范围内下发(0x014a 快照 / 0x0414 进入事件)。
+// 所以「收到实体 ⇒ 该点还没被采走」;采走后服务器不再下发该实体。
+//
+// 判据不靠 interact_type(它涵盖 17007 个 NPC,含居民/商店/装饰),
+// 而是用 BAG_ITEM_CONF.npcid 反查出的白名单(gamedata.GatherNpcInfo,69 个)。
+// 结果通过 SSE "gather" 广播,前端按 POI 样式画在地图上。
+
+// GatherActor 是一个采集物实体(供前端画点)。
+type GatherActor struct {
+	ActorID uint64  `json:"actorId"`
+	CfgID   int32   `json:"cfgId"`
+	Name    string  `json:"name"`
+	Item    string  `json:"item"`
+	Quality int32   `json:"quality"`
+	U       float64 `json:"u"` // 底图归一化坐标(同 POI)
+	V       float64 `json:"v"`
+}
+
+// observeGathers 从一条实体消息里挑出采集物并广播(只广播新增)。
+//
+// 前端按 actorId 维护集合,同一 actor 重复收到不会重复画。
+func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte) {
+	actors := scene.ParseSceneActors(body)
+	if len(actors) == 0 {
+		return
+	}
+	var res int32
+	if cs := p.conn(m.Session); cs != nil {
+		res = cs.res
+	}
+	var added []GatherActor
+	for _, a := range actors {
+		info, ok := p.db.GatherNpcInfo(a.CfgID)
+		if !ok {
+			continue
+		}
+		// 投影成底图归一化坐标(与 POI/玩家位置同一套),前端不需要知道 ox/oy/side。
+		u, v, ok2 := p.db.Project(uint32(res), a.Pos.X, a.Pos.Y)
+		if !ok2 {
+			continue
+		}
+		added = append(added, GatherActor{
+			ActorID: a.ActorID, CfgID: a.CfgID,
+			Name: info.Name, Item: info.ItemName, Quality: info.Quality,
+			U: u, V: v,
+		})
+	}
+	if len(added) == 0 {
+		return
+	}
+	p.srv.Hub().Broadcast("gather", acc, map[string]any{
+		"scene": res,
+		"add":   added,
+	})
+}

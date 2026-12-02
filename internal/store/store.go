@@ -247,6 +247,19 @@ CREATE TABLE IF NOT EXISTS battle_round (
   round INTEGER, state_type INTEGER, raw BLOB, updated_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_bround ON battle_round(account, battle_row, round);
+
+-- 背包物品(二开新增):0x1344 ZONE_GET_BAG_ITEM_INFO_BY_PAGE_RSP 全量下发,
+-- bag_info.item_list[].type 是物品大类(材料/蛋/球/果实…),items[] 是具体物品。
+-- item_id 对应 BAG_ITEM_CONF.id;gid 是背包内唯一实例 id。每份快照整表替换。
+CREATE TABLE IF NOT EXISTS bag_item (
+  account TEXT NOT NULL, gid INTEGER, item_id INTEGER, num INTEGER,
+  type INTEGER, type_name TEXT, name TEXT, icon TEXT,
+  level INTEGER, stage INTEGER, update_time INTEGER, expire_time INTEGER,
+  can_in_battle INTEGER, flags INTEGER, extra TEXT, updated_at INTEGER,
+  PRIMARY KEY(account, gid)
+);
+CREATE INDEX IF NOT EXISTS idx_bag_item_type ON bag_item(account, type, item_id);
+
 `)
 	return err
 }

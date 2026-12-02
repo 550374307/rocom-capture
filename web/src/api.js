@@ -172,3 +172,6 @@ export const getBattleRound = (rid) => getJSON('/api/battlerounds/' + rid + '?' 
 
 // 地名探索进度(二开新增,后端从传送通知 0x015c 解析)。
 export const getWorldMap = () => getJSON('/api/worldmap?' + buildQuery({}), [])
+
+// 背包(二开新增,后端从 0x1344 分页背包回包解析)。
+export const getBag = () => getJSON('/api/bag?' + buildQuery({}), [])

@@ -13,6 +13,7 @@ import { PetDetailModal } from '../../components/PetDetailModal'
 import LayerPanel from './LayerPanel'
 import ExplorePanel from './ExplorePanel'
 import { useWorldMap } from './useWorldMap'
+import { useGathers } from './useGathers'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -38,6 +39,19 @@ function wildTitle(p, collected) {
 // 另叠三类实时标记:POI 图层(固定点位)、野生宠物图层(附近刷出的稀有个体)与稀兽花种图层
 // (每天/每两周重投的花种,炫彩靠逐朵检测攒出来)。
 // 注:组件名不能叫 Map——会遮蔽内置 Map 构造器。
+// GATHER_ICON 按采集物名称挑一个 emoji(素材图标后续可换成 BAG_ITEM 图标)。
+function GATHER_ICON(g) {
+  const n = g.item || g.name || ''
+  if (n.includes('灵石')) return '💠'
+  if (n.includes('魔法石')) return '🔮'
+  if (n.includes('矿石') || n.includes('矿')) return '⛏️'
+  if (n.includes('果')) return '🍎'
+  if (n.includes('花')) return '🌸'
+  if (n.includes('草') || n.includes('叶')) return '🌿'
+  if (n.includes('木') || n.includes('树')) return '🪵'
+  return '📦'
+}
+
 export default function MapPage() {
   const account = useContext(AccountContext)
   const [pos, setPos] = useState(null) // 最近一个移动包(工具栏文字、底图选择);箭头位置另由 anchor 逐帧算出
@@ -62,6 +76,7 @@ export default function MapPage() {
   const wilds = useWildPets(account)
   const flowers = useFlowers(account, pos && pos.sceneResId)
   const world = useWorldMap(account)
+  const gathers = useGathers(account, pos && pos.sceneResId)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
   // 看哪片还没扫。分层地图与地表各涂各的,故要把当前层 id 一并给它。
@@ -167,7 +182,7 @@ export default function MapPage() {
       {/* 无工具栏:地图占满整页(场景名/坐标不再显示,位置看箭头即可);移动端的图层抽屉入口
           作为浮动控件挂在地图左下角。 */}
       <div className="map-layout">
-        <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} collapsed={collapsed} onClose={() => setCollapsed(true)} />
+        <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
         <button className="map-explore-btn" onClick={() => world.setOpen(true)}>📍 探索进度</button>
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
@@ -244,6 +259,14 @@ export default function MapPage() {
                 平移。与 POI 同样尺寸恒定,故用 left/top + translate(-50%,-50%) 钉在锚点上。
                 描边色按命中类别算(见 wildRing),不用 CSS 类组合——组合数太多。
                 收集模式下已收集的加 .collected(头像上一道斜线,见 useWildPets 的 collected)。 */}
+            {/* 采集物(矿物/果树):后端按实体下发,画成小图标;品质越高描边越亮。 */}
+            {gathers.marks.map((g) => (
+              <div key={g.actorId} title={g.item + (g.quality ? ' · 品质' + g.quality : '')}
+                className={'map-gather q' + (g.quality || 2)}
+                style={{ left: g.u * mapPx, top: g.v * mapPx }}>
+                <span className="map-gather-badge">{GATHER_ICON(g)}</span>
+              </div>
+            ))}
             {wilds.marks.map((p) => {
               const got = wilds.collected(p)
               const chess = (p.kinds || []).includes('chess')
