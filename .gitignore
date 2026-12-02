@@ -8,10 +8,18 @@
 /go.work
 /go.work.sum
 
-# 抓包产物
+# 抓包产物 —— 内含完整游戏流量(账号/会话密钥/聊天),绝不可入库
 /pcap/
+/pcap_*/
+/pcap-*/
 *.pcap
 *.pcap[0-9]*
+*.pcapng
+*.cap
+
+# 战斗原始帧录制(cmd/battlerec 产物)
+/battles/
+*.bin.tmp
 
 # 运行时数据
 *.db
