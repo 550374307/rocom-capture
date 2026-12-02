@@ -33,6 +33,9 @@ var buffFullRaw []byte
 //go:embed data/buff_types.json
 var buffTypesRaw []byte
 
+//go:embed data/type_chart.json
+var typeChartRaw []byte
+
 //go:embed data/camp_names.json
 var campNamesRaw []byte
 

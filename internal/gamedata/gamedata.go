@@ -52,6 +52,7 @@ type DB struct {
 	skillInfo    map[uint32]SkillInfo
 	buffNames    map[uint32]BuffName
 	buffTypes    map[uint32]string
+	typeChart    map[uint32]TypeChart
 	exploreTypes map[uint32]string
 	glass        glassData              // 炫彩外观与色卡素材(见 Glass / GlassDesc)
 	evoIndex     map[uint32][]uint32    // 进化链分组 -> 该链各 petbase_id
@@ -323,6 +324,7 @@ func Load() (*DB, error) {
 		skillInfo:    loadSkillInfo(),
 		buffNames:    loadBuffNames(),
 		buffTypes:    loadBuffTypes(),
+		typeChart:    loadTypeChart(),
 		exploreTypes: loadExploreTypes(),
 		nestFurn:     nestFurn,
 	}, nil
