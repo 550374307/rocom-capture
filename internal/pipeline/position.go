@@ -80,6 +80,8 @@ func (p *Pipeline) onEnterScene(m capture.Message, acc string) {
 // 移动包:立刻按落点推一条位置,否则地图会停在原地干等,玩家落地后不动更是一直不更新(分层也
 // 跟着不出现)。落点是静止的一点:无速度、无轨迹;分层留待落地后的区域进入事件补上。
 func (p *Pipeline) onTeleport(m capture.Message, acc string) {
+	// 地名探索进度(精灵踪迹/露天对战/眠枭之星)随传送通知下发,顺路落库。
+	p.recordWorldMapExplore(acc, m)
 	tp, ok := scene.ParseTeleport(m.AppBody)
 	if !ok {
 		return

@@ -44,6 +44,10 @@ type DB struct {
 	npcPets      map[uint32]uint32      // 野生宠 NPC_CONF id -> petbase_id(取名称/头像,见 3.5)
 	npcBosses    map[uint32]bool        // 野外首领的 NPC_CONF id(throwing_interact_type=4,见 3.8)
 	battleCfg    map[uint32]BattleCfg   // 赛季奇遇战斗 battle_cfg_id -> 战斗名/敌方宠物 conf_id
+	campNames    map[uint32]string
+	skillInfo    map[uint32]SkillInfo
+	buffNames    map[uint32]BuffName
+	exploreTypes map[uint32]string
 	glass        glassData              // 炫彩外观与色卡素材(见 Glass / GlassDesc)
 	evoIndex     map[uint32][]uint32    // 进化链分组 -> 该链各 petbase_id
 	imgFiles     map[string]bool        // 实际 embed 的图片相对路径(异色图缺失时回退普通)
@@ -306,8 +310,107 @@ func Load() (*DB, error) {
 		eggNPCs:      eggNPCs,
 		eggTypes:     eggTypes,
 		sizeMedals:   raw.SizeMedals,
+		campNames:    loadCampNames(),
+		skillInfo:    loadSkillInfo(),
+		buffNames:    loadBuffNames(),
+		exploreTypes: loadExploreTypes(),
 		nestFurn:     nestFurn,
 	}, nil
 }
 
 func key(id uint32) string { return strconv.FormatUint(uint64(id), 10) }
+
+
+// loadCampNames 从 embed 的 camp_names.json 读营地 id → 地名。
+func loadCampNames() map[uint32]string {
+	var raw map[string]string
+	_ = json.Unmarshal(campNamesRaw, &raw)
+	out := make(map[uint32]string, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			out[uint32(id)] = v
+		}
+	}
+	return out
+}
+
+// loadExploreTypes 从 embed 的 explore_types.json 读 npc_id → 类型名。
+func loadExploreTypes() map[uint32]string {
+	var raw map[string]string
+	_ = json.Unmarshal(exploreTypesRaw, &raw)
+	out := make(map[uint32]string, len(raw))
+	for k, v := range raw {
+		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
+			out[uint32(id)] = v
+		}
+	}
+	return out
+}
+
+
+// BuffName 是 buff 的显示信息:名称 + 类型(1 正面 2 负面 3 特殊)。
+type BuffName struct {
+	Name string
+	Type int
+	Icon string // BuffIcon 帧名(无扩展名)
+}
+
+// SkillName 返回技能中文名(按 skill_id,即帧内 skillId/100)。
+func (db *DB) SkillName(skillID uint32) string { return db.skillInfo[skillID].Name }
+
+// BuffName 返回 buff 中文名与类型;无名字时 ok=false(游戏 UI 也只显示图标)。
+func (db *DB) BuffInfo(buffID uint32) (BuffName, bool) {
+	v, ok := db.buffNames[buffID]
+	return v, ok
+}
+
+// SkillInfo 是技能的展示信息(名/描述/图标/系别/能耗)。
+type SkillInfo struct {
+	Name   string
+	Desc   string
+	Icon   string // SkillIcon 文件名(无扩展名)
+	Type   string // 系别中文
+	Energy int
+}
+
+// loadSkillInfo 从 embed 的 skill_full.json 读 id 到展示信息。
+func loadSkillInfo() map[uint32]SkillInfo {
+	var raw map[string]struct {
+		N string `json:"n"`
+		D string `json:"d"`
+		I string `json:"i"`
+		T string `json:"t"`
+		E int    `json:"e"`
+	}
+	_ = json.Unmarshal(skillFullRaw, &raw)
+	out := make(map[uint32]SkillInfo, len(raw))
+	for kk, v := range raw {
+		if id, err := strconv.ParseUint(kk, 10, 32); err == nil {
+			out[uint32(id)] = SkillInfo{Name: v.N, Desc: v.D, Icon: v.I, Type: v.T, Energy: v.E}
+		}
+	}
+	return out
+}
+
+// loadBuffNames 从 embed 的 buff_full.json 读 id 到 名/类型/图标。
+func loadBuffNames() map[uint32]BuffName {
+	var raw map[string]struct {
+		N string `json:"n"`
+		I string `json:"i"`
+		T int    `json:"t"`
+	}
+	_ = json.Unmarshal(buffFullRaw, &raw)
+	out := make(map[uint32]BuffName, len(raw))
+	for kk, v := range raw {
+		if id, err := strconv.ParseUint(kk, 10, 32); err == nil {
+			out[uint32(id)] = BuffName{Name: v.N, Type: v.T, Icon: v.I}
+		}
+	}
+	return out
+}
+
+// SkillInfoOf 返回技能完整展示信息。
+func (db *DB) SkillInfoOf(skillID uint32) (SkillInfo, bool) {
+	v, ok := db.skillInfo[skillID]
+	return v, ok
+}

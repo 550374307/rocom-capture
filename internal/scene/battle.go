@@ -24,6 +24,8 @@ import (
 const (
 	OpBattleEnterNotify      = 0x1316 // ZONE_BATTLE_ENTER_NOTIFY,s2c:战斗进入(battle_cfg_id + 敌方队伍)
 	OpBattleRoundStartNotify = 0x131a // ZONE_BATTLE_ROUND_START_NOTIFY,s2c:回合开始(perform_cmd.data_update)
+	OpBattleCmdSyncNotify    = 0x1322 // ZONE_BATTLE_CMD_SYNC_NOTIFY,s2c:回合指令同步(player_uin + BattleRoundFlowReq)
+	OpBattlePerformStart     = 0x1324 // ZONE_BATTLE_PERFORM_START_NOTIFY,s2c:回合表现开始(perform_cmd 含伤害/技能/buff)
 )
 
 const (
@@ -204,4 +206,79 @@ func ParseBattleCaught(body []byte) *pb.PetData {
 		}
 	}
 	return nil
+}
+
+
+// BattleTeamPet 是玩家队伍里一只宠物的精简信息(用于战斗详情页展示剩余可上场精灵)。
+type BattleTeamPet struct {
+	PetID      int64  // battle_inside_pet_info.pet_id
+	ConfID     uint32 // battle_common_pet_info.conf_id
+	BaseConfID uint32 // battle_common_pet_info.base_conf_id
+	Level      uint32
+	HP         int32  // battle_attr[1] 最大生命
+	CurHP      int32  // battle_attr[25] 当前生命(0=满或未知)
+}
+
+// ParsePlayerTeam 解 enter 消息 init_info(6).player_team(5) 的我方队伍。
+// 每队 base(1) 含 role_uin/name;pets(2) 每只取 conf_id/base/level/HP。
+func ParsePlayerTeam(body []byte) (owner string, pets []BattleTeamPet) {
+	init := subMsg(body, 6)
+	if init == nil {
+		return "", nil
+	}
+	for _, team := range wire.Subs(init, 5) { // player_team
+		base := subMsg(team, 1)
+		if base != nil {
+			if name, ok := wire.Bytes(base, 2); ok {
+				owner = string(name)
+			}
+		}
+		for _, petMsg := range wire.Subs(team, 2) {
+			inside := subMsg(petMsg, 1)
+			common := subMsg(petMsg, 2)
+			if common == nil {
+				continue
+			}
+			var pd pb.PetData
+			if proto.Unmarshal(common, &pd) != nil || pd.GetBaseConfId() == 0 {
+				continue
+			}
+			tp := BattleTeamPet{
+				ConfID:     pd.GetConfId(),
+				BaseConfID: pd.GetBaseConfId(),
+				Level:      pd.GetLevel(),
+			}
+			if inside != nil {
+				if v, ok := wire.Varint(inside, 1); ok {
+					tp.PetID = int64(v)
+				}
+				if vals := varintsOf(inside, 6); len(vals) > 0 {
+					_ = vals
+					if len(vals) > 1 {
+						tp.HP = int32(vals[1])
+					}
+					if len(vals) > 25 {
+						tp.CurHP = int32(vals[25])
+					}
+				}
+			}
+			pets = append(pets, tp)
+		}
+	}
+	return owner, pets
+}
+
+// SubMsgPub 导出 subMsg 供测试工具用。
+func SubMsgPub(b []byte, want protowire.Number) []byte { return subMsg(b, want) }
+
+
+// varintsOf 收集字段 num 的全部 varint 值(battle_attr 是 repeated varint 非 packed)。
+func varintsOf(b []byte, num protowire.Number) []uint64 {
+	var out []uint64
+	wire.ScanFields(b, func(n protowire.Number, t protowire.Type, _ []byte, v uint64) {
+		if n == num && t == protowire.VarintType {
+			out = append(out, v)
+		}
+	})
+	return out
 }

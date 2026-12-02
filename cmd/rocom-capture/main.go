@@ -19,7 +19,7 @@ import (
 
 func main() {
 	pcapPath := flag.String("pcap", "", "离线 pcap 文件路径(回放模式;可再跟多个,轮转出来的多份会当成一条流连读)")
-	iface := flag.String("iface", "", "实时抓包网卡名")
+	iface := flag.String("iface", "", "实时抓包网卡名,支持逗号分隔多个(如 eth0,tailscale0),每个网卡一个独立抓包源")
 	ignoreIPs := flag.String("ignore-ip", "", "额外忽略的 IP(逗号分隔;两端命中即丢包)。实时抓包已自动忽略网卡自身 IP,此项用于离线回放或多网关等场景")
 	port := flag.Int("port", 8195, "游戏服务器端口")
 	addr := flag.String("addr", ":4939", "Web 服务监听地址")
@@ -90,10 +90,20 @@ func main() {
 		}
 		select {}
 	case *iface != "":
-		log.Printf("实时抓包: 网卡=%s 端口=%d", *iface, *port)
-		if err := livecap.Run(eng, *iface); err != nil {
-			log.Fatalf("抓包失败(需 root): %v", err)
+		ifaces := strings.Split(*iface, ",")
+		for _, name := range ifaces {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				continue
+			}
+			log.Printf("实时抓包: 网卡=%s 端口=%d", name, *port)
+			go func(n string) {
+				if err := livecap.Run(eng, n); err != nil {
+					log.Printf("抓包失败(网卡 %s): %v", n, err)
+				}
+			}(name)
 		}
+		select {} // 多个抓包源并发,永远阻塞
 	default:
 		log.Println("用法: -pcap <文件> 或 -iface <网卡>")
 	}

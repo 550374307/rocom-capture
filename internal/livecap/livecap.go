@@ -28,10 +28,28 @@ func Run(e *capture.Engine, iface string) error {
 		return err
 	}
 	defer tp.Close()
-	src := gopacket.NewPacketSource(tp, layers.LayerTypeEthernet)
+	// 链路层类型:以太网网卡(eth0)是 L2 帧;TUN/隧道设备(tailscale0/wg0 等)是 RAW IP,
+	// 没有以太网头——硬编码 LayerTypeEthernet 会把 IP 首字节当 MAC 解析,全部包被丢弃。
+	lt := etherOrRaw(iface)
+	log.Printf("抓包链路层: %v (网卡 %s)", lt, iface)
+	src := gopacket.NewPacketSource(tp, lt)
 	src.NoCopy = true
 	e.Process(src)
 	return nil
+}
+
+// etherOrRaw 按接口形态返回 gopacket 的链路层解码类型。
+func etherOrRaw(iface string) gopacket.Decoder {
+	ifi, err := net.InterfaceByName(iface)
+	if err != nil {
+		return layers.LayerTypeEthernet // 查不到就按以太网,保证旧行为不回归
+	}
+	// TUN/tailscale 设备没有 MAC(HardwareAddr 为空),是 RAW IP;
+	// 以太网卡必有 6 字节 MAC。RAW IP 的 gopacket 解码入口是 LinkTypeRaw(101)。
+	if len(ifi.HardwareAddr) == 0 {
+		return layers.LinkTypeRaw
+	}
+	return layers.LayerTypeEthernet
 }
 
 // ignoreSelfIPs 把网卡自身的单播 IP 登记进忽略集(单臂 NAT 去重,见 Run)。
