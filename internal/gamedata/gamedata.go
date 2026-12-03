@@ -275,7 +275,7 @@ func Load() (*DB, error) {
 			pois[uint32(res)] = v
 		}
 	}
-	return &DB{
+	db := &DB{
 		scenes:       raw.Scenes,
 		sceneDefRes:  raw.SceneDefaultRes,
 		sceneRes:     raw.SceneRes,
@@ -327,7 +327,11 @@ func Load() (*DB, error) {
 		typeChart:    loadTypeChart(),
 		exploreTypes: loadExploreTypes(),
 		nestFurn:     nestFurn,
-	}, nil
+	}
+	// 追加 wiki 点位（7404 个，仅卡洛西亚大陆 10003）
+	// 走现有 POI 通道，复用底图投影与收集判定
+	db.loadWikiPOI(10003)
+	return db, nil
 }
 
 func key(id uint32) string { return strconv.FormatUint(uint64(id), 10) }

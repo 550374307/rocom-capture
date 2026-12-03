@@ -91,7 +91,20 @@ export default function MapPage() {
   const hasMap = !!(pos && pos.u != null && pos.img && !imgError)
   const view = usePanZoom(hasMap, onTap)
   const { focusRef, stRef } = view
-  const pois = usePois(account, pos && pos.sceneResId)
+  // 无实时位置时默认用卡洛西亚大陆(10003)，这样点位图层也能浏览
+  const pois = usePois(account, (pos ? pos.sceneResId : 0) || 10003)
+
+  // 无实时位置时的 POI 备份加载：直接拉 10003 的点位，
+  // 不依赖 usePois（它会因 account 切换/场景变化重置）。
+  const [staticPois, setStaticPois] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetch('/api/pois?res=10003' + (account ? '&account=' + encodeURIComponent(account) : ''))
+      .then((r) => r.json())
+      .then((d) => { if (alive && d && Array.isArray(d.pois)) setStaticPois(d) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [account])
   const wilds = useWildPets(account)
   const flowers = useFlowers(account, pos && pos.sceneResId)
   const world = useWorldMap(account)
@@ -257,12 +270,6 @@ export default function MapPage() {
                 <span className="ico">3D</span><span>三维地形</span>
               </button>
             </div>
-            <WorldLibPanel groups={wlib.groups} enabled={wlib.enabled}
-              onToggleGroup={wlib.toggleGroup}
-              collected={wlib.collected} onToggleCollectMode={wlib.toggleCollect}
-              src={wlib.src} setSrc={wlib.setSrc}
-              cacheInfo={wlib.cacheInfo}
-              mineCount={mineGroups.reduce((a, g) => a + g.points.length, 0)} />
             <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
           </div>
         </aside>
@@ -277,29 +284,23 @@ export default function MapPage() {
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
         {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
-        {!pos && wlib.visible.length > 0 && (
+        {!pos && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
-            <div className="map-world" ref={worldRef} style={{ width: mapPx, height: mapPx }}>
+            <div className="map-world" ref={worldRef}
+              style={{ width: mapPx, height: mapPx,
+                // 无实时位置时，applyFrame 不会跑（没有 anchor），
+                // 这里给一个静态居中：让整张底图适配视口。
+                transform: 'translate3d(' + (view.vp.w ? (view.vp.w - mapPx) / 2 : 0) + 'px,'
+                  + (view.vp.h ? (view.vp.h - mapPx) / 2 : 0) + 'px,0)' }}>
               <img className="map-base" src={imgURL('bigmap/10003.webp')} alt=""
                 draggable={false} />
-          {/* 世界点位库(8大类):独立于实时位置,勾选即显示 */}
-          {wlib.visible.length > 0 && (
-            <div className="map-wpt-layer"
-              style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 2 }}>
-              {wlib.visible.map((p, i) => {
-                const st = wlib.collected ? prog.stateOf(p, p.g) : ""
-                return (
-                  <div key={p.g + p.t + p.x + ":" + p.y + ":" + i}
-                    className={"map-wpt" + (st === "done" ? " collected" : "") + (st === "locked" ? " locked" : "")}
-                    style={{ position: "absolute",
-                      left: (p.u * mapPx) + "px", top: (p.v * mapPx) + "px",
-                      background: WPT_COLOR[p.g] || "#64748b" }}
-                    title={p.n + " · " + p.g + (st === "done" ? " · 已完成" : st === "locked" ? " · 未解锁" : "")} />
-                )
-              })}
+              {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果 */}
+              {(staticPois.pois || []).filter((p) => (p.k || '').length > 0).map((p, i) => (
+                <div key={'np' + p.k + i}
+                  className={'map-poi' + (p.st === 2 ? ' got' : '')}
+                  style={{ left: p.u * mapPx, top: p.v * mapPx }}
+                  title={p.n} />
               ))}
-            </div>
-          )}
             </div>
             <div className="map-floorbar">
               <button className="map-floor-tab on">大地图</button>
