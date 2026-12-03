@@ -2,22 +2,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 // 世界点位库的显示状态管理（二开）。
 //
-// 职责：
-//   1. 记住哪些分组被勾选（localStorage 持久化）
-//   2. 按需拉取各分组的点位（带缓存，避免重复请求）
-//   3. 把图层坐标 (lng/lat) 换算成底图归一化 u/v
+// 8 大类（按 wiki）：传送和功能 / 首领战 / 特殊玩法 / 奖励资源 /
+//                   商店 / 精灵生态 / 采集物 / 对战NPC
 //
-// 坐标换算（关键）：
-//   点位库的 x/y 是地图图层坐标，范围约 x[-2030~3723] y[-1159~3416]
-//   底图口径是 u/v∈[0,1]，需要线性映射。
-//   用实测锚点反推：玩家世界坐标(m) 与此处 player.u/v 已知，
-//   而点位库与世界坐标的关系是 x_world_m ≈ grid_x + 1731（已校准）。
-//   这里直接用地图坐标范围做归一化，与底图对齐。
+// 坐标换算：
+//   点位库 x/y 是地图图层坐标，范围 x[-2030~3723] y[-1159~3416]
+//   底图用 u/v∈[0,1]，线性映射即可与底图对齐
 
-const MAP_X_MIN = -2030
-const MAP_X_MAX = 3723
-const MAP_Y_MIN = -1159
-const MAP_Y_MAX = 3416
+// 归一化基准 = **世界（底图）范围**，不是点位库自身的范围。
+//
+// 推导（三步换算，均有实测依据）：
+//   1) 点位库 x/y  ->  世界米:  world = x + 3072 + 1731 = x + 4803
+//                                  world = y + 2816 + 1231 = y + 4047
+//      (3072/2816 来自 roco-tools 自己的导出注释; 1731/1231 用游戏内
+//       传送点「恩佐的秘密实验室-入口」实测校准)
+//   2) 底图覆盖的世界范围: x[2568~7610]m  y[3324~8114]m
+//      (来自真实高度图 heightfield, 2521x2395 @2m)
+//   3) 两者相减即得点位库坐标下的底图边界:
+//      x[-2235~2807]  y[-723~4067]
+//
+// 用玩家实测验证: 玩家世界(4358,6912)m -> 点位库(-445,2865)
+//   -> u=0.355 v=0.749，落在图内正确位置。
+const MAP_X_MIN = -2235
+const MAP_X_MAX = 2807
+const MAP_Y_MIN = -723
+const MAP_Y_MAX = 4067
 
 export function toUV(x, y) {
   return [
@@ -36,12 +45,15 @@ export default function useWorldLib() {
     } catch { return new Set() }
   })
   const [collected, setCollected] = useState(false)
-  const [data, setData] = useState({})        // group -> points[]
-  const loadingRef = useRef(new Set())
+  const [data, setData] = useState({})   // group -> points[]
 
-  // 持久化
+  // 已发起请求的组（用 ref 避免触发重渲染）
+  const askedRef = useRef(new Set())
+
   useEffect(() => {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(Array.from(enabled))) } catch {}
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(Array.from(enabled)))
+    } catch {}
   }, [enabled])
 
   const toggleGroup = useCallback((name) => {
@@ -52,42 +64,48 @@ export default function useWorldLib() {
     })
   }, [])
 
-  // 按需加载某组
-  const ensure = useCallback((name) => {
-    if (data[name] || loadingRef.current.has(name)) return
-    loadingRef.current.add(name)
-    fetch('/api/world/points?group=' + encodeURIComponent(name))
-      .then((r) => r.json())
-      .then((v) => {
-        if (v && Array.isArray(v.points)) {
-          setData((prev) => ({ ...prev, [name]: v.points }))
-        }
-      })
-      .catch(() => {})
-  }, [data])
-
-  // 勾选的分组自动加载
+  // 加载：每次 enabled 变化时，把还没拿到的组拉下来。
+  // 注意不要再把 data 放进依赖里（否则 setData -> 重建 effect -> 死循环）。
   useEffect(() => {
-    for (const g of enabled) ensure(g)
-  }, [enabled, ensure])
+    let alive = true
+    for (const name of enabled) {
+      if (askedRef.current.has(name)) continue
+      askedRef.current.add(name)
+      fetch('/api/world/points?group=' + encodeURIComponent(name))
+        .then((r) => r.json())
+        .then((v) => {
+          if (!alive) return
+          if (v && Array.isArray(v.points)) {
+            setData((prev) => (prev[name] ? prev : { ...prev, [name]: v.points }))
+          } else {
+            askedRef.current.delete(name)   // 失败允许重试
+          }
+        })
+        .catch(() => { if (alive) askedRef.current.delete(name) })
+    }
+    return () => { alive = false }
+  }, [enabled])
 
-  // 当前应显示的点位（已换算 u/v）
+  // 已勾选且已加载的点位，换算成 u/v
   const visible = useMemo(() => {
     const out = []
     for (const g of enabled) {
       const pts = data[g]
       if (!pts) continue
-      for (const p of pts) {
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]
         const [u, v] = toUV(p.x, p.y)
-        out.push({ ...p, g, u, v })
+        out.push({ g, n: p.n, t: p.t, x: p.x, y: p.y, u, v, k: g + ':' + i })
       }
     }
     return out
   }, [enabled, data])
 
   return {
-    enabled, toggleGroup, collected,
-    setCollected, toggleCollect: () => setCollected((v) => !v),
-    visible, data, ensure,
+    enabled, toggleGroup,
+    collected, setCollected,
+    toggleCollect: () => setCollected((v) => !v),
+    visible,
+    loaded: Object.keys(data).length,
   }
 }

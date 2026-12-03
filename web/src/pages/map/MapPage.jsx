@@ -198,7 +198,10 @@ export default function MapPage() {
   useEffect(() => subscribe((m) => { if (m.type === 'position') applyPos(m.data) }), [account, applyPos])
 
   // 地图层尺寸只跟缩放/视口走(平移与箭头位置逐帧写 transform,不在渲染里算)。
-  const mapPx = (Math.min(view.vp.w, view.vp.h) || 1) * view.zoom
+  // 底图层尺寸：视口还没测量出来时（首帧/无位置分支）用兜底值，
+  // 否则 mapPx 会退化成 1~5px，点位全挤在左上角。
+  const vpSide = Math.min(view.vp.w || 0, view.vp.h || 0)
+  const mapPx = (vpSide > 50 ? vpSide : 900) * (view.zoom || 1)
 
   return (
     <div className="map-page">
