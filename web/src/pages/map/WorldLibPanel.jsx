@@ -1,0 +1,148 @@
+import React, { useEffect, useMemo, useState } from 'react'
+
+// 世界点位库面板（二开）。
+//
+// 参考 biligame nrc wiki 地图的图层面板：8 大类分组、每组可展开、
+// 显示「类型 × 数量」、支持收集状态（已收集半透明）。
+//
+// 8 大类（按 wiki）：
+//   传送和功能 / 首领战 / 特殊玩法 / 奖励资源 /
+//   商店 / 精灵生态 / 采集物 / 对战NPC
+//
+// 收集状态来源：
+//   - 采集物/奖励：petSync 里 bag 已有的物品 → 已采集
+//   - 精灵：已捕捉（pets 列表里有该 species）
+//   - 对战NPC：已战斗（本地记录）
+//   - 其余：暂无判定，保持正常显示
+
+const GROUP_ICON = {
+  '传送和功能': '\u2726',
+  '首领战': '\u2694',
+  '特殊玩法': '\u25c8',
+  '奖励资源': '\u25c9',
+  '商店': '\u25a4',
+  '精灵生态': '\u25d5',
+  '采集物': '\u26cf',
+  '对战NPC': '\u2691',
+}
+
+export default function WorldLibPanel({ lib, onToggleGroup, enabled, collected, onToggleCollectMode }) {
+  const [groups, setGroups] = useState([])
+  const [open, setOpen] = useState(() => new Set(['采集物', '奖励资源']))
+  const [filter, setFilter] = useState('')
+
+  // 加载分组概览
+  useEffect(() => {
+    fetch('/api/world/groups')
+      .then((r) => r.json())
+      .then((v) => { if (Array.isArray(v)) setGroups(v) })
+      .catch(() => {})
+  }, [])
+
+  const toggle = (name) => {
+    setOpen((prev) => {
+      const s = new Set(prev)
+      if (s.has(name)) s.delete(name); else s.add(name)
+      return s
+    })
+  }
+
+  const total = useMemo(() => groups.reduce((a, g) => a + (g.points || 0), 0), [groups])
+  const enabledCnt = useMemo(
+    () => groups.filter((g) => enabled.has(g.name)).reduce((a, g) => a + (g.points || 0), 0),
+    [groups, enabled]
+  )
+
+  return (
+    <div className="wlib">
+      <div className="wlib-head">
+        <div className="wlib-title">
+          <b>点位图层</b>
+          <span className="wlib-stat">
+            {enabledCnt > 0 ? `${enabledCnt} / ${total}` : `共 ${total}`}
+          </span>
+        </div>
+        <div className="wlib-search">
+          <input placeholder="筛选类型，如「黑晶琉璃」「宝箱」"
+            value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
+        <div className="wlib-actions">
+          <button className="wlib-mini" onClick={() => {
+            const all = new Set(groups.map((g) => g.name))
+            const anyOff = groups.some((g) => !enabled.has(g.name))
+            groups.forEach((g) => {
+              if (anyOff ? !enabled.has(g.name) : enabled.has(g.name)) onToggleGroup(g.name)
+            })
+          }}>{groups.some((g) => !enabled.has(g.name)) ? '全部显示' : '清空选择'}</button>
+          <button className={'wlib-mini' + (collected ? ' on' : '')}
+            onClick={onToggleCollectMode}
+            title="已收集/已采集的点半透明压暗">收集模式</button>
+        </div>
+      </div>
+
+      <div className="wlib-list">
+        {groups.map((g) => {
+          const isOpen = open.has(g.name)
+          const on = enabled.has(g.name)
+          return (
+            <div className={'wlib-group' + (isOpen ? ' open' : '') + (on ? ' on' : '')} key={g.name}>
+              <div className="wlib-group-head">
+                <input type="checkbox" checked={on}
+                  onChange={() => onToggleGroup(g.name)}
+                  onClick={(e) => e.stopPropagation()} />
+                <span className="wlib-ico">{GROUP_ICON[g.name] || '\u25cf'}</span>
+                <span className="wlib-name" onClick={() => toggle(g.name)}>{g.name}</span>
+                <span className="wlib-cnt">{g.points}</span>
+                <span className="wlib-chev" onClick={() => toggle(g.name)}>\u25be</span>
+              </div>
+              {isOpen && (
+                <div className="wlib-sub">
+                  <GroupTypes name={g.name} filter={filter} collected={collected} />
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// 展开时懒加载该组的类型明细
+function GroupTypes({ name, filter, collected }) {
+  const [types, setTypes] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetch('/api/world/points?group=' + encodeURIComponent(name))
+      .then((r) => r.json())
+      .then((v) => {
+        if (!alive || !v.points) return
+        const m = new Map()
+        for (const p of v.points) {
+          const k = p.n || '(未命名)'
+          const cur = m.get(k) || { n: k, t: p.t, cnt: 0 }
+          cur.cnt++
+          m.set(k, cur)
+        }
+        setTypes(Array.from(m.values()).sort((a, b) => b.cnt - a.cnt))
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [name])
+
+  if (!types) return <div className="wlib-loading">载入…</div>
+  const list = filter ? types.filter((t) => t.n.includes(filter)) : types
+  if (!list.length) return <div className="wlib-empty">无匹配类型</div>
+
+  return (
+    <div className="wlib-types">
+      {list.slice(0, 60).map((t) => (
+        <div className="wlib-type" key={t.n} title={`${t.n} · ${t.cnt} 个点位`}>
+          <span className="wlib-type-name">{t.n}</span>
+          <span className="wlib-type-cnt">{t.cnt}</span>
+        </div>
+      ))}
+      {list.length > 60 && <div className="wlib-more">还有 {list.length - 60} 种…</div>}
+    </div>
+  )
+}

@@ -19,6 +19,8 @@ import RoutePanel, { RouteDrawBar } from './RoutePanel'
 import { useGatherLib } from './useGatherLib'
 import GatherLibPanel from './GatherLibPanel'
 import Terrain3D from './Terrain3D'
+import WorldLibPanel from './WorldLibPanel'
+import useWorldLib from './useWorldLib'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -45,6 +47,18 @@ function wildTitle(p, collected) {
 // (每天/每两周重投的花种,炫彩靠逐朵检测攒出来)。
 // 注:组件名不能叫 Map——会遮蔽内置 Map 构造器。
 // GATHER_ICON 按采集物名称挑一个 emoji(素材图标后续可换成 BAG_ITEM 图标)。
+// 点位库 8 大类配色（与 wiki 的图标色系接近）
+const WPT_COLOR = {
+  '传送和功能': '#3b82f6',
+  '首领战': '#ef4444',
+  '特殊玩法': '#a855f7',
+  '奖励资源': '#f59e0b',
+  '商店': '#14b8a6',
+  '精灵生态': '#22c55e',
+  '采集物': '#eab308',
+  '对战NPC': '#f97316',
+}
+
 function GATHER_ICON(g) {
   const n = g.item || g.name || ''
   if (n.includes('灵石')) return '💠'
@@ -84,6 +98,7 @@ export default function MapPage() {
   const gathers = useGathers(account, pos && pos.sceneResId)
   const routes = useRoutes(account, pos && pos.sceneResId)
   const gatherLib = useGatherLib(account)
+  const wlib = useWorldLib()
   const [show3d, setShow3d] = useState(false)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
@@ -226,6 +241,9 @@ export default function MapPage() {
                 <span className="ico">3D</span><span>三维地形</span>
               </button>
             </div>
+            <WorldLibPanel lib={null} enabled={wlib.enabled}
+              onToggleGroup={wlib.toggleGroup}
+              collected={wlib.collected} onToggleCollectMode={wlib.toggleCollect} />
             <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
           </div>
         </aside>
@@ -238,6 +256,38 @@ export default function MapPage() {
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
         {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
+
+        {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
+        {!pos && wlib.visible.length > 0 && (
+          <div className="map-vp" ref={view.vpRef} {...view.handlers}>
+            <div className="map-world" ref={worldRef} style={{ width: mapPx, height: mapPx }}>
+              <img className="map-base" src={imgURL('bigmap/10003.webp')} alt=""
+                draggable={false} />
+          {/* 世界点位库(8大类):独立于实时位置,勾选即显示 */}
+          {wlib.visible.length > 0 && (
+            <div className="map-wpt-layer"
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 2 }}>
+              {wlib.visible.map((p, i) => (
+                <div key={p.g + p.t + p.x + ':' + p.y + ':' + i}
+                  className={'map-wpt' + (wlib.collected && p.collected ? ' collected' : '')}
+                  style={{ position: 'absolute',
+                    left: (p.u * mapPx) + 'px', top: (p.v * mapPx) + 'px',
+                    background: WPT_COLOR[p.g] || '#64748b' }}
+                  title={p.n + ' · ' + p.g} />
+              ))}
+            </div>
+          )}
+            </div>
+            <div className="map-floorbar">
+              <button className="map-floor-tab on">大地图</button>
+            </div>
+            <div className="map-zoombar">
+              <button onClick={() => view.zoomAround(1.4, view.vp.w/2, view.vp.h/2)}>+</button>
+              <span className="lvl">{Math.round((view.zoom||1)*100)}%</span>
+              <button onClick={() => view.zoomAround(1/1.4, view.vp.w/2, view.vp.h/2)}>-</button>
+            </div>
+          </div>
+        )}
 
         {pos && (hasMap ? (
         <div className="map-vp" ref={view.vpRef} {...view.handlers}>
