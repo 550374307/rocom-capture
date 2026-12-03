@@ -628,3 +628,16 @@ html, body { scrollbar-width: none; }
   opacity: .30;
   filter: grayscale(.7);
 }
+
+/* 区域探索进度标记 */
+.map-region {
+  position: absolute; transform: translate(-50%, -50%);
+  min-width: 34px; height: 20px; padding: 0 6px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; border: 1.5px solid #64748b;
+  background: #0d1424cc; backdrop-filter: blur(3px);
+  font-size: 10px; font-weight: 600; color: #e2e8f0;
+  pointer-events: auto; cursor: help;
+  white-space: nowrap;
+}
+.map-region:hover { z-index: 10; transform: translate(-50%, -50%) scale(1.15); }

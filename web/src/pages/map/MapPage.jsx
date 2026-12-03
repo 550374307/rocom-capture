@@ -127,6 +127,19 @@ export default function MapPage() {
   }, [gathers])
   const wlib = useWorldLib(mineGroups)
   const prog = useProgress(account)
+
+  // 区域探索进度（按区域名关联 wiki 的 region，可直接画在地图上）
+  const [regionProg, setRegionProg] = useState(null)
+  const [showRegions, setShowRegions] = useState(false)
+  useEffect(() => {
+    if (!account) return
+    let alive = true
+    fetch('/api/regions/progress?account=' + encodeURIComponent(account))
+      .then((r) => r.json())
+      .then((d) => { if (alive && Array.isArray(d)) setRegionProg(d) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [account])
   const [show3d, setShow3d] = useState(false)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
@@ -271,6 +284,9 @@ export default function MapPage() {
               <button className="map-grid-btn" onClick={() => gatherLib.setOpen(true)}>
                 <span className="ico">采</span><span>采集点库</span>
               </button>
+              <button className={'map-grid-btn' + (showRegions ? ' on' : '')} onClick={() => setShowRegions(!showRegions)}>
+                <span className="ico">区</span><span>区域进度</span>
+              </button>
               <button className={"map-grid-btn" + (show3d ? " on" : "")} onClick={() => setShow3d(!show3d)}>
                 <span className="ico">3D</span><span>三维地形</span>
               </button>
@@ -304,6 +320,16 @@ export default function MapPage() {
                   className={'map-poi' + (p.st === 2 ? ' got' : '')}
                   style={{ left: p.u * staticPx, top: p.v * staticPx }}
                   title={p.n} />
+              ))}
+              {/* 区域探索进度：有进度的区域画圆点 + 完成率 */}
+              {showRegions && (regionProg || []).filter((r) => r.u != null && (r.items || []).length > 0).map((r, i) => (
+                <div key={'rg' + i}
+                  className="map-region"
+                  style={{ left: r.u * staticPx, top: r.v * staticPx,
+                    borderColor: r.pct >= 1 ? '#22c55e' : r.pct > 0 ? '#f59e0b' : '#64748b' }}
+                  title={r.name + ' · ' + Math.round((r.pct || 0) * 100) + '%'}>
+                  <span>{Math.round((r.pct || 0) * 100)}%</span>
+                </div>
               ))}
             </div>
             <div className="map-floorbar">

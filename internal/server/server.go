@@ -152,6 +152,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/terrain", s.handleTerrain)
 	// 世界点位库(8 大类)
 	s.mux.HandleFunc("GET /api/world/points", s.handleWorldPoints)
+	s.mux.HandleFunc("GET /api/regions/progress", s.handleRegionProgress)
 	s.mux.HandleFunc("GET /api/world/groups", s.handleWorldPoints)
 	// 三维场景(地形+地标+物块)
 	s.mux.HandleFunc("GET /api/scene3d", s.handleScene3D)
