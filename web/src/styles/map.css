@@ -219,3 +219,170 @@
 .map-3d-btn:hover { background: #374151ee; border-color: #a78bfa; }
 .map-3d-panel { position: absolute; right: 14px; top: 172px; z-index: 30; width: 520px; max-width: 70vw;
   box-shadow: 0 12px 40px #000c; border-radius: 10px; }
+
+/* ============================================================
+   地图页 UI 重做（参考 biligame nrc wiki 地图布局）
+   核心变更：
+     1. 顶部 64px 顶栏（搜索 + 场景选择）
+     2. 左侧 308px 图层面板（分区卡片，两列按钮网格）
+     3. 地图占满剩余区域，底部居中层切换标签
+     4. 右下角竖向缩放控件
+   保留原有全部功能：实时位置、跑图路线、采集点库、三维地形、
+   涂地、探索进度、筛选图层
+   ============================================================ */
+
+/* ---- 顶栏 ---- */
+.map-topbar {
+  height: 56px; flex: 0 0 56px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 16px;
+  background: var(--card); border-bottom: 1px solid var(--line);
+  z-index: 60;
+}
+.map-topbar-title {
+  font-size: 15px; font-weight: 700; letter-spacing: .3px;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+}
+.map-topbar-title .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+  box-shadow: 0 0 6px #22c55e; flex: 0 0 auto; }
+.map-topbar-title .dot.off { background: #6b7280; box-shadow: none; }
+.map-topbar-search {
+  flex: 1 1 auto; max-width: 420px; height: 34px;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 12px; border-radius: 18px;
+  background: var(--bg); border: 1px solid var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.map-topbar-search input {
+  flex: 1 1 auto; min-width: 0; background: none; border: 0; outline: 0;
+  color: var(--text); font-size: 13px;
+}
+.map-topbar-scene {
+  margin-left: auto; height: 34px; padding: 0 14px; border-radius: 18px;
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg); border: 1px solid var(--line);
+  font-size: 13px; white-space: nowrap;
+}
+.map-topbar-scene b { font-weight: 600; }
+
+/* ---- 三段式布局 ---- */
+.map-shell {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: 308px 1fr;
+}
+
+/* ---- 左侧面板 ---- */
+.map-sidebar {
+  min-height: 0; display: flex; flex-direction: column;
+  background: var(--card); border-right: 1px solid var(--line);
+  overflow: hidden;
+}
+.map-sidebar-head {
+  flex: 0 0 auto; padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.map-sidebar-head h3 {
+  margin: 0 0 2px; font-size: 14px; font-weight: 700;
+}
+.map-sidebar-head p {
+  margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5;
+}
+.map-sidebar-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.map-sidebar-scroll::-webkit-scrollbar { width: 6px; }
+.map-sidebar-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+/* 卡片 */
+.map-card {
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); overflow: hidden;
+}
+.map-card-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; font-size: 12px; font-weight: 600;
+  cursor: pointer; user-select: none;
+}
+.map-card-head .cnt { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 400; }
+.map-card-head .chev { transition: transform .15s; color: var(--muted); font-size: 10px; }
+.map-card.open .map-card-head .chev { transform: rotate(90deg); }
+.map-card-body { padding: 0 12px 10px; display: none; }
+.map-card.open .map-card-body { display: block; }
+
+/* 两列按钮网格（复刻 wiki 的 preset-grid） */
+.map-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  padding: 10px 12px;
+}
+.map-grid-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 9px 6px; border-radius: 9px; cursor: pointer;
+  background: var(--card); border: 1px solid var(--line);
+  color: var(--text); font-size: 12px; line-height: 1.2;
+  transition: all .13s;
+}
+.map-grid-btn:hover { border-color: var(--accent); background: var(--card); transform: translateY(-1px); }
+.map-grid-btn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.map-grid-btn .ico { font-size: 17px; line-height: 1; }
+.map-grid-btn .sub { font-size: 10px; color: var(--muted); }
+
+/* ---- 地图区 ---- */
+.map-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.map-stage .map-vp { position: absolute; inset: 0; }
+
+/* 底部层切换（复刻 wiki 的地底分层标签） */
+.map-floorbar {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 4px;
+  background: #0d1424dd; border: 1px solid #263048; border-radius: 22px;
+  backdrop-filter: blur(10px); z-index: 40;
+}
+.map-floor-tab {
+  padding: 7px 15px; border-radius: 18px; border: 0; cursor: pointer;
+  background: none; color: #b6c2d9; font-size: 12px; white-space: nowrap;
+  transition: all .13s;
+}
+.map-floor-tab:hover { color: #fff; background: #ffffff14; }
+.map-floor-tab.on { background: var(--accent); color: #fff; font-weight: 600; }
+
+/* 右下角竖向缩放 */
+.map-zoombar {
+  position: absolute; right: 14px; bottom: 90px; z-index: 40;
+  display: flex; flex-direction: column; align-items: center;
+  background: #0d1424dd; border: 1px solid #263048; border-radius: 10px;
+  backdrop-filter: blur(10px); overflow: hidden;
+}
+.map-zoombar button {
+  width: 36px; height: 34px; border: 0; background: none; cursor: pointer;
+  color: #c9d4e8; font-size: 15px; line-height: 1;
+}
+.map-zoombar button:hover { background: #ffffff12; color: #fff; }
+.map-zoombar .lvl { font-size: 10px; color: #7c8aa5; padding: 2px 0 5px; }
+
+/* 顶栏左下角的运行状态 */
+.map-live-badge {
+  position: absolute; left: 14px; bottom: 16px; z-index: 40;
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 12px; border-radius: 16px;
+  background: #0d1424dd; border: 1px solid #263048;
+  backdrop-filter: blur(10px); font-size: 11px; color: #b6c2d9;
+}
+.map-live-badge b { color: #e8eef8; font-weight: 600; }
+
+/* 移动端：侧栏折叠 */
+@media (max-width: 900px) {
+  .map-shell { grid-template-columns: 1fr; }
+  .map-sidebar { position: absolute; left: 0; top: 0; bottom: 0; width: 288px; z-index: 55;
+    box-shadow: 8px 0 28px #0008; }
+  .map-sidebar.hide { display: none; }
+}
+
+/* ---- 覆盖旧的浮动按钮定位(改造为侧栏内按钮后,旧 absolute 定位全部失效) ---- */
+.map-explore-btn, .map-route-btn, .map-gather-btn, .map-3d-btn,
+.map-layers-btn {
+  position: static !important;
+  right: auto !important; left: auto !important;
+  top: auto !important; bottom: auto !important;
+  display: none !important;   /* 已迁入侧栏 map-grid,不再浮动显示 */
+}

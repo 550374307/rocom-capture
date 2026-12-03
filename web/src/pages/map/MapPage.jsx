@@ -187,14 +187,50 @@ export default function MapPage() {
 
   return (
     <div className="map-page">
-      {/* 无工具栏:地图占满整页(场景名/坐标不再显示,位置看箭头即可);移动端的图层抽屉入口
-          作为浮动控件挂在地图左下角。 */}
-      <div className="map-layout">
-        <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
-        <button className="map-explore-btn" onClick={() => world.setOpen(true)}>📍 探索进度</button>
-        <button className="map-route-btn" onClick={() => routes.setOpen(!routes.open)}>🛤 跑图路线</button>
-        <button className="map-gather-btn" onClick={() => gatherLib.setOpen(true)}>⛏ 采集点库</button>
-        <button className="map-3d-btn" onClick={() => setShow3d(!show3d)}>🧊 三维地形</button>
+      {/* 顶栏 + 左侧图层面板 + 地图三段式(布局参考 biligame nrc wiki 地图) */}
+      <div className="map-topbar">
+        <div className="map-topbar-title">
+          <span className={"dot" + (pos ? "" : " off")} />
+          实时地图
+        </div>
+        <div className="map-topbar-search">
+          <span style={{ opacity: .5 }}>搜</span>
+          <input placeholder="搜索点位、精灵、采集物…" />
+        </div>
+        <div className="map-topbar-scene">
+          {pos ? (<><b>{pos.sceneName || "未知场景"}</b>
+            <span style={{ color: "var(--muted)" }}>
+              {Math.round(pos.x / 100)},{Math.round(pos.y / 100)}m</span></>)
+            : <span style={{ color: "var(--muted)" }}>无位置数据</span>}
+        </div>
+      </div>
+
+      <div className="map-shell">
+        <aside className={"map-sidebar" + (collapsed ? " hide" : "")}>
+          <div className="map-sidebar-head">
+            <h3>图层与功能</h3>
+            <p>勾选要显示的点位类型；功能面板从下方入口打开。</p>
+          </div>
+          <div className="map-sidebar-scroll">
+            <div className="map-grid">
+              <button className="map-grid-btn" onClick={() => world.setOpen(true)}>
+                <span className="ico">探</span><span>探索进度</span>
+              </button>
+              <button className={"map-grid-btn" + (routes.open ? " on" : "")} onClick={() => routes.setOpen(!routes.open)}>
+                <span className="ico">路</span><span>跑图路线</span>
+              </button>
+              <button className="map-grid-btn" onClick={() => gatherLib.setOpen(true)}>
+                <span className="ico">采</span><span>采集点库</span>
+              </button>
+              <button className={"map-grid-btn" + (show3d ? " on" : "")} onClick={() => setShow3d(!show3d)}>
+                <span className="ico">3D</span><span>三维地形</span>
+              </button>
+            </div>
+            <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
+          </div>
+        </aside>
+
+        <div className="map-stage">
         {gatherLib.open && <GatherLibPanel lib={gatherLib} onClose={() => gatherLib.setOpen(false)} />}
         {show3d && pos && (<div className="map-3d-panel"><Terrain3D sceneResId={pos.sceneResId} height={400} /></div>)}
         {routes.open && <RoutePanel routes={routes} account={account} onClose={() => routes.setOpen(false)} />}
@@ -364,7 +400,25 @@ export default function MapPage() {
             <div className="map-coords">X {pos.x} · Y {pos.y} · Z {pos.z}</div>
           </div>
         ))}
-      </div>
+        {/* 底部:场景层切换(复刻 wiki 地底分层标签)。当前只有地表层有底图,其余占位 */}
+        <div className="map-floorbar">
+          <button className="map-floor-tab on">大地图</button>
+          <button className="map-floor-tab" title="暂无该层底图">地底一层</button>
+          <button className="map-floor-tab" title="暂无该层底图">地底二层</button>
+          <button className="map-floor-tab" title="暂无该层底图">地底三层</button>
+        </div>
+
+        {/* 右下角竖向缩放条 */}
+        <div className="map-zoombar">
+          <button title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>+</button>
+          <span className="lvl">{Math.round((view.zoom || 1) * 100)}%</span>
+          <button title="缩小" onClick={() => view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)}>-</button>
+          <button title="回到当前位置" onClick={() => view.setFollow(true)}
+            style={{ color: view.follow ? "var(--accent)" : undefined }}>@</button>
+        </div>
+
+        </div>{/* /map-stage */}
+      </div>{/* /map-shell */}
       {detailGid != null && <PetDetailModal gid={detailGid} onClose={() => setDetailGid(null)} />}
     </div>
   )
