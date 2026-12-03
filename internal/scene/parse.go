@@ -23,7 +23,12 @@ const (
 	// 体力(飞行依赖,耗尽会摔死)
 	OpSceneSyncStaminaRsp  = 0x035f // ZONE_SCENE_SYNC_STAMINA_RSP, s2c
 	OpSceneGetStaminaRsp   = 0x1426 // ZONE_SCENE_GET_STAMINA_INFO_RSP, s2c
-	OpSceneStaminaChange   = 0x142f // ZONE_SCENE_STAMINA_CHANGE_NOTIFY, s2c
+	OpSceneStaminaChange   = 0x142f
+
+	// 世界地图入口(玩家打开地图时下发,含已解锁的传送点)
+	OpWorldMapEntryIncr  = 0x01df // ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY
+	OpWorldMapTeleport   = 0x01d7 // ZONE_SCENE_WORLD_MAP_TELEPORT_REQ, c2s
+	OpWorldMapTeleportNpc = 0x01d9 // ZONE_SCENE_WORLD_MAP_TELEPORT_TO_NPC_REQ, c2s // ZONE_SCENE_STAMINA_CHANGE_NOTIFY, s2c
 	OpMapMarkOperateReq = 0x0276 // ZONE_MAP_MARK_OPERATE_REQ, c2s
 	OpMapMarkOperateRsp = 0x0277 // ZONE_MAP_MARK_OPERATE_RSP, s2c(带回 mark_entry)
 	OpTeleportNotify = 0x015c // ZONE_SCENE_TELEPORT_NOTIFY(348), s2c,传送(to_scene_cfg_id/to_scene_res_cfg_id)

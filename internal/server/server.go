@@ -12,6 +12,7 @@ import (
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/store"
+	"github.com/whoisnian/rocom-capture/internal/scene"
 )
 
 //go:embed all:web
@@ -33,6 +34,7 @@ type Server struct {
 	lastHome map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
 	lastBattle map[string]*battleLive
 	lastStamina map[string]*staminaLive `// 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)`  // 账号 -> 当前战斗实时状态(脚本高频查询,见 api_battle_live.go)
+	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -161,6 +163,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)
 	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
 	s.mux.HandleFunc("GET /api/script/progress", s.handleProgress)
+	s.mux.HandleFunc("GET /api/script/teleports", s.handleScriptTeleports)
 	s.mux.HandleFunc("GET /api/script/progress/check", s.handleProgressCheck)
 	s.mux.HandleFunc("GET /api/pois", s.handlePois)
 	s.mux.HandleFunc("GET /api/wildpets", s.handleWildPets)
