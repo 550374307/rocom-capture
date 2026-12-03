@@ -27,9 +27,12 @@ type TerrainScene struct {
 	Side int32        `json:"side"`
 	ZMin int32        `json:"zmin"`
 	ZMax int32        `json:"zmax"`
+	Wm   float64      `json:"widthM"` // 地图宽度(米)
+	ZSpanM float64    `json:"zspanM"` // 高度跨度(米)
 	Polys []TerrainPoly `json:"polys"`
 	Marks []TerrainMark `json:"marks,omitempty"`
 	Props []TerrainProp `json:"props,omitempty"`
+	MarkPts []TerrainMark `json:"markPts,omitempty"` // 玩家在地图上标的点
 }
 
 // TerrainMark 是一个 POI 地标（传送点/采集点等）。
@@ -119,6 +122,11 @@ func (s *Server) handleTerrain(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "无该场景地形", http.StatusNotFound)
 		return
 	}
+	// 补米制换算（1 世界单位 = 1 厘米，故 /100 得米）
+	sc.Wm = float64(sc.Side) / 100.0
+	sc.ZSpanM = float64(sc.ZMax-sc.ZMin) / 100.0
+	// 玩家自定义标记（抓包 0x0277 落库的），只取本场景的
+	sc.MarkPts = nil
 	writeJSON(w, sc)
 }
 

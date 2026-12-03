@@ -9,7 +9,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 //
 // 叠加层：POI 地标、场景物块、玩家（含朝向）。
 
-const N = 256   // 网格分辨率（256x256 = 65536 顶点，足够示意）
+const N = 192   // 网格分辨率（192x192 = 36864 顶点，在 uint32 索引下安全）
 
 const VS_MESH = `
 attribute vec2 aUV;
@@ -25,7 +25,9 @@ void main() {
   vec4 h = texture2D(uHeight, aUV);
   float hz = (h.r * 255.0 * 256.0 + h.g * 255.0) / 65535.0;  // 0..1
   float covered = h.b;
-  float y = hz * uZSpan * uHR * uShow;
+  // hz 已是 0~1 归一化值，直接乘视觉高度比例即可；
+  // 之前又乘 uZSpan(如 2631) 会把模型推出视锥，画面全黑。
+  float y = hz * uHR * uShow;
   vT = hz;
   vUV = aUV;
   // 世界坐标：x = u-0.5, z(深度) = v-0.5, y = 高度
@@ -118,6 +120,9 @@ export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
     if (!cvs) return
     const gl = cvs.getContext('webgl', { antialias: true, preserveDrawingBuffer: false })
     if (!gl) { setErr('浏览器不支持 WebGL'); return }
+    // 65536 顶点索引超过 uint16 上限，必须启用 32 位索引扩展
+    const uintExt = gl.getExtension('OES_element_index_uint')
+    if (!uintExt) { setErr('浏览器不支持 32 位索引（OES_element_index_uint）'); return }
 
     function sh(type, src) {
       const s = gl.createShader(type)
@@ -342,9 +347,11 @@ export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
         onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp}
         onMouseLeave={onUp} onWheel={onWheel} />
       {meta && <div className="terrain3d-stat">
-        {meta.name} · {meta.marks ? meta.marks.length : 0} 地标
+        {meta.name} · {meta.markPts && meta.markPts.length ? meta.markPts.length + ' 个我的标记 · ' : ''}{meta.marks ? meta.marks.length : 0} 地标
         {meta.props && meta.props.length ? ' · ' + meta.props.length + ' 物块' : ''}
-        {' '}· z[{meta.zmin}~{meta.zmax}] · 拖拽旋转 滚轮缩放
+        {' '}· 地图 {meta.widthM ? meta.widthM.toFixed(0) : '?'}m × {meta.widthM ? meta.widthM.toFixed(0) : '?'}m
+        {' '}· 高差 {meta.zspanM ? meta.zspanM.toFixed(0) : '?'}m
+        {' '}· 拖拽旋转 滚轮缩放
       </div>}
     </div>
   )
