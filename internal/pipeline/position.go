@@ -16,12 +16,11 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 	switch {
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpEnterSceneRsp:
 		p.onEnterScene(m, acc)
+		p.observeEnterSceneWorldMap(acc, m.AppBody)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpEnterSceneFinishAck:
 		p.onSceneSnapshot(m, acc)
 	case m.Direction == gcp.S2C && (m.Opcode == scene.OpSceneSyncStaminaRsp || m.Opcode == scene.OpSceneGetStaminaRsp):
 		p.observeStamina(acc, m.AppBody)
-	case m.Direction == gcp.S2C && m.Opcode == scene.OpWorldMapEntryIncr:
-		p.observeWorldMap(acc, m.AppBody)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpSceneStaminaChange:
 		p.observeStaminaChange(acc, m.AppBody)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpMapMarkOperateRsp:

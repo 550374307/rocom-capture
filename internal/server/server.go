@@ -35,6 +35,7 @@ type Server struct {
 	lastBattle map[string]*battleLive
 	lastStamina map[string]*staminaLive `// 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)`  // 账号 -> 当前战斗实时状态(脚本高频查询,见 api_battle_live.go)
 	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
+	lastMapBlocks map[string][]int32 // 账号 -> 已解锁地图区块
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -164,6 +165,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
 	s.mux.HandleFunc("GET /api/script/progress", s.handleProgress)
 	s.mux.HandleFunc("GET /api/script/teleports", s.handleScriptTeleports)
+	s.mux.HandleFunc("GET /api/script/mapblocks", s.handleScriptMapBlocks)
+	s.mux.HandleFunc("GET /api/debug/opcodes", s.handleDebugOpcodes)
 	s.mux.HandleFunc("GET /api/script/progress/check", s.handleProgressCheck)
 	s.mux.HandleFunc("GET /api/pois", s.handlePois)
 	s.mux.HandleFunc("GET /api/wildpets", s.handleWildPets)

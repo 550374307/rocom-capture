@@ -7,102 +7,75 @@ import (
 // 地名探索进度（二开）。
 //
 // 来源：0x015c ZONE_SCENE_TELEPORT_NOTIFY 的
-//   world_map_info.layered_world_map_explore_info（repeated）
-// 每行 {npc_id, belong_camp, got, total}。
+//   world_map_info.layered_world_map_explore_info
+// 结构与进场景包 0x0152 完全相同（见 star.go ParseZoneProgress）：
+//   explore_infos(1) repeated = { npc_id(1), belong_camp(2), explore_num(3), total_num(4) }
 //
-// 用途：地图上按区域显示探索完成率。
+// 关键：**必须按字段号严格解析**，不能用「连续 varint」启发式——
+// 那样会把任意二进制子串误判成记录，解出 camp=1120160308 这类垃圾值，
+// 把 worldmap_explore 表写坏（已踩过）。
 
 // ExploreProgress 是一条地名进度。
 type ExploreProgress struct {
-	NPCID int64 // npc_id（统计项 id）
-	Camp  int32 // belong_camp（地名/营地区划）
+	NPCID int32
+	Camp  int32
 	Got   int32
 	Total int32
 }
 
-// ParseExploreProgress 从传送通知 body 里解出探索进度列表。
+// ParseExploreFromTeleport 从 0x015c 取探索进度。
 //
-// 做法：遍历所有嵌套的 BytesType 字段，凡是能解成
-// 「3~4 个连续 varint，且 camp>0 且 total>0」的子消息，就当作一条进度。
-// 这是在字段号未完全确认时的稳妥策略（宁可漏几条，不误报）。
-func ParseExploreProgress(body []byte) []ExploreProgress {
-	var out []ExploreProgress
-	var walk func(b []byte, depth int)
-
-	walk = func(b []byte, depth int) {
-		if depth > 3 {
-			return
+// 传送通知里 world_map_info 的位置需要探测：先在顶层找能解出
+// 「explore 列表」的子消息，再按严格字段号取。
+func ParseExploreFromTeleport(body []byte) []ExploreProgress {
+	// 尝试几种已知嵌套深度（0x015c 的 world_map_info 可能直接在顶层或 self_info 下）
+	cands := [][]byte{
+		subMsg(body, 19),
+		subMsg(subMsg(body, 11), 19),
+		subMsg(subMsg(subMsg(body, 11), 12), 19),
+		body,
+	}
+	for _, wm := range cands {
+		if wm == nil {
+			continue
 		}
-		rest := b
-		for len(rest) > 0 {
-			num, typ, n := protowire.ConsumeTag(rest)
-			if n < 0 {
-				return
-			}
-			rest = rest[n:]
-			_ = num
-			switch typ {
-			case protowire.VarintType:
-				_, m := protowire.ConsumeVarint(rest)
-				if m < 0 {
-					return
-				}
-				rest = rest[m:]
-			case protowire.BytesType:
-				sub, m := protowire.ConsumeBytes(rest)
-				if m < 0 {
-					return
-				}
-				rest = rest[m:]
-				if e, ok := tryExplore(sub); ok {
-					out = append(out, e)
-				} else {
-					walk(sub, depth+1)
-				}
-			case protowire.Fixed32Type:
-				rest = rest[4:]
-			case protowire.Fixed64Type:
-				rest = rest[8:]
-			default:
-				return
-			}
+		if out := parseExploreList(subMsg(wm, 4)); len(out) > 0 {
+			return out
 		}
 	}
-	walk(body, 0)
-	return out
+	return nil
 }
 
-// tryExplore 尝试把一个子消息解成进度记录。
-func tryExplore(b []byte) (ExploreProgress, bool) {
-	var e ExploreProgress
-	var vals []uint64
-	rest := b
-	for len(rest) > 0 {
-		num, typ, n := protowire.ConsumeTag(rest)
-		if n < 0 || typ != protowire.VarintType {
-			return ExploreProgress{}, false
-		}
-		rest = rest[n:]
-		v, m := protowire.ConsumeVarint(rest)
-		if m < 0 {
-			return ExploreProgress{}, false
-		}
-		rest = rest[m:]
-		if num > 8 {
-			return ExploreProgress{}, false
-		}
-		vals = append(vals, v)
+// parseExploreList 严格解析 explore_infos 列表。
+func parseExploreList(b []byte) []ExploreProgress {
+	if b == nil {
+		return nil
 	}
-	// 需要 4 个值：npc_id, camp, got, total
-	if len(vals) != 4 {
-		return ExploreProgress{}, false
-	}
-	e.NPCID = int64(vals[0])
-	e.Camp = int32(vals[1])
-	e.Got = int32(vals[2])
-	e.Total = int32(vals[3])
-	if e.Camp <= 0 || e.Total <= 0 || e.Total > 1000 {
-		return ExploreProgress{}, false
-	}
-	return e, true
+	var out []ExploreProgress
+	scanFields(b, func(num protowire.Number, typ protowire.Type, one []byte, _ uint64) {
+		if num != 1 || typ != protowire.BytesType {
+			return
+		}
+		var p ExploreProgress
+		scanFields(one, func(n protowire.Number, t protowire.Type, _ []byte, v uint64) {
+			if t != protowire.VarintType {
+				return
+			}
+			switch n {
+			case 1:
+				p.NPCID = int32(v)
+			case 2:
+				p.Camp = int32(v)
+			case 3:
+				p.Got = int32(v)
+			case 4:
+				p.Total = int32(v)
+			}
+		})
+		// 严格合理性检查：营地 id 在万级，总数不会超万
+		if p.Camp > 1000 && p.Camp < 10000000 && p.Total >= 0 && p.Total <= 10000 && p.NPCID > 0 && p.NPCID < 100000000 {
+			out = append(out, p)
+		}
+	})
+	return out
 }
