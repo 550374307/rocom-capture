@@ -141,6 +141,7 @@ export default function MapPage() {
     return () => { alive = false }
   }, [account])
   const [show3d, setShow3d] = useState(false)
+  const [pickedPoi, setPickedPoi] = useState(null)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
   // 看哪片还没扫。分层地图与地表各涂各的,故要把当前层 id 一并给它。
@@ -305,7 +306,17 @@ export default function MapPage() {
         {!pos && !(staticPois && (staticPois.pois || []).length > 0) && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
         {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
-        {!pos && staticPois && (staticPois.pois || []).length > 0 && (
+        
+		{/* 点击地图图标后的详情卡 */}
+		{pickedPoi && (
+			<div className="poi-detail-card" onClick={() => setPickedPoi(null)}>
+				<div className="poi-detail-name">{pickedPoi.n || "(未命名)"}</div>
+				<div className="poi-detail-row"><span>类型</span><b>{pickedPoi.g || pickedPoi.k}</b></div>
+				<div className="poi-detail-row"><span>坐标</span><b>{Math.round(pickedPoi.x) + ", " + Math.round(pickedPoi.y)}</b></div>
+				<div className="poi-detail-hint">点任意处关闭</div>
+			</div>
+		)}
+{!pos && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
             <div className="map-world map-world-static" ref={worldRef}
               style={{ width: staticPx, height: staticPx,
@@ -331,14 +342,6 @@ export default function MapPage() {
                   <span>{Math.round((r.pct || 0) * 100)}%</span>
                 </div>
               ))}
-            </div>
-            <div className="map-floorbar">
-              <button className="map-floor-tab on">大地图</button>
-            </div>
-            <div className="map-zoombar">
-              <button onClick={() => view.zoomAround(1.4, view.vp.w/2, view.vp.h/2)}>+</button>
-              <span className="lvl">100%</span>
-              <button onClick={() => view.zoomAround(1/1.4, view.vp.w/2, view.vp.h/2)}>-</button>
             </div>
           </div>
         )}
@@ -424,6 +427,7 @@ export default function MapPage() {
               <img key={i} alt="" draggable={false}
                 className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
                 src={imgURL(pois.iconOf[p.k])} title={p.n}
+                onClick={() => setPickedPoi(p)}
                 style={{ left: p.u * mapPx, top: p.v * mapPx }} />
             ))}
             {/* 大龙棋士:数据来自 wildpets(不是 POI 清单),但按地图图标的样式直接画游戏贴纸,
@@ -506,10 +510,15 @@ export default function MapPage() {
         ))}
         {/* 底部:场景层切换(复刻 wiki 地底分层标签)。当前只有地表层有底图,其余占位 */}
         <div className="map-floorbar">
-          <button className="map-floor-tab on">大地图</button>
-          <button className="map-floor-tab" title="暂无该层底图">地底一层</button>
-          <button className="map-floor-tab" title="暂无该层底图">地底二层</button>
-          <button className="map-floor-tab" title="暂无该层底图">地底三层</button>
+          {/* 分层底图由后端按玩家所在区域自动切换（pos.layer.img），
+              所以这里只做「状态指示」：当前在哪层就高亮哪层，不能点。
+              早前四个按钮是死代码（无 onClick），看着能点实际无效，已修正。 */}
+          <button className={"map-floor-tab" + (pos && pos.layer ? "" : " on")}
+            title={pos && pos.layer ? "当前在地下层，点此查看地表" : "当前在地表"}>大地图</button>
+          <button className={"map-floor-tab" + (pos && pos.layer ? " on" : " off")}
+            title={pos && pos.layer ? ("当前层：" + (pos.layer.name || pos.layer.img || "地下")) : "进入洞穴后自动切换"}>
+            {pos && pos.layer ? (pos.layer.name || "地下层") : "地底（未进入）"}
+          </button>
         </div>
 
         {/* 右下角竖向缩放条 */}

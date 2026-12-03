@@ -150,6 +150,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/skill/{id}", s.handleSkillDetail)
 	// 采集点(自动采矿脚本用;数据来自抓包累积)
 	s.mux.HandleFunc("GET /api/script/gathers", s.handleScriptGathers)
+	s.mux.HandleFunc("GET /api/script/entities", s.handleScriptEntities)
 	s.mux.HandleFunc("GET /api/gather/stats", s.handleGatherStats)
 	// 三维地形(区域多边形,带高度)
 	s.mux.HandleFunc("GET /api/terrain", s.handleTerrain)
