@@ -1,0 +1,57 @@
+# 文档索引
+
+> 本仓库全部技术文档的入口。按「先看什么」排序，不按字母。
+
+---
+
+## 一、快速上手
+
+| 文档 | 内容 | 何时看 |
+|---|---|---|
+| [architecture.md](architecture.md) | 服务架构：抓包 → 解析 → 存储 → API 全链路 | 第一次接触本项目 |
+| [SCRIPT_API.md](SCRIPT_API.md) | **自动化对接接口**：位置/宠物/采集/战斗/体力/传送点 | 写脚本时查接口 |
+| [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 跑图自动化**当前进度与续跑指南** | 继续做自动化 |
+
+---
+
+## 二、协议与解析
+
+| 文档 | 内容 |
+|---|---|
+| [protocol.md](protocol.md) | 游戏消息协议基础（tsf4g/GCP、opcode 分配、加解密） |
+| [parsing.md](parsing.md) | 宠物消息解析（属性、技能、性格、天赋） |
+| [map.md](map.md) | **大地图与实时地图**（70KB，最全）：坐标投影、POI、分层、探索进度、传送点 |
+| [eggs.md](eggs.md) | 精灵蛋与孵化（34KB） |
+
+---
+
+## 三、自动化（按主题）
+
+| 文档 | 内容 | 状态 |
+|---|---|---|
+| [AUTOMATION.md](AUTOMATION.md) | 可行性分析 + 实施规划 + 现有资产盘点 | 已完成 |
+| [GAME_MECHANICS.md](GAME_MECHANICS.md) | 游戏机制实测：速度、体力、跳跃、坐骑 | 已完成 |
+| [NAV_SAFETY.md](NAV_SAFETY.md) | 状态机设计（8 状态：走/跑/游/飞/爬/战斗/卡住/休息） | 已完成 |
+| [NAV_PROBE.md](NAV_PROBE.md) | 移动与预判能力现状 | 已完成 |
+| [PREVENT_FALL.md](PREVENT_FALL.md) | 防摔死：从「反应式」改为「预防式」 | 已完成 |
+| [RIDE_FORM.md](RIDE_FORM.md) | 坐骑形态判定（陆地/游泳/飞行/攀爬） | 已完成 |
+| [TERRAIN_BREAKTHROUGH.md](TERRAIN_BREAKTHROUGH.md) | 真实地形数据接入（高度图 + 可行走图） | 已完成 |
+
+---
+
+## 四、外部资料（不在仓库）
+
+| 路径 | 内容 |
+|---|---|
+| `D:\Portable\wegame-pad-analysis\mapping_full.txt` | **WeGame 手柄映射权威表**（13 场景 + 循环组 + 轮盘） |
+| `D:\Portable\wegame-pad-analysis\REPORT.md` | WeGame 手柄通道逆向分析报告 |
+| `D:\Portable\rkc_ctl\` | 跑图工具库（geo/route/mover/probe/navigator/terrain） |
+
+---
+
+## 五、写文档的约定
+
+1. **实测数据必须标注来源与日期**（如「实测 2026-12-04，卡洛西亚大陆」）
+2. **踩过的坑要写进去**（避免重复踩）
+3. **不确定的标注「未验证」**，不写成结论
+4. 新文档必须在本索引登记

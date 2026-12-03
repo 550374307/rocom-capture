@@ -24,6 +24,16 @@
 > - 把 `docs/` 丢给 AI，当作「这个功能怎么实现」的参考资料；
 > - 或者 fork 之后，让 AI 按你自己的需求去改。
 
+## 文档
+
+全部技术文档见 **[docs/INDEX.md](docs/INDEX.md)**（按「先看什么」排序的索引）。
+
+快速入口：
+- 接口对接：[docs/SCRIPT_API.md](docs/SCRIPT_API.md)
+- 地图与坐标：[docs/map.md](docs/map.md)
+- 自动化进度：[docs/AUTOMATION_STATUS.md](docs/AUTOMATION_STATUS.md)
+- 游戏机制实测：[docs/GAME_MECHANICS.md](docs/GAME_MECHANICS.md)
+
 ## 功能
 
 - **页面一 · 宠物列表**：种类/系别/昵称/等级/性格/特长/奖牌/声音/体重/身高/六维/捕捉时间等，支持多维筛选、排序、分页，实时更新。

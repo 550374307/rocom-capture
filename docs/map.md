@@ -843,3 +843,98 @@ visit 字段的自己的列表也会把参观态清掉(兜底)。
 > 登录、跨一次被别人访问)里 obj_id 逐一不变,两个账号的 obj_id 段则互不重叠——账号隔离本就
 > 由 `flower_seed.account` 保证,这里只是又验了一遍。
 
+
+
+---
+
+## 附：传送网络协议（2026-12-04 实测确认）
+
+> 目的：拿到玩家**已解锁的全部传送点**（魔力之源 / 炼金釜 / 守护地），
+> 用于「先传送到最近点，再走过去采集」的路线规划。
+
+### 1. 数据源（重要修正）
+
+**最初误判**：以为走 `0x01df ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY`。
+**实测**：连续 6 次传送，`0x01df` **一次都没出现**。
+
+**真正的来源**：
+```
+0x0152 ZoneEnterSceneRsp        self_info(11) → avatar(12) → world_map_info(19)
+0x015c ZoneSceneTeleportNotify  self_info(21) → avatar(12) → world_map_info(19)
+```
+
+**关键**：**同场景传送只发 `0x0149/0x014a` 和 `0x015c`，不发 `0x0152`**。
+所以两条路径都必须支持，否则「传送后拿不到地图入口」。
+
+### 2. world_map_info(19) 结构（实测 39KB）
+
+| 字段 | 类型 | 内容 |
+|---|---|---|
+| 1 | bytes(35954) | **entries** — 390 条地图入口 |
+| 2 | varint ×5 | unlocked_world_map_block_cfg_ids（实测 `[1,3,4,2,5]`） |
+| 3 | bytes(36) | main_scene_pt |
+| 4 | bytes(3026) | **layered_world_map_explore_info** — 213 条探索进度 |
+
+### 3. WorldMapEntry 结构
+
+```
+1 entry_type     1=MySelf 2=BText 4=Npc 8=Area 16=SceneEvent 32=Mark
+2 entry_id
+8 npc_entry_info
+    1 world_map_cfg_id
+    2 world_map_npc_infos  (repeated)   ← 坐标在这一层！
+        1 npc_logic_id
+        2 npc_cfg_id          ← 区分类型（60280=魔力之源）
+        3 npc_refresh_id
+        4 npc_pos             ← Position{x,y,z} 世界坐标厘米
+        6 npc_level
+        8 status
+```
+
+**踩坑**：一开始以为 `npc_pos` 直接在 `npc_entry_info(4)`，
+导致 365 个入口全部取不到坐标。**实际在 `npc_infos(2) → 4`**。
+
+### 4. 实测结果
+
+- **358 个有坐标的传送点**
+- `npc_cfg_id` 分布：`60280`（魔力之源）**44 个**、`65324` 21 个、
+  `56004` 17 个、`540283` 16 个、`56002` 13 个
+- 坐标范围 `x 358698~646xxx`、`y 494899~720xxx` → `u 0.129~0.835`，与底图匹配
+
+### 5. 接口
+
+```
+GET /api/script/teleports?account=UID:xxx&near=1
+  → [{cfgId, npcId, x, y, z, u, v, distMeters}]
+  near=1 时按距玩家距离升序
+
+GET /api/script/mapblocks?account=UID:xxx
+  → [1,3,4,2,5]  已解锁的地图区块
+```
+
+### 6. 持久化
+
+新增表 `world_teleport(account, cfg_id, npc_id, x, y, z)`，
+`SetTeleports` 时落库，查询时内存空则从表恢复 —— **避免每次重启都要玩家重新传送**。
+
+### 7. 传送操作（客户端 → 服务端）
+
+```
+0x01d7 ZONE_SCENE_WORLD_MAP_TELEPORT_REQ   { entry_id, use_special_teleport }
+0x01d9 ZONE_SCENE_WORLD_MAP_TELEPORT_TO_NPC_REQ  { npc_obj_id }
+```
+
+### 8. 探索进度解析（附带修正）
+
+`world_map_info(4)` 的 `explore_infos(1)` repeated：
+```
+1 npc_id          55700/55701=智慧树苗, 55162/55163=眠枭之星, 18301~18443=露天对战
+2 belong_camp     营地 id（130xxx / 140xxx / 5400xxx）
+3 explore_num     已收集
+4 total_num       总数
+```
+
+**踩坑**：曾用「连续 3~4 个 varint 就当一条记录」的启发式扫描，
+把任意二进制子串误判成进度，解出 `camp=1120160308` 这类垃圾值，
+并用全量覆盖写坏了 `worldmap_explore` 表。
+**必须按字段号严格解析 + 合理性校验**（camp 在 1000~1000万、total 在 0~1万）。
