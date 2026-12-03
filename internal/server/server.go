@@ -159,6 +159,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/marks", s.handleMapMarks)
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)
 	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
+	s.mux.HandleFunc("GET /api/script/progress", s.handleProgress)
+	s.mux.HandleFunc("GET /api/script/progress/check", s.handleProgressCheck)
 	s.mux.HandleFunc("GET /api/pois", s.handlePois)
 	s.mux.HandleFunc("GET /api/wildpets", s.handleWildPets)
 	s.mux.HandleFunc("GET /api/flowers", s.handleFlowers)

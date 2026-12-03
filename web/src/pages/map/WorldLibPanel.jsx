@@ -29,6 +29,7 @@ const GROUP_ICON = {
 export default function WorldLibPanel({ groups: groupList, enabled, onToggleGroup,
   collected, onToggleCollectMode, src, setSrc, cacheInfo, mineCount }) {
   const [open, setOpen] = useState(() => new Set(['采集物', '奖励资源']))
+  const [mode, setMode] = useState('type')   // 'type' 按类型 | 'region' 按区域
   const [filter, setFilter] = useState('')
   const groups = groupList || []
 
@@ -82,6 +83,12 @@ export default function WorldLibPanel({ groups: groupList, enabled, onToggleGrou
             onClick={onToggleCollectMode}
             title="已收集/已采集的点半透明压暗">收集模式</button>
         </div>
+        <div className="wlib-actions">
+          <button className={'wlib-mini' + (mode === 'type' ? ' on' : '')}
+            onClick={() => setMode('type')}>按类型</button>
+          <button className={'wlib-mini' + (mode === 'region' ? ' on' : '')}
+            onClick={() => setMode('region')}>按区域</button>
+        </div>
         {cacheInfo && (
           <div className="wlib-cache">
             <span className={'dot' + (cacheInfo.stale ? ' stale' : '')} />
@@ -115,7 +122,7 @@ export default function WorldLibPanel({ groups: groupList, enabled, onToggleGrou
               </div>
               {isOpen && (
                 <div className="wlib-sub">
-                  <GroupTypes name={g.name} filter={filter} collected={collected} />
+                  <GroupTypes name={g.name} filter={filter} collected={collected} mode={mode} />
                 </div>
               )}
             </div>
@@ -126,9 +133,10 @@ export default function WorldLibPanel({ groups: groupList, enabled, onToggleGrou
   )
 }
 
-// 展开时懒加载该组的类型明细
-function GroupTypes({ name, filter, collected }) {
+// 展开时懒加载该组的明细：按子区域(region)二级分组
+function GroupTypes({ name, filter, collected, mode }) {
   const [types, setTypes] = useState(null)
+  const [byRegion, setByRegion] = useState(false)
   useEffect(() => {
     let alive = true
     fetch('/api/world/points?group=' + encodeURIComponent(name))
@@ -136,31 +144,43 @@ function GroupTypes({ name, filter, collected }) {
       .then((v) => {
         if (!alive || !v.points) return
         const m = new Map()
+        const rmap = new Map()
         for (const p of v.points) {
           const k = p.n || '(未命名)'
           const cur = m.get(k) || { n: k, t: p.t, cnt: 0 }
           cur.cnt++
           m.set(k, cur)
+          // 按子区域聚合
+          const rg = p.r || '(未知区域)'
+          const rc = rmap.get(rg) || { n: rg, cnt: 0 }
+          rc.cnt++
+          rmap.set(rg, rc)
         }
         setTypes(Array.from(m.values()).sort((a, b) => b.cnt - a.cnt))
+        setByRegion(Array.from(rmap.values()).sort((a, b) => b.cnt - a.cnt))
       })
       .catch(() => {})
     return () => { alive = false }
   }, [name])
 
   if (!types) return <div className="wlib-loading">载入…</div>
-  const list = filter ? types.filter((t) => t.n.includes(filter)) : types
-  if (!list.length) return <div className="wlib-empty">无匹配类型</div>
+
+  const useRegion = mode === 'region'
+  const src = useRegion ? (byRegion || []) : types
+  const list = filter ? src.filter((t) => t.n.includes(filter)) : src
+  if (!list.length) return <div className="wlib-empty">无匹配</div>
 
   return (
     <div className="wlib-types">
-      {list.slice(0, 60).map((t) => (
+      {list.slice(0, useRegion ? 40 : 60).map((t) => (
         <div className="wlib-type" key={t.n} title={`${t.n} · ${t.cnt} 个点位`}>
           <span className="wlib-type-name">{t.n}</span>
           <span className="wlib-type-cnt">{t.cnt}</span>
         </div>
       ))}
-      {list.length > 60 && <div className="wlib-more">还有 {list.length - 60} 种…</div>}
+      {list.length > (useRegion ? 40 : 60) && (
+        <div className="wlib-more">还有 {list.length - (useRegion ? 40 : 60)} 个…</div>
+      )}
     </div>
   )
 }

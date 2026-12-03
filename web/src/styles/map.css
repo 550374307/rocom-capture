@@ -616,3 +616,15 @@ html, body { scrollbar-width: none; }
 }
 .wlib-cache .dot { width: 5px; height: 5px; border-radius: 50%; background: #22c55e; }
 .wlib-cache .dot.stale { background: #f59e0b; }
+
+/* 未解锁的点位：灰色 */
+.map-wpt.locked {
+  opacity: .38;
+  filter: grayscale(1);
+  border-color: #ffffff22;
+}
+/* 已完成的点位：半透明压暗 */
+.map-wpt.collected {
+  opacity: .30;
+  filter: grayscale(.7);
+}

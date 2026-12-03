@@ -20,7 +20,7 @@ import { useGatherLib } from './useGatherLib'
 import GatherLibPanel from './GatherLibPanel'
 import Terrain3D from './Terrain3D'
 import WorldLibPanel from './WorldLibPanel'
-import useWorldLib from './useWorldLib'
+import useWorldLib, { useProgress } from './useWorldLib'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -111,6 +111,7 @@ export default function MapPage() {
     return Array.from(byKind, ([name, points]) => ({ name, points }))
   }, [gathers])
   const wlib = useWorldLib(mineGroups)
+  const prog = useProgress(account)
   const [show3d, setShow3d] = useState(false)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
@@ -285,13 +286,17 @@ export default function MapPage() {
           {wlib.visible.length > 0 && (
             <div className="map-wpt-layer"
               style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 2 }}>
-              {wlib.visible.map((p, i) => (
-                <div key={p.g + p.t + p.x + ':' + p.y + ':' + i}
-                  className={'map-wpt' + (wlib.collected && p.collected ? ' collected' : '')}
-                  style={{ position: 'absolute',
-                    left: (p.u * mapPx) + 'px', top: (p.v * mapPx) + 'px',
-                    background: WPT_COLOR[p.g] || '#64748b' }}
-                  title={p.n + ' · ' + p.g} />
+              {wlib.visible.map((p, i) => {
+                const st = wlib.collected ? prog.stateOf(p, p.g) : ""
+                return (
+                  <div key={p.g + p.t + p.x + ":" + p.y + ":" + i}
+                    className={"map-wpt" + (st === "done" ? " collected" : "") + (st === "locked" ? " locked" : "")}
+                    style={{ position: "absolute",
+                      left: (p.u * mapPx) + "px", top: (p.v * mapPx) + "px",
+                      background: WPT_COLOR[p.g] || "#64748b" }}
+                    title={p.n + " · " + p.g + (st === "done" ? " · 已完成" : st === "locked" ? " · 未解锁" : "")} />
+                )
+              })}
               ))}
             </div>
           )}

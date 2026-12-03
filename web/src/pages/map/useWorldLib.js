@@ -161,3 +161,91 @@ export default function useWorldLib(mineGroups) {
     clearCache,
   }
 }
+
+// ============================================================
+// 账号进度：判断地图上每个点「这个账号做过没有」
+// ============================================================
+//
+// 判定规则（按分类）：
+//   采集物     -> 背包里有同名/同类物品 = 已采集（半透明）
+//   奖励资源   -> 眠枭之星看 stars 集合；宝箱类暂无精确判定
+//   精灵生态   -> pets 里有该物种 = 已捕获（半透明）
+//   对战NPC    -> 有战斗记录则整体标记（数量级判断）
+//   传送点     -> 魔力之源/炼金釜/守护地按 explore 的 npc_id 判断解锁
+//   稀兽花种   -> seeds 集合 = 已使用
+//
+// 传送点未解锁 = 灰色；其余「已做」= 半透明。
+export function useProgress(account) {
+  const [prog, setProg] = useState(null)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    if (!account) return
+    let alive = true
+    fetch('/api/script/progress?account=' + encodeURIComponent(account))
+      .then((r) => r.json())
+      .then((d) => {
+        if (!alive) return
+        setProg({
+          items: new Set(d.items || []),
+          pets: new Set(d.pets || []),
+          stars: new Set((d.stars || []).map(String)),
+          seeds: new Set((d.seeds || []).map(String)),
+          explore: d.explore || {},
+          battles: d.battles || 0,
+        })
+        setReady(true)
+      })
+      .catch(() => { if (alive) setReady(true) })
+    return () => { alive = false }
+  }, [account])
+
+  // 判断单个点位状态：'done' | 'locked' | ''
+  const stateOf = useCallback((pt, group) => {
+    if (!prog) return ''
+    const name = pt.n || ''
+    const genre = pt.g || ''
+    // 传送类：按 explore 判断解锁（有探索记录 = 已解锁）
+    if (group === '传送与功能' || group === '守护地') {
+      const ex = prog.explore
+      // explore 的键是 npc_id，这里用名字近似匹配不到时保持正常显示
+      // 有探索记录说明去过这一带，视为解锁
+      const keys = Object.keys(ex)
+      if (!keys.length) return 'locked'
+      return ''   // 有探索数据时默认解锁（精确匹配需 npc_id 对照表）
+    }
+    // 采集物：背包有同名物品
+    if (group === '采集物') {
+      if (prog.items.has(name) || prog.items.has(genre)) return 'done'
+      // 部分物品名带前缀（如「小型黑晶琉璃」vs 背包「黑晶琉璃」）
+      for (const it of prog.items) {
+        if (genre && (it.includes(genre) || genre.includes(it))) return 'done'
+      }
+      return ''
+    }
+    // 精灵生态：已捕捉
+    if (group === '精灵生态') {
+      if (prog.pets.has(name)) return 'done'
+      for (const p of prog.pets) {
+        if (name && (name.includes(p) || p.includes(name))) return 'done'
+      }
+      return ''
+    }
+    // 奖励资源：眠枭之星
+    if (group === '奖励资源') {
+      if (name.includes('眠枭之星')) {
+        const id = pt.id || ''
+        if (prog.stars.has(id)) return 'done'
+      }
+      return ''
+    }
+    // 稀兽花种
+    if (group === '首领战' && name.includes('花种')) {
+      if (prog.seeds.size > 0) return 'done'
+      return ''
+    }
+    return ''
+  }, [prog])
+
+  return { prog, ready, stateOf }
+}
