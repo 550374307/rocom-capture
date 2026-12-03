@@ -26,18 +26,11 @@ const GROUP_ICON = {
   '对战NPC': '\u2691',
 }
 
-export default function WorldLibPanel({ lib, onToggleGroup, enabled, collected, onToggleCollectMode }) {
-  const [groups, setGroups] = useState([])
+export default function WorldLibPanel({ groups: groupList, enabled, onToggleGroup,
+  collected, onToggleCollectMode, src, setSrc, cacheInfo, mineCount }) {
   const [open, setOpen] = useState(() => new Set(['采集物', '奖励资源']))
   const [filter, setFilter] = useState('')
-
-  // 加载分组概览
-  useEffect(() => {
-    fetch('/api/world/groups')
-      .then((r) => r.json())
-      .then((v) => { if (Array.isArray(v)) setGroups(v) })
-      .catch(() => {})
-  }, [])
+  const groups = groupList || []
 
   const toggle = (name) => {
     setOpen((prev) => {
@@ -56,6 +49,17 @@ export default function WorldLibPanel({ lib, onToggleGroup, enabled, collected, 
   return (
     <div className="wlib">
       <div className="wlib-head">
+        {/* 数据源切换：静态库（全量点位） / 我的数据（抓包得到的） */}
+        <div className="map-src-tabs">
+          <button className={'map-src-tab' + (src === 'static' ? ' on' : '')}
+            onClick={() => setSrc('static')}>
+            静态地图<span className="n">{total}</span>
+          </button>
+          <button className={'map-src-tab' + (src === 'mine' ? ' on' : '')}
+            onClick={() => setSrc('mine')}>
+            我的数据<span className="n">{mineCount || 0}</span>
+          </button>
+        </div>
         <div className="wlib-title">
           <b>点位图层</b>
           <span className="wlib-stat">
@@ -78,10 +82,24 @@ export default function WorldLibPanel({ lib, onToggleGroup, enabled, collected, 
             onClick={onToggleCollectMode}
             title="已收集/已采集的点半透明压暗">收集模式</button>
         </div>
+        {cacheInfo && (
+          <div className="wlib-cache">
+            <span className={'dot' + (cacheInfo.stale ? ' stale' : '')} />
+            {cacheInfo.from === 'cache'
+              ? (cacheInfo.stale ? '缓存已过期，正在更新' : '来自本地缓存')
+              : '已从服务器更新'}
+          </div>
+        )}
       </div>
 
       <div className="wlib-list">
-        {groups.map((g) => {
+        {src === 'mine' && (
+          <div className="wlib-empty" style={{ padding: '14px 12px', lineHeight: 1.7 }}>
+            显示抓包得到的采集点与野怪。<br />
+            只包含你实际走过的区域，边跑边积累。
+          </div>
+        )}
+        {src === 'static' && groups.map((g) => {
           const isOpen = open.has(g.name)
           const on = enabled.has(g.name)
           return (

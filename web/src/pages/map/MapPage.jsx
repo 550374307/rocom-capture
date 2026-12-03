@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useContext, useCallback, useLayoutEffect } from 'react'
+import React, { useState, useEffect, useRef, useContext, useCallback, useLayoutEffect, useMemo } from 'react'
 import { subscribe, getPosition } from '../../api'
 import { AccountContext } from '../../context'
 import { imgURL } from '../../components/icons'
@@ -98,7 +98,19 @@ export default function MapPage() {
   const gathers = useGathers(account, pos && pos.sceneResId)
   const routes = useRoutes(account, pos && pos.sceneResId)
   const gatherLib = useGatherLib(account)
-  const wlib = useWorldLib()
+  // "我的数据"：把抓包得到的采集点按类别分组，供点位库第二数据源使用
+  const mineGroups = useMemo(() => {
+    const gl = (gathers && gathers.list) || []
+    if (!gl.length) return []
+    const byKind = new Map()
+    for (const g of gl) {
+      const k = g.kind === 'teleport' ? '传送点' : '采集物'
+      if (!byKind.has(k)) byKind.set(k, [])
+      byKind.get(k).push(g)
+    }
+    return Array.from(byKind, ([name, points]) => ({ name, points }))
+  }, [gathers])
+  const wlib = useWorldLib(mineGroups)
   const [show3d, setShow3d] = useState(false)
   const home = useHomeNests(account)
   // 涂地:把「见到过野生宠物」的方向涂上色(玩家 ↔ 宠物之间那条带子),遍历找稀有个体时
@@ -244,9 +256,12 @@ export default function MapPage() {
                 <span className="ico">3D</span><span>三维地形</span>
               </button>
             </div>
-            <WorldLibPanel lib={null} enabled={wlib.enabled}
+            <WorldLibPanel groups={wlib.groups} enabled={wlib.enabled}
               onToggleGroup={wlib.toggleGroup}
-              collected={wlib.collected} onToggleCollectMode={wlib.toggleCollect} />
+              collected={wlib.collected} onToggleCollectMode={wlib.toggleCollect}
+              src={wlib.src} setSrc={wlib.setSrc}
+              cacheInfo={wlib.cacheInfo}
+              mineCount={mineGroups.reduce((a, g) => a + g.points.length, 0)} />
             <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
           </div>
         </aside>

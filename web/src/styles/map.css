@@ -544,3 +544,75 @@ html { scrollbar-gutter: stable; }
   border: 1.5px solid #00000055; pointer-events: none;
 }
 .map-wpt.collected { opacity: .32; filter: grayscale(.6); }
+
+/* ============================================================
+   滚动条统一美化（参考 biligame nrc wiki）
+   wiki 用原生属性: scrollbar-width:thin + scrollbar-color:色 透明
+   这里同时给 Firefox 属性 + WebKit 伪元素，双兼容
+   ============================================================ */
+
+/* 全局：所有可滚动容器统一细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4b5563 transparent;
+}
+
+/* WebKit：细、圆角、默认半透明，hover 才明显 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #ffffff14;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background: #ffffff2e; background-clip: content-box; }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* 侧栏/面板：更细一档，接近 wiki 的 thin 观感 */
+.map-sidebar-scroll,
+.wlib-list,
+.wlib-types {
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff1f transparent;
+}
+.map-sidebar-scroll::-webkit-scrollbar,
+.wlib-list::-webkit-scrollbar,
+.wlib-types::-webkit-scrollbar { width: 6px; height: 6px; }
+.map-sidebar-scroll::-webkit-scrollbar-thumb,
+.wlib-list::-webkit-scrollbar-thumb,
+.wlib-types::-webkit-scrollbar-thumb {
+  background: #ffffff1a;
+  border-radius: 3px;
+  border: 0;
+  background-clip: padding-box;
+}
+.map-sidebar-scroll:hover::-webkit-scrollbar-thumb,
+.wlib-list:hover::-webkit-scrollbar-thumb,
+.wlib-types:hover::-webkit-scrollbar-thumb { background: #ffffff30; }
+
+/* 彻底隐藏 html/body 的滚动条（布局已保证不溢出，不需要它） */
+html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; }
+html, body { scrollbar-width: none; }
+
+/* ---- 地图数据源切换（静态库 / 我的数据） ---- */
+.map-src-tabs {
+  display: flex; gap: 2px; padding: 3px; margin: 0 0 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 9px;
+}
+.map-src-tab {
+  flex: 1; height: 26px; border: 0; border-radius: 7px; cursor: pointer;
+  background: none; color: var(--muted); font-size: 11px;
+  transition: all .13s;
+}
+.map-src-tab:hover { color: var(--text); background: #ffffff08; }
+.map-src-tab.on { background: var(--accent); color: #fff; font-weight: 600; }
+.map-src-tab .n { opacity: .7; margin-left: 3px; font-variant-numeric: tabular-nums; }
+
+/* 缓存提示 */
+.wlib-cache {
+  display: flex; align-items: center; gap: 5px;
+  font-size: 10px; color: var(--muted); padding: 3px 0 0;
+}
+.wlib-cache .dot { width: 5px; height: 5px; border-radius: 50%; background: #22c55e; }
+.wlib-cache .dot.stale { background: #f59e0b; }
