@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/whoisnian/rocom-capture/internal/store"
 )
 
 // 传送网络（二开）。
@@ -22,11 +23,18 @@ func (s *Server) SetTeleports(account string, tps []scene.TeleportEntry) {
 		s.lastTeleports = map[string][]scene.TeleportEntry{}
 	}
 	s.lastTeleports[account] = tps
+	// 落库:内存只用于快速查询,重启后从表里恢复
+	rows := make([]store.TeleportRow, 0, len(tps))
+	for _, t := range tps {
+		rows = append(rows, store.TeleportRow{CfgID: t.CfgID, NpcID: t.NpcID, X: t.X, Y: t.Y, Z: t.Z})
+	}
+	_ = s.store.SaveTeleports(account, rows)
 }
 
 // scriptTeleport 是给脚本的传送点视图。
 type scriptTeleport struct {
 	CfgID int32   `json:"cfgId"`
+	NpcID int32   `json:"npcId,omitempty"`
 	X     int32   `json:"x"`
 	Y     int32   `json:"y"`
 	Z     int32   `json:"z,omitempty"`
@@ -48,6 +56,19 @@ func (s *Server) handleScriptTeleports(w http.ResponseWriter, r *http.Request) {
 	s.posMu.Unlock()
 
 	if tps == nil {
+		// 内存没有(服务刚重启):从库里恢复,避免每次重启都要玩家重新传送
+		if rows, err := s.store.LoadTeleports(acc); err == nil && len(rows) > 0 {
+			tps = make([]scene.TeleportEntry, 0, len(rows))
+			for _, r := range rows {
+				tps = append(tps, scene.TeleportEntry{CfgID: r.CfgID, NpcID: r.NpcID, X: r.X, Y: r.Y, Z: r.Z})
+			}
+			s.posMu.Lock()
+			if s.lastTeleports == nil { s.lastTeleports = map[string][]scene.TeleportEntry{} }
+			s.lastTeleports[acc] = tps
+			s.posMu.Unlock()
+		}
+	}
+	if tps == nil {
 		writeJSON(w, []any{})
 		return
 	}
@@ -61,7 +82,7 @@ func (s *Server) handleScriptTeleports(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]scriptTeleport, 0, len(tps))
 	for _, t := range tps {
-		st := scriptTeleport{CfgID: t.CfgID, X: t.X, Y: t.Y, Z: t.Z}
+		st := scriptTeleport{CfgID: t.CfgID, NpcID: t.NpcID, X: t.X, Y: t.Y, Z: t.Z}
 		if u, v, ok := s.db.Project(10003, t.X, t.Y); ok {
 			st.U, st.V = u, v
 		}

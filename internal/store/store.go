@@ -263,6 +263,16 @@ CREATE INDEX IF NOT EXISTS idx_bag_item_type ON bag_item(account, type, item_id)
 -- 跑图路线(二开新增):玩家手动在地图上点的路径点,存成一条路线供复用/分享。
 -- points 是 JSON 数组 [{x,y,z,sceneResId,npcId?,note?,kind?}];scene_res_id 是该路线所属场景。
 -- kind 区分用途:gather(采集)/battle(战斗)/mixed(混合);shared=1 表示可被他人通过 code 导入。
+-- 世界地图传送点(二开):玩家打开地图/传送时服务器全量下发,存下来跨重启复用
+CREATE TABLE IF NOT EXISTS world_teleport (
+  account TEXT NOT NULL,
+  cfg_id INTEGER NOT NULL,
+  npc_id INTEGER,
+  x INTEGER NOT NULL,
+  y INTEGER NOT NULL,
+  z INTEGER,
+  PRIMARY KEY(account, cfg_id)
+);
 CREATE TABLE IF NOT EXISTS map_route (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   account TEXT NOT NULL, name TEXT NOT NULL, note TEXT,

@@ -30,9 +30,12 @@ type ExploreProgress struct {
 func ParseExploreFromTeleport(body []byte) []ExploreProgress {
 	// 尝试几种已知嵌套深度（0x015c 的 world_map_info 可能直接在顶层或 self_info 下）
 	cands := [][]byte{
-		subMsg(body, 19),
-		subMsg(subMsg(body, 11), 19),
+		// 0x0152: self_info(11) -> avatar(12) -> world_map_info(19)
 		subMsg(subMsg(subMsg(body, 11), 12), 19),
+		// 0x015c: self_info(21) -> avatar(12) -> world_map_info(19)
+		subMsg(subMsg(subMsg(body, 21), 12), 19),
+		subMsg(subMsg(body, 11), 19),
+		subMsg(body, 19),
 		body,
 	}
 	for _, wm := range cands {

@@ -4,48 +4,47 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
-// 世界地图入口（二开）——传送网络的真正数据源。
+// 世界地图入口 —— 传送网络的真正数据源（实测确认的字段布局）。
 //
-// 之前误以为走 0x01df(ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY)，
-// 实测 6 次传送全程 0x01df 一次都没出现。真正的来源是：
+// 路径（0x015c TeleportNotify / 0x0152 EnterSceneRsp 都一样）：
+//   self_info(21 或 11) → avatar(12) → world_map_info(19)
 //
-//	0x0152 ZoneEnterSceneRsp 的
-//	  self_info(11) → avatar(12) → world_map_info(19) = ActorInfo_WorldMap
-//
-// ActorInfo_WorldMap 结构：
-//	 1 entries                            WorldMapEntries  ← 全部地图入口
-//	 2 unlocked_world_map_block_cfg_ids[]                  ← 已解锁区块
-//	 3 main_scene_pt                                       ← 主场景点
-//	 4 layered_world_map_explore_info                      ← 探索进度（已在用）
-//	 5 send_in_batches / 6 total_entry_batches             ← 分页标记
+// world_map_info 结构（实测）：
+//   1 entries                            WorldMapEntries  ← 390 条
+//   2 unlocked_world_map_block_cfg_ids   repeated int32   ← 5 个区块
+//   3 main_scene_pt
+//   4 layered_world_map_explore_info     ← 探索进度 213 条
 //
 // entries 里每条 WorldMapEntry：
-//	 1 entry_type  1=MySelf 2=BText 4=Npc 8=Area 16=SceneEvent 32=Mark
-//	 8 npc_entry_info -> WorldMapEntry_Npc
-//	     1 world_map_cfg_id
-//	     4 pos (x/y/z 厘米)         ★ 传送点坐标就在这
-//	     5 add_npc_logic_id         非 0 = 已解锁
-//	     6 remove_npc_logic_id      非 0 = 已排除
-//	 9 area_entry_info -> { 1 world_map_cfg_id, 2 have_explored }
+//   1 entry_type      1=MySelf 2=BText 4=Npc 8=Area 16=SceneEvent 32=Mark
+//   8 npc_entry_info  WorldMapEntry_Npc
+//       1 world_map_cfg_id
+//       2 world_map_npc_infos  repeated WorldMapNpcInfo   ★ 坐标在这一层
+//          1 npc_logic_id
+//          2 npc_cfg_id
+//          3 npc_refresh_id
+//          4 npc_pos        Position(x/y/z 厘米)          ★ 坐标
+//          6 npc_level
+//          8 status
 //
-// 这是**打开地图/进场景就全量下发**的，不需要单独请求。
+// 早前误以为 pos 直接在 npc_entry_info(4)，导致 365 个入口全部取不到坐标。
 
 // WorldMapEntry 是一条地图入口。
 type WorldMapEntry struct {
-	Type     int32 // 1 Myself / 2 BText / 4 Npc / 8 Area / 16 SceneEvent / 32 Mark
-	CfgID    int32
-	Pos      Position
-	HasPos   bool
-	Unlocked bool // add_npc_logic_id != 0 且 remove_npc_logic_id == 0
-	Explored bool
-	NpcCount int
+	Type   int32
+	CfgID  int32
+	NpcID  int32 // npc_cfg_id（区分魔力之源 60280 / 炼金釜 / 守护地…）
+	Pos    Position
+	HasPos bool
 }
 
-// ParseWorldMapFromEnterScene 从 0x0152 的 body 取 entries 与已解锁区块。
-//
-// 复用 ParseZoneProgress 已确认的那条路径：self_info(11)→avatar(12)→world_map_info(19)。
+// ParseWorldMapFromEnterScene 从 0x0152 或 0x015c 取地图入口与已解锁区块。
 func ParseWorldMapFromEnterScene(body []byte) (entries []WorldMapEntry, blocks []int32) {
+	// 0x0152: self_info(11) / 0x015c: self_info(21)，两者都是 avatar(12) → world_map_info(19)
 	wm := subMsg(subMsg(subMsg(body, 11), 12), 19)
+	if wm == nil {
+		wm = subMsg(subMsg(subMsg(body, 21), 12), 19)
+	}
 	if wm == nil {
 		return nil, nil
 	}
@@ -93,44 +92,30 @@ func parseWorldMapEntry(b []byte) (WorldMapEntry, bool) {
 			if typ != protowire.BytesType {
 				return
 			}
-			addLogic, rmLogic := uint64(0), uint64(0)
 			scanFields(val, func(n2 protowire.Number, t2 protowire.Type, v2 []byte, v3 uint64) {
 				switch n2 {
 				case 1: // world_map_cfg_id
 					if t2 == protowire.VarintType {
 						e.CfgID = int32(v3)
 					}
-				case 2: // world_map_npc_infos 重复
-					if t2 == protowire.BytesType {
-						e.NpcCount++
+				case 2: // world_map_npc_infos（repeated）—— 坐标在这一层
+					if t2 != protowire.BytesType {
+						return
 					}
-				case 4: // pos
-					if t2 == protowire.BytesType {
-						if p, ok := parsePosition(v2); ok {
-							e.Pos, e.HasPos = p, true
+					scanFields(v2, func(n3 protowire.Number, t3 protowire.Type, v4 []byte, v5 uint64) {
+						switch n3 {
+						case 2: // npc_cfg_id
+							if t3 == protowire.VarintType {
+								e.NpcID = int32(v5)
+							}
+						case 4: // npc_pos
+							if t3 == protowire.BytesType {
+								if p, ok := parsePosition(v4); ok {
+									e.Pos, e.HasPos = p, true
+								}
+							}
 						}
-					}
-				case 5:
-					if t2 == protowire.VarintType {
-						addLogic = v3
-					}
-				case 6:
-					if t2 == protowire.VarintType {
-						rmLogic = v3
-					}
-				}
-			})
-			e.Unlocked = addLogic != 0 && rmLogic == 0
-		case 9: // area_entry_info
-			if typ != protowire.BytesType {
-				return
-			}
-			scanFields(val, func(n2 protowire.Number, t2 protowire.Type, _ []byte, v3 uint64) {
-				if n2 == 1 && t2 == protowire.VarintType {
-					e.CfgID = int32(v3)
-				}
-				if n2 == 2 && t2 == protowire.VarintType {
-					e.Explored = v3 != 0
+					})
 				}
 			})
 		}
@@ -154,8 +139,8 @@ func wirePackedVarints(b []byte) []int32 {
 
 // TeleportEntry 是一个可用的传送点。
 type TeleportEntry struct {
-	CfgID    int32
-	X, Y, Z  int32
-	LayerID  int32
-	Unlocked bool
+	CfgID int32
+	NpcID int32
+	X, Y  int32
+	Z     int32
 }

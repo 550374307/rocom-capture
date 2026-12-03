@@ -89,6 +89,7 @@ func (p *Pipeline) onEnterScene(m capture.Message, acc string) {
 func (p *Pipeline) onTeleport(m capture.Message, acc string) {
 	// 地名探索进度(精灵踪迹/露天对战/眠枭之星)随传送通知下发,顺路落库。
 	p.recordWorldMapExplore(acc, m)
+	p.observeEnterSceneWorldMap(acc, m.AppBody) // 0x015c 也带 self_info(21)->world_map_info
 	tp, ok := scene.ParseTeleport(m.AppBody)
 	if !ok {
 		return

@@ -11,6 +11,7 @@ import (
 // 抓这一条就能建立传送网络，不需要玩家反复打开地图。
 func (p *Pipeline) observeEnterSceneWorldMap(acc string, body []byte) {
 	entries, blocks := scene.ParseWorldMapFromEnterScene(body)
+	p.dumpExploreRaw(body)
 	if len(entries) == 0 && len(blocks) == 0 {
 		return
 	}
