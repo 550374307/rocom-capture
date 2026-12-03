@@ -96,6 +96,8 @@ export default function MapPage() {
 
   // 无实时位置时的 POI 备份加载：直接拉 10003 的点位，
   // 不依赖 usePois（它会因 account 切换/场景变化重置）。
+  // 无位置视图底图尺寸：固定 1000px（不跟 view.zoom，避免 500% 放大）
+  const staticPx = 1000
   const [staticPois, setStaticPois] = useState(null)
   useEffect(() => {
     let alive = true
@@ -281,24 +283,23 @@ export default function MapPage() {
         <RouteDrawBar routes={routes} />
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
-        {!pos && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
+        {!pos && !(staticPois && (staticPois.pois || []).length > 0) && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
 
         {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
         {!pos && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
             <div className="map-world" ref={worldRef}
-              style={{ width: mapPx, height: mapPx,
-                // 无实时位置时，applyFrame 不会跑（没有 anchor），
-                // 这里给一个静态居中：让整张底图适配视口。
-                transform: 'translate3d(' + (view.vp.w ? (view.vp.w - mapPx) / 2 : 0) + 'px,'
-                  + (view.vp.h ? (view.vp.h - mapPx) / 2 : 0) + 'px,0)' }}>
-              <img className="map-base" src={imgURL('bigmap/10003.webp')} alt=""
-                draggable={false} />
+              style={{ width: staticPx, height: staticPx,
+                left: "50%", top: "50%",
+                position: "absolute",
+                transform: "translate(-50%, -50%)" }}>
+              <img className="map-base" src={imgURL("bigmap/10003.webp")} alt=""
+                draggable={false} style={{ width: "100%", height: "100%" }} />
               {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果 */}
               {(staticPois.pois || []).filter((p) => (p.k || '').length > 0).map((p, i) => (
                 <div key={'np' + p.k + i}
                   className={'map-poi' + (p.st === 2 ? ' got' : '')}
-                  style={{ left: p.u * mapPx, top: p.v * mapPx }}
+                  style={{ left: p.u * staticPx, top: p.v * staticPx }}
                   title={p.n} />
               ))}
             </div>
@@ -307,7 +308,7 @@ export default function MapPage() {
             </div>
             <div className="map-zoombar">
               <button onClick={() => view.zoomAround(1.4, view.vp.w/2, view.vp.h/2)}>+</button>
-              <span className="lvl">{Math.round((view.zoom||1)*100)}%</span>
+              <span className="lvl">100%</span>
               <button onClick={() => view.zoomAround(1/1.4, view.vp.w/2, view.vp.h/2)}>-</button>
             </div>
           </div>
@@ -394,7 +395,7 @@ export default function MapPage() {
               <img key={i} alt="" draggable={false}
                 className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
                 src={imgURL(pois.iconOf[p.k])} title={p.n}
-                style={{ left: p.u * mapPx, top: p.v * mapPx }} />
+                style={{ left: p.u * staticPx, top: p.v * staticPx }} />
             ))}
             {/* 大龙棋士:数据来自 wildpets(不是 POI 清单),但按地图图标的样式直接画游戏贴纸,
                 无圆环,高度与其它地图图标一致;离开视野的最后所见压暗。 */}
@@ -402,7 +403,7 @@ export default function MapPage() {
               <img key={p.id} alt="" draggable={false}
                 className={'map-poi' + (p.stale ? ' chess-stale' : '')}
                 src={imgURL(p.img)} title={wildTitle(p)}
-                style={{ left: p.u * mapPx, top: p.v * mapPx }} />
+                style={{ left: p.u * staticPx, top: p.v * staticPx }} />
             ))}
             {/* 稀兽花种:按花里那只混血精灵的血脉画大地图图标(与游戏内一致),里面是异色或炫彩个体的
                 描一圈金色——与眠枭之星收集模式里「已确认还在」的点同一个视觉语言;是哪一种写在
