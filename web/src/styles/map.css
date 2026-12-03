@@ -386,3 +386,96 @@
   top: auto !important; bottom: auto !important;
   display: none !important;   /* 已迁入侧栏 map-grid,不再浮动显示 */
 }
+
+/* ============================================================
+   修复：UI 抽动闪烁（滚动条出现→消失→再出现 的重排循环）
+   原因：
+     1. 内容高度因为 flex 链缺 min-height:0 而算不准，溢出后出滚动条
+     2. 滚动条占掉 ~15px 宽度 → 布局重算 → 不再溢出 → 滚动条消失
+     3. 如此循环，视觉上就是抽动
+   修复：
+     a) html 保留滚动条槽位（scrollbar-gutter: stable），宽度恒定
+     b) 修正 flex 链的 min-height:0
+     c) 侧栏滚动区用 overlay 滚动条，不占布局宽度
+   ============================================================ */
+
+html { scrollbar-gutter: stable; }
+
+/* 阻断所有层的溢出：map-page 内部不该出现整页滚动 */
+.map-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 顶栏固定高度，不参与 flex 伸缩 */
+.map-topbar {
+  flex: 0 0 auto;
+  min-height: 56px;
+  height: 56px;
+}
+
+/* 三段式外壳：必须显式 min-height:0，否则 grid 子项按内容撑高 */
+.map-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.map-sidebar {
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;          /* 滚动交给内部 scroll 区 */
+}
+.map-sidebar-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* overlay：滚动条不占布局宽度，避免宽度变化触发重排 */
+  scrollbar-gutter: auto;
+  overscroll-behavior: contain;
+}
+/* 窄滚动条 + 只在 hover 时明显，进一步减少视觉跳动 */
+.map-sidebar-scroll::-webkit-scrollbar { width: 8px; }
+.map-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.map-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: #ffffff1f; border-radius: 4px; border: 2px solid transparent;
+  background-clip: content-box;
+}
+.map-sidebar-scroll:hover::-webkit-scrollbar-thumb { background: #ffffff33; background-clip: content-box; }
+
+/* 地图区：绝对定位铺满，不参与文档流高度计算 */
+.map-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ============================================================
+   抖动根因修复（第 2 层）
+   .app 用 min-height:100% → 页面高度跟内容长 → 出现滚动条
+   → 滚动条占宽 → 布局重排 → 不再溢出 → 滚动条消失 → 循环
+   改：height:100% + overflow:hidden，滚动交给内部面板
+   ============================================================ */
+.app {
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+}
+/* 内容区也不许溢出（地图页内部自己管滚动） */
+.content {
+  min-height: 0;
+  overflow: hidden;
+}
+.content:has(.map-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
