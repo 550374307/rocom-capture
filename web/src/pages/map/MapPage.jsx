@@ -144,6 +144,9 @@ export default function MapPage() {
   const applyFrame = useCallback(() => {
     const a = anchorRef.current
     const { zoom: z, follow: fl, vp: v } = stRef.current
+    // 无 anchor（没有实时位置）时直接返回，不写 transform——
+    // 让静态分支自己用 CSS translate(-50%,-50%) 居中，否则会被这里覆盖成
+    // translate3d(-336px, -2575px) 把底图推走、点位全挤到左上角。
     if (!a || !worldRef.current) return
     const dt = (performance.now() - a.t0) / 1000
     const decay = Math.exp(-dt / SMOOTH_TAU) // 与上一帧位置的落差随时间抹平
@@ -288,7 +291,7 @@ export default function MapPage() {
         {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
         {!pos && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
-            <div className="map-world" ref={worldRef}
+            <div className="map-world map-world-static" ref={worldRef}
               style={{ width: staticPx, height: staticPx,
                 left: "50%", top: "50%",
                 position: "absolute",

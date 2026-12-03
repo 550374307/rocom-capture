@@ -122,6 +122,7 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 	res := uint32(res64)
 	acc := s.acct(r)
 	states := s.store.StarStates(acc) // 刷新点 -> 收集状态(逐点确认的结果)
+	progCache := s.loadWikiProgCache(acc) // wiki 点位进度判定用的集合(只读一次)
 	pts := []poiPoint{}
 	num := map[string]int{}
 	for _, p := range s.db.POIs(res) {
@@ -132,6 +133,9 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 		pt := poiPoint{K: p.K, U: u, V: v, N: p.N}
 		if s.db.CollectibleKind(p.K) {
 			pt.R, pt.Zone, pt.St = p.R, p.Zone, states[p.R]
+		} else if pt.St = s.wikiPOIProgress(acc, p.K, p.N, progCache); pt.St == 2 {
+			// wiki 类点位：没有刷新点 id，用账号进度表判定
+			// St=2 表示「已完成」（已采集/已捕捉/已战斗），前端渲染成半透明
 		}
 		pts = append(pts, pt)
 		num[p.K]++
