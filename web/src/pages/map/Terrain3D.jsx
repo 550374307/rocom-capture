@@ -12,7 +12,6 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 // 不是游戏渲染的复刻。
 
 const PITCH_DEFAULT = 0.62      // 俯仰角(弧度)
-const Z_SCALE = 0.0018          // z(世界单位) -> 归一化高度的比例
 
 export default function Terrain3D({ sceneResId, height = 420 }) {
   const cvsRef = useRef(null)
@@ -53,14 +52,17 @@ export default function Terrain3D({ sceneResId, height = 420 }) {
     const zspan = Math.max(1, zmax - zmin)
 
     // 世界归一化 (u,v,z) -> 屏幕
+    // z 归一化到 0~1 后再乘一个「视觉高度比例」，保证与 uv 同一量级；
+    // 之前乘 (zspan*Z_SCALE) 会让 zspan 大的场景（如大陆 50000+）把画面拉成一条竖线。
+    const HEIGHT_RATIO = 0.22   // 最高点相对最低点，视觉上高出地图宽度的 22%
     function proj(u, v, z) {
       const x = u - 0.5, y = v - 0.5
-      const zz = (z - zmin) / zspan - 0.5
+      const zz = ((z - zmin) / zspan - 0.5) * HEIGHT_RATIO
       // 绕 Z 轴旋转
       const rx = x * cosY - y * sinY
       const ry = x * sinY + y * cosY
-      // 俯仰
-      const sy = ry * cosP - zz * sinP * (zspan * Z_SCALE) / 0.5
+      // 俯仰：水平分量压缩，高度分量按 sinP 投影
+      const sy = ry * cosP - zz * sinP
       return [cx + rx * scale, cy + sy * scale]
     }
 

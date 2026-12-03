@@ -290,6 +290,15 @@ CREATE TABLE IF NOT EXISTS gather_point (
 CREATE INDEX IF NOT EXISTS idx_gather_scene ON gather_point(scene_res_id, cfg_id);
 CREATE INDEX IF NOT EXISTS idx_gather_xy ON gather_point(scene_res_id, x, y);
 
+-- 地图自定义标记(二开):玩家在地图上标的点,含世界坐标与是否追踪。
+CREATE TABLE IF NOT EXISTS map_mark (
+  account TEXT NOT NULL, mark_id INTEGER NOT NULL, name TEXT,
+  mark_type INTEGER, is_track INTEGER, x INTEGER, y INTEGER, z INTEGER,
+  layer_id INTEGER, scene_res_id INTEGER, updated_at INTEGER,
+  PRIMARY KEY(account, mark_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mark_scene ON map_mark(account, scene_res_id);
+
 
 
 `)
