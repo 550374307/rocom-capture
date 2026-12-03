@@ -149,6 +149,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/gather/stats", s.handleGatherStats)
 	// 三维地形(区域多边形,带高度)
 	s.mux.HandleFunc("GET /api/terrain", s.handleTerrain)
+	// 三维场景(地形+地标+物块)
+	s.mux.HandleFunc("GET /api/scene3d", s.handleScene3D)
 	// 地图自定义标记
 	s.mux.HandleFunc("GET /api/marks", s.handleMapMarks)
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)

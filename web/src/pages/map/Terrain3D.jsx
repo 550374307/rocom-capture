@@ -1,141 +1,351 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 
-// 三维地形示意(二开新增)。
+// 三维场景渲染(二开) —— GPU 采样预烘焙高度图。
 //
-// 数据源 /api/terrain?scene=<resId>: AREA_CONF 的区域多边形,每个顶点带 xyz。
-// 渲染方式: Canvas 2D 手写等距投影(不引入 Three.js,保持包体轻量)。
-//   - 世界 (u,v,z) -> 屏幕 (x,y): 绕 Z 轴旋转 + 俯仰,正交投影
-//   - 按 z 着色(低=深绿/水,高=浅黄/山顶)
-//   - 可拖拽旋转、滚轮缩放
+// 地形是静态的，因此服务端用 AREA_CONF 的多边形预栅格化成 height_<res>.png
+// （R+G = 16 位相对高度，B = 覆盖度）与 walk_<res>.png（可走掩码）。
+// 前端只画一张 N×N 网格，顶点着色器采样贴图取高度 —— 4200 个多边形
+// 变成一次 draw call，旋转流畅。
 //
-// 定位: 这是「示意」——能看出地形起伏、分层、可走区域分布,
-// 不是游戏渲染的复刻。
+// 叠加层：POI 地标、场景物块、玩家（含朝向）。
 
-const PITCH_DEFAULT = 0.62      // 俯仰角(弧度)
+const N = 256   // 网格分辨率（256x256 = 65536 顶点，足够示意）
 
-export default function Terrain3D({ sceneResId, height = 420 }) {
+const VS_MESH = `
+attribute vec2 aUV;
+uniform mat4 uMVP;
+uniform sampler2D uHeight;
+uniform float uZMin;
+uniform float uZSpan;
+uniform float uHR;
+uniform float uShow;
+varying float vT;
+varying vec2 vUV;
+void main() {
+  vec4 h = texture2D(uHeight, aUV);
+  float hz = (h.r * 255.0 * 256.0 + h.g * 255.0) / 65535.0;  // 0..1
+  float covered = h.b;
+  float y = hz * uZSpan * uHR * uShow;
+  vT = hz;
+  vUV = aUV;
+  // 世界坐标：x = u-0.5, z(深度) = v-0.5, y = 高度
+  gl_Position = uMVP * vec4(aUV.x - 0.5, y, aUV.y - 0.5, 1.0);
+}`;
+
+const FS_MESH = `
+precision mediump float;
+varying float vT;
+varying vec2 vUV;
+uniform sampler2D uWalk;
+uniform float uShowWalk;
+void main() {
+  float w = texture2D(uWalk, vUV).r;
+  // 高度着色：低=深青绿 -> 草绿 -> 黄褐 -> 灰白
+  vec3 c;
+  if (vT < 0.16)      c = vec3(0.10, 0.34, 0.40);
+  else if (vT < 0.38) c = vec3(0.20, 0.50, 0.28);
+  else if (vT < 0.60) c = vec3(0.38, 0.56, 0.24);
+  else if (vT < 0.80) c = vec3(0.58, 0.50, 0.26);
+  else                c = vec3(0.72, 0.72, 0.75);
+  // 可走区域提亮，不可走压暗
+  float k = 1.0;
+  if (uShowWalk > 0.5) {
+    k = w < 0.1 ? 0.35 : (w < 0.7 ? 0.72 : 1.12);
+  }
+  gl_FragColor = vec4(c * k, 1.0);
+}`;
+
+const VS_LINE = `
+attribute vec3 aPos;
+attribute vec3 aColor;
+uniform mat4 uMVP;
+uniform float uPointSize;
+varying vec3 vC;
+void main() {
+  gl_Position = uMVP * vec4(aPos, 1.0);
+  gl_PointSize = uPointSize;
+  vC = aColor;
+}`;
+const FS_LINE = `
+precision mediump float;
+varying vec3 vC;
+uniform float uAlpha;
+void main() { gl_FragColor = vec4(vC, uAlpha); }`;
+
+function m4mul(a, b) {
+  const o = new Float32Array(16)
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+    o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3]
+  return o
+}
+const m4rotY = (t) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]) }
+const m4rotX = (t) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]) }
+const m4rotZ = (t) => { const c = Math.cos(t), s = Math.sin(t); return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]) }
+const m4trans = (x,y,z) => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1])
+function m4persp(fovy, aspect, near, far) {
+  const f = 1/Math.tan(fovy/2), nf = 1/(near-far)
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0])
+}
+
+export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
   const cvsRef = useRef(null)
-  const [data, setData] = useState(null)
+  const glState = useRef(null)
+  const [meta, setMeta] = useState(null)
   const [err, setErr] = useState('')
   const [yaw, setYaw] = useState(0.6)
-  const [zoom, setZoom] = useState(1.0)
-  const [showWalkable, setShowWalkable] = useState(true)
+  const [pitch, setPitch] = useState(0.9)
+  const [roll, setRoll] = useState(0)
+  const [zoom, setZoom] = useState(1)
+  const [showWalk, setShowWalk] = useState(true)
+  const [showMarks, setShowMarks] = useState(true)
+  const [showProps, setShowProps] = useState(true)
+  const [flat, setFlat] = useState(false)
   const dragRef = useRef(null)
 
+  // 加载元数据（POI/物块/尺寸）与贴图
   useEffect(() => {
     if (!sceneResId) return
-    setErr('')
-    fetch('/api/terrain?scene=' + sceneResId)
+    setErr(''); setMeta(null)
+    fetch('/api/scene3d?scene=' + sceneResId)
       .then((r) => r.json())
-      .then((v) => {
-        if (v.error) { setErr(v.error); setData(null) } else setData(v)
-      })
+      .then((v) => { if (v.error) setErr(v.error); else setMeta(v) })
       .catch((e) => setErr(String(e)))
+  }, [sceneResId])
+
+  // 初始化 WebGL
+  useEffect(() => {
+    const cvs = cvsRef.current
+    if (!cvs) return
+    const gl = cvs.getContext('webgl', { antialias: true, preserveDrawingBuffer: false })
+    if (!gl) { setErr('浏览器不支持 WebGL'); return }
+
+    function sh(type, src) {
+      const s = gl.createShader(type)
+      gl.shaderSource(s, src); gl.compileShader(s)
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); return null }
+      return s
+    }
+    function prog(vs, fs) {
+      const p = gl.createProgram()
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, vs))
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs))
+      gl.linkProgram(p)
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(p)); return null }
+      return p
+    }
+
+    // 网格顶点（UV 即可，高度在着色器里采样）
+    const uvs = []
+    const idx = []
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) uvs.push(x/(N-1), y/(N-1))
+    for (let y = 0; y < N-1; y++) for (let x = 0; x < N-1; x++) {
+      const a = y*N+x, b = a+1, c = a+N, d = c+1
+      idx.push(a, c, b, b, c, d)
+    }
+    const uvBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW)
+    const idxBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf)
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW)
+
+    glState.current = {
+      gl,
+      progMesh: prog(VS_MESH, FS_MESH),
+      progLine: prog(VS_LINE, FS_LINE),
+      uvBuf, idxBuf, indexCount: idx.length,
+      texH: null, texW: null, loadedScene: null,
+    }
+  }, [])
+
+  // 场景切换时加载贴图
+  useEffect(() => {
+    const st = glState.current
+    if (!st || !sceneResId) return
+    const gl = st.gl
+    if (st.loadedScene === sceneResId) return
+
+    let cancelled = false
+    function loadTex(url) {
+      return new Promise((resolve) => {
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.onload = () => {
+          if (cancelled) return resolve(null)
+          const t = gl.createTexture()
+          gl.bindTexture(gl.TEXTURE_2D, t)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+          resolve(t)
+        }
+        img.onerror = () => resolve(null)
+        img.src = url
+      })
+    }
+    Promise.all([
+      loadTex('/img/terrain/height_' + sceneResId + '.png'),
+      loadTex('/img/terrain/walk_' + sceneResId + '.png'),
+    ]).then(([th, tw]) => {
+      if (cancelled) return
+      st.texH = th; st.texW = tw; st.loadedScene = sceneResId
+      st.needRender = true
+    })
+    return () => { cancelled = true }
   }, [sceneResId])
 
   const draw = useCallback(() => {
     const cvs = cvsRef.current
-    if (!cvs || !data) return
+    const st = glState.current
+    if (!cvs || !st || !st.progMesh) return
+    const gl = st.gl
     const dpr = window.devicePixelRatio || 1
     const W = cvs.clientWidth, H = cvs.clientHeight
-    cvs.width = W * dpr; cvs.height = H * dpr
-    const g = cvs.getContext('2d')
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.clearRect(0, 0, W, H)
+    if (!W || !H) return
+    if (cvs.width !== W*dpr || cvs.height !== H*dpr) { cvs.width = W*dpr; cvs.height = H*dpr }
+    gl.viewport(0, 0, cvs.width, cvs.height)
+    gl.clearColor(0.04, 0.07, 0.12, 1)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.DEPTH_TEST)
 
-    const cosY = Math.cos(yaw), sinY = Math.sin(yaw)
-    const cosP = Math.cos(PITCH_DEFAULT), sinP = Math.sin(PITCH_DEFAULT)
-    const scale = Math.min(W, H) * 0.78 * zoom
-    const cx = W / 2, cy = H / 2
+    const zmin = meta ? meta.zmin : 0
+    const zspan = meta ? Math.max(1, meta.zmax - meta.zmin) : 1
+    const HR = 0.32
 
-    const zmin = data.zmin, zmax = data.zmax
-    const zspan = Math.max(1, zmax - zmin)
+    let mvp = m4persp(Math.PI/4, W/H, 0.05, 100)
+    mvp = m4mul(mvp, m4trans(0, -0.08, -1.9/zoom))
+    mvp = m4mul(mvp, m4rotY(yaw))
+    mvp = m4mul(mvp, m4rotX(pitch))
+    mvp = m4mul(mvp, m4rotZ(roll))
 
-    // 世界归一化 (u,v,z) -> 屏幕
-    // z 归一化到 0~1 后再乘一个「视觉高度比例」，保证与 uv 同一量级；
-    // 之前乘 (zspan*Z_SCALE) 会让 zspan 大的场景（如大陆 50000+）把画面拉成一条竖线。
-    const HEIGHT_RATIO = 0.22   // 最高点相对最低点，视觉上高出地图宽度的 22%
-    function proj(u, v, z) {
-      const x = u - 0.5, y = v - 0.5
-      const zz = ((z - zmin) / zspan - 0.5) * HEIGHT_RATIO
-      // 绕 Z 轴旋转
-      const rx = x * cosY - y * sinY
-      const ry = x * sinY + y * cosY
-      // 俯仰：水平分量压缩，高度分量按 sinP 投影
-      const sy = ry * cosP - zz * sinP
-      return [cx + rx * scale, cy + sy * scale]
+    // ---- 地形网格 ----
+    if (st.texH) {
+      gl.useProgram(st.progMesh)
+      gl.uniformMatrix4fv(gl.getUniformLocation(st.progMesh, 'uMVP'), false, mvp)
+      gl.uniform1f(gl.getUniformLocation(st.progMesh, 'uZMin'), zmin)
+      gl.uniform1f(gl.getUniformLocation(st.progMesh, 'uZSpan'), zspan)
+      gl.uniform1f(gl.getUniformLocation(st.progMesh, 'uHR'), HR)
+      gl.uniform1f(gl.getUniformLocation(st.progMesh, 'uShow'), flat ? 0.0 : 1.0)
+      gl.uniform1f(gl.getUniformLocation(st.progMesh, 'uShowWalk'), showWalk ? 1 : 0)
+
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, st.texH)
+      gl.uniform1i(gl.getUniformLocation(st.progMesh, 'uHeight'), 0)
+      if (st.texW) {
+        gl.activeTexture(gl.TEXTURE1)
+        gl.bindTexture(gl.TEXTURE_2D, st.texW)
+        gl.uniform1i(gl.getUniformLocation(st.progMesh, 'uWalk'), 1)
+      }
+
+      const aUV = gl.getAttribLocation(st.progMesh, 'aUV')
+      gl.bindBuffer(gl.ARRAY_BUFFER, st.uvBuf)
+      gl.enableVertexAttribArray(aUV)
+      gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 0, 0)
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, st.idxBuf)
+      gl.drawElements(gl.TRIANGLES, st.indexCount, gl.UNSIGNED_INT, 0)
     }
 
-    // 收集所有多边形，按平均 z 排序(远->近)
-    const polys = data.polys
-      .filter((p) => (showWalkable ? p.t === 1 : true))
-      .map((p) => {
-        const zs = p.p.map((q) => q[2])
-        const avgZ = zs.reduce((a, b) => a + b, 0) / zs.length
-        return { p, avgZ }
-      })
-      .sort((a, b) => a.avgZ - b.avgZ)
+    // ---- 叠加层（线/点）----
+    const drawLine = (verts, colors, mode, alpha, ps) => {
+      if (!verts.length) return
+      gl.useProgram(st.progLine)
+      gl.uniformMatrix4fv(gl.getUniformLocation(st.progLine, 'uMVP'), false, mvp)
+      gl.uniform1f(gl.getUniformLocation(st.progLine, 'uAlpha'), alpha == null ? 1 : alpha)
+      gl.uniform1f(gl.getUniformLocation(st.progLine, 'uPointSize'), ps || 3)
+      const pb = gl.createBuffer()
+      gl.bindBuffer(gl.ARRAY_BUFFER, pb)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW)
+      const ap = gl.getAttribLocation(st.progLine, 'aPos')
+      gl.enableVertexAttribArray(ap)
+      gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0)
+      const cb = gl.createBuffer()
+      gl.bindBuffer(gl.ARRAY_BUFFER, cb)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(colors), gl.DYNAMIC_DRAW)
+      const ac = gl.getAttribLocation(st.progLine, 'aColor')
+      gl.enableVertexAttribArray(ac)
+      gl.vertexAttribPointer(ac, 3, gl.FLOAT, false, 0, 0)
+      gl.drawArrays(mode, 0, verts.length/3)
+      gl.deleteBuffer(pb); gl.deleteBuffer(cb)
+    }
+    const W2H = (z) => ((z - zmin) / zspan) * HR
 
-    for (const { p, avgZ } of polys) {
-      g.beginPath()
-      p.p.forEach((q, i) => {
-        const [sx, sy] = proj(q[0], q[1], q[2])
-        if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy)
-      })
-      g.closePath()
-
-      // 高度着色：低=青绿(低地/水边)，中=草绿，高=黄褐(山地)
-      const t = (avgZ - zmin) / zspan
-      const hue = 165 - t * 130        // 165(青绿) -> 35(橙黄)
-      const light = 34 + t * 30
-      g.fillStyle = 'hsla(' + hue + ', 45%, ' + light + '%, 0.55)'
-      g.strokeStyle = 'hsla(' + hue + ', 55%, ' + (light + 22) + '%, 0.85)'
-      g.lineWidth = p.t === 1 ? 0.8 : 0.5
-      g.fill()
-      g.stroke()
+    // POI 地标
+    if (showMarks && meta && meta.marks) {
+      const lv = [], lc = [], pv = [], pc = []
+      for (const m of meta.marks) {
+        const hz = W2H(m.z)
+        lv.push(m.u-0.5, hz, m.v-0.5, m.u-0.5, hz+0.04, m.v-0.5)
+        lc.push(0.35,0.8,1.0, 0.35,0.8,1.0)
+        pv.push(m.u-0.5, hz+0.04, m.v-0.5)
+        pc.push(0.7,0.95,1.0)
+      }
+      drawLine(lv, lc, gl.LINES, 0.85)
+      drawLine(pv, pc, gl.POINTS, 1, 5)
     }
 
-    // 场景名与统计
-    g.fillStyle = '#9ca3af'
-    g.font = '12px system-ui, sans-serif'
-    g.fillText(data.name + '  ' + data.polys.length + ' 区域  z[' + zmin + '~' + zmax + ']', 10, H - 10)
-  }, [data, yaw, zoom, showWalkable])
+    // 物块
+    if (showProps && meta && meta.props) {
+      const pv = [], pc = []
+      for (const p of meta.props) {
+        const hz = W2H(p.z)
+        pv.push(p.u-0.5, hz, p.v-0.5, p.u-0.5, hz+0.018, p.v-0.5)
+        pc.push(0.95,0.75,0.35, 0.95,0.75,0.35)
+      }
+      drawLine(pv, pc, gl.LINES, 1)
+    }
+
+    // 玩家
+    if (playerPos && playerPos.u != null) {
+      const hz = W2H(playerPos.z) + 0.02
+      const u = playerPos.u - 0.5, v = playerPos.v - 0.5
+      drawLine([u, hz, v], [1,0.28,0.28], gl.POINTS, 1, 16)
+      const rad = (playerPos.heading || 0) * Math.PI / 180
+      const L = 0.055
+      drawLine([u, hz, v, u + Math.cos(rad)*L, hz, v - Math.sin(rad)*L],
+               [1,0.28,0.28, 1,0.6,0.6], gl.LINES, 1)
+    }
+  }, [meta, yaw, pitch, roll, zoom, showWalk, showMarks, showProps, flat, playerPos])
 
   useEffect(() => { draw() }, [draw])
   useEffect(() => {
-    const onResize = () => draw()
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
+    const onR = () => draw()
+    window.addEventListener('resize', onR)
+    return () => window.removeEventListener('resize', onR)
   }, [draw])
 
-  const onDown = (e) => { dragRef.current = { x: e.clientX, yaw } }
+  const onDown = (e) => { dragRef.current = { x: e.clientX, y: e.clientY, yaw, pitch }; e.currentTarget.style.cursor = 'grabbing' }
   const onMove = (e) => {
-    if (!dragRef.current) return
-    setYaw(dragRef.current.yaw + (e.clientX - dragRef.current.x) * 0.008)
+    const d = dragRef.current; if (!d) return
+    setYaw(d.yaw + (e.clientX - d.x) * 0.008)
+    setPitch(Math.max(-1.55, Math.min(1.55, d.pitch - (e.clientY - d.y) * 0.008)))
   }
-  const onUp = () => { dragRef.current = null }
-  const onWheel = (e) => {
-    e.preventDefault()
-    setZoom((z) => Math.max(0.4, Math.min(3, z * (e.deltaY > 0 ? 0.9 : 1.1))))
-  }
+  const onUp = (e) => { dragRef.current = null; if (e.currentTarget) e.currentTarget.style.cursor = 'grab' }
+  const onWheel = (e) => { e.preventDefault(); setZoom(z => Math.max(0.3, Math.min(6, z * (e.deltaY > 0 ? 0.88 : 1.14)))) }
 
   return (
     <div className="terrain3d">
       <div className="terrain3d-bar">
-        <span>三维地形示意</span>
-        <label>
-          <input type="checkbox" checked={showWalkable}
-            onChange={(e) => setShowWalkable(e.target.checked)} />
-          只看可走区域
-        </label>
-        <span className="terrain3d-hint">拖拽旋转 · 滚轮缩放</span>
+        <span>三维场景</span>
+        <label><input type="checkbox" checked={showWalk} onChange={e => setShowWalk(e.target.checked)} />可走区</label>
+        <label><input type="checkbox" checked={showMarks} onChange={e => setShowMarks(e.target.checked)} />地标</label>
+        <label><input type="checkbox" checked={showProps} onChange={e => setShowProps(e.target.checked)} />物块</label>
+        <label><input type="checkbox" checked={flat} onChange={e => setFlat(e.target.checked)} />压平</label>
+        <label className="t3d-slider">俯仰<input type="range" min="-1.55" max="1.55" step="0.02" value={pitch} onChange={e => setPitch(parseFloat(e.target.value))} /></label>
+        <label className="t3d-slider">滚转<input type="range" min="-1.57" max="1.57" step="0.02" value={roll} onChange={e => setRoll(parseFloat(e.target.value))} /></label>
+        <button onClick={() => { setYaw(0.6); setPitch(0.9); setRoll(0); setZoom(1) }}>复位</button>
       </div>
       {err && <div className="terrain3d-err">{err}</div>}
-      {!data && !err && <div className="terrain3d-loading">加载地形…</div>}
       <canvas ref={cvsRef}
         style={{ width: '100%', height: height + 'px', cursor: 'grab', display: 'block' }}
-        onMouseDown={onDown} onMouseMove={onMove}
-        onMouseUp={onUp} onMouseLeave={onUp} onWheel={onWheel} />
+        onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp}
+        onMouseLeave={onUp} onWheel={onWheel} />
+      {meta && <div className="terrain3d-stat">
+        {meta.name} · {meta.marks ? meta.marks.length : 0} 地标
+        {meta.props && meta.props.length ? ' · ' + meta.props.length + ' 物块' : ''}
+        {' '}· z[{meta.zmin}~{meta.zmax}] · 拖拽旋转 滚轮缩放
+      </div>}
     </div>
   )
 }

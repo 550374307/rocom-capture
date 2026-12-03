@@ -28,6 +28,26 @@ type TerrainScene struct {
 	ZMin int32        `json:"zmin"`
 	ZMax int32        `json:"zmax"`
 	Polys []TerrainPoly `json:"polys"`
+	Marks []TerrainMark `json:"marks,omitempty"`
+	Props []TerrainProp `json:"props,omitempty"`
+}
+
+// TerrainMark 是一个 POI 地标（传送点/采集点等）。
+type TerrainMark struct {
+	K string  `json:"k,omitempty"`
+	N string  `json:"n,omitempty"`
+	U float64 `json:"u"`
+	V float64 `json:"v"`
+	Z int32   `json:"z"`
+}
+
+// TerrainProp 是一个场景物块（Heightmap 提取）。
+type TerrainProp struct {
+	N string  `json:"n,omitempty"`
+	U float64 `json:"u"`
+	V float64 `json:"v"`
+	Z float64 `json:"z"`
+	R float64 `json:"r,omitempty"`
 }
 
 // TerrainPoly 是一个区域多边形（t=1 可走，t=2 标记区域）。
@@ -48,9 +68,9 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 		// 数据文件与 gamedata 同目录，随二进制 embed 不方便（1MB），
 		// 这里从工作目录旁的 data 目录读；找不到就返回空（前端降级为二维）。
 		paths := []string{
-			"internal/gamedata/data/terrain3d.json",
-			"data/terrain3d.json",
-			filepath.Join(filepath.Dir(os.Args[0]), "terrain3d.json"),
+			"internal/gamedata/data/scene3d.json",
+			"data/scene3d.json",
+			filepath.Join(filepath.Dir(os.Args[0]), "scene3d.json"),
 		}
 		for _, p := range paths {
 			b, err := os.ReadFile(p)
@@ -100,4 +120,10 @@ func (s *Server) handleTerrain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, sc)
+}
+
+// handleScene3D 与 handleTerrain 同源，语义上区分：
+// handleTerrain 只给地形多边形，handleScene3D 额外带 POI 地标与物块。
+func (s *Server) handleScene3D(w http.ResponseWriter, r *http.Request) {
+	s.handleTerrain(w, r)
 }
