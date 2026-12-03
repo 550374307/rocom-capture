@@ -347,3 +347,80 @@ while True:
         time.sleep(2)
     time.sleep(0.2)
 ```
+
+## 8. 战斗实时状态（跑图时及时逃跑）
+
+```
+GET /api/script/battle?account=UID:xxx
+```
+
+```json
+{ "inBattle": true, "battleRow": 42, "battleCfgId": 307003,
+  "battleMode": 1, "round": 3, "chess": false,
+  "canFlee": true, "ageMs": 12500, "startedAt": 1796300000 }
+```
+
+- `inBattle`：0x1316 进战斗时置 true，0x132c 结束时置 false
+- `canFlee`：按 `battle_mode` 判定 —— **1=PVE 可逃**，PVP / 龙骑士棋局不可逃
+- 内部走内存（不查库），**100ms 级轮询也无压力**
+
+**逃跑动作**：确认 `canFlee=true` 后，手柄按 **B**（B→Escape→`IA_BattleRunAwayStart`）。
+
+---
+
+## 9. 传送点
+
+```
+GET /api/script/gathers?kind=teleport&scene=10003
+```
+
+与采集点同一个接口，用 `kind` 区分：
+
+| kind | 内容 | 数量 |
+|---|---|---|
+| `gather` | 矿石/果树/灵石等采集物 | 630 种 |
+| `teleport` | 魔力之源 / 传送石屋 / 副本出入口 | 171 种 |
+
+返回字段与采集点相同（含世界坐标 x/y/z）。
+
+> **注意**：抓包能看到传送协议（`471/473 WORLD_MAP_TELEPORT_TO_NPC_REQ`），
+> 但**我们不发包**。正确做法是手柄走 UI：开地图 → 摇杆移光标 → A 确认。
+> 地图内是「虚拟光标」而非鼠标，对自动化更友好。
+
+---
+
+## 完整示例：跑图遇战斗自动逃跑
+
+```python
+import time, json
+
+def in_battle():
+    r = json.load(urllib.request.urlopen(
+        B + "/api/script/battle?account=" + ACC, context=ctx))
+    return r
+
+def pad(key, ms=350):
+    """调执行器：虚拟手柄（见 docs/AUTOMATION.md 阶段 2）。"""
+    req = urllib.request.Request(
+        "http://127.0.0.1:47800/pad/press",
+        data=json.dumps({"key": key, "ms": ms}).encode(),
+        headers={"Content-Type": "application/json"}, method="POST")
+    urllib.request.urlopen(req)
+
+while True:
+    st = in_battle()
+    if st["inBattle"]:
+        if st["canFlee"]:
+            print(f"进战斗(第{st.get('round',0)}回合)，逃跑")
+            pad("b", 300)          # B -> Escape -> 逃跑
+            time.sleep(1.5)
+            # 二次确认：还在战斗就再按一次
+            if in_battle()["inBattle"]:
+                pad("b", 300)
+        else:
+            print("不可逃战斗，等待结束")
+            time.sleep(3)
+        continue
+    # ... 正常跑图逻辑
+    time.sleep(0.2)
+```
