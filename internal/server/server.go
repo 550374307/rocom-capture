@@ -31,7 +31,8 @@ type Server struct {
 	lastPos  map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
 	lastWild map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
 	lastHome map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastBattle map[string]*battleLive  // 账号 -> 当前战斗实时状态(脚本高频查询,见 api_battle_live.go)
+	lastBattle map[string]*battleLive
+	lastStamina map[string]*staminaLive `// 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)`  // 账号 -> 当前战斗实时状态(脚本高频查询,见 api_battle_live.go)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -154,6 +155,7 @@ func (s *Server) routes() {
 	// 地图自定义标记
 	s.mux.HandleFunc("GET /api/marks", s.handleMapMarks)
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)
+	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
 	s.mux.HandleFunc("GET /api/pois", s.handlePois)
 	s.mux.HandleFunc("GET /api/wildpets", s.handleWildPets)
 	s.mux.HandleFunc("GET /api/flowers", s.handleFlowers)
