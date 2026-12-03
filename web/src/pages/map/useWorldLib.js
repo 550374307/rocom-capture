@@ -12,21 +12,31 @@ import { getCachedGroups, setCachedGroups, getCachedGroup, setCachedGroup, clear
 //   IndexedDB 存分组概览 + 每组点位，TTL 7 天。
 //   打开先读缓存立刻渲染，后台校验数量/时间，变了才重拉。
 
-// 归一化基准 = 世界（底图）范围，不是点位库自身范围。
-// 推导（三步均有实测依据）：
-//   1) 点位库 x/y -> 世界米:  world = x + 4803,  world = y + 4047
-//      (3072/2816 来自 roco-tools 导出注释; 1731/1231 用游戏内传送点实测)
-//   2) 底图世界范围 x[2568~7610]m y[3324~8114]m（来自真实高度图）
-//   3) 相减得点位库坐标下的底图边界 x[-2235~2807] y[-723~4067]
-const MAP_X_MIN = -2235
-const MAP_X_MAX = 2807
-const MAP_Y_MIN = -723
-const MAP_Y_MAX = 4067
+// 归一化基准 = **游戏原生世界坐标**（wiki 数据源）
+//
+// 数据来自 wiki.biligame.com/nrc 的 WorldMap 数据（gz1 压缩的 JS 分片）：
+//   meta.bounds     = [306000, 408000, 714000, 816000]   ← 世界坐标（厘米）
+//   meta.sideLength = 408000
+//   meta.sceneName  = 卡洛西亚大陆
+//
+// **这与游戏完全一致**（游戏里卡洛西亚就是 ox=306000 oy=408000 side=408000），
+// 说明 wiki 直接用了游戏原生坐标，不需要任何换算。
+//
+// 实测验证（14 个游戏内采集点 vs wiki 点位）：
+//   可可果树 游戏(4557.4,5942.0) wiki(4557.4,5942.0) 差 0.0m
+//   无花果树 游戏(4547.2,5954.5) wiki(4547.2,5954.5) 差 0.0m
+//   ... 14/14 全部 0.0 米误差
+//
+// 对比之前的 aismile 数据（用 lat/lng 图层坐标，中位误差 78m），
+// wiki 数据精度高一个数量级，故换用 wiki。
+const WORLD_OX = 306000
+const WORLD_OY = 408000
+const WORLD_SIDE = 408000
 
 export function toUV(x, y) {
   return [
-    (x - MAP_X_MIN) / (MAP_X_MAX - MAP_X_MIN),
-    (y - MAP_Y_MIN) / (MAP_Y_MAX - MAP_Y_MIN),
+    (x - WORLD_OX) / WORLD_SIDE,
+    (y - WORLD_OY) / WORLD_SIDE,
   ]
 }
 
