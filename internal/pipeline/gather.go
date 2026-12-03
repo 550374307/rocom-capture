@@ -25,6 +25,7 @@ type GatherActor struct {
 	Name    string  `json:"name"`
 	Item    string  `json:"item"`
 	Quality int32   `json:"quality"`
+	Kind    string  `json:"kind,omitempty"`
 	U       float64 `json:"u"`
 	X       int32   `json:"x"`
 	Y       int32   `json:"y"`
@@ -57,7 +58,7 @@ func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte) {
 		}
 		added = append(added, GatherActor{
 			ActorID: a.ActorID, CfgID: a.CfgID,
-			Name: info.Name, Item: info.ItemName, Quality: info.Quality,
+			Name: info.Name, Item: info.ItemName, Quality: info.Quality, Kind: info.Kind,
 			U: u, V: v,
 			X: a.Pos.X, Y: a.Pos.Y, Z: a.Pos.Z,
 		})
@@ -70,7 +71,7 @@ func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte) {
 	for _, g := range added {
 		pts = append(pts, store.GatherPoint{
 			SceneResID: res, ActorID: g.ActorID, CfgID: g.CfgID,
-			Name: g.Name, Item: g.Item, Quality: g.Quality,
+			Name: g.Name, Item: g.Item, Quality: g.Quality, Kind: g.Kind,
 			X: g.X, Y: g.Y, Z: g.Z,
 		})
 	}

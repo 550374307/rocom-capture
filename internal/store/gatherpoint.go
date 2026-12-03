@@ -21,6 +21,7 @@ type GatherPoint struct {
 	Name       string `json:"name,omitempty"`
 	Item       string `json:"item,omitempty"`
 	Quality    int32  `json:"quality,omitempty"`
+	Kind       string `json:"kind,omitempty"`
 	X          int32  `json:"x"`
 	Y          int32  `json:"y"`
 	Z          int32  `json:"z,omitempty"`
@@ -42,22 +43,22 @@ func (s *Store) UpsertGatherPoints(pts []GatherPoint) error {
 		}
 		// ActorID 是 uint64(Snowflake 风格,高位常为 1),SQLite 只认 int64,需按位转换保留原值。
 		batch = append(batch, []any{
-			p.SceneResID, int64(p.ActorID), p.CfgID, p.Name, p.Item, p.Quality,
+			p.SceneResID, int64(p.ActorID), p.CfgID, p.Name, p.Item, p.Quality, p.Kind,
 			p.X, p.Y, p.Z, p.LayerID, seen,
 		})
 	}
-	return execBatch(s.db, `INSERT INTO gather_point(scene_res_id, actor_id, cfg_id, name, item, quality, x, y, z, layer_id, seen_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)
+	return execBatch(s.db, `INSERT INTO gather_point(scene_res_id, actor_id, cfg_id, name, item, quality, kind, x, y, z, layer_id, seen_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(scene_res_id, actor_id) DO UPDATE SET
 			cfg_id=excluded.cfg_id, name=excluded.name, item=excluded.item,
-			quality=excluded.quality, x=excluded.x, y=excluded.y, z=excluded.z,
+			quality=excluded.quality, kind=excluded.kind, x=excluded.x, y=excluded.y, z=excluded.z,
 			layer_id=excluded.layer_id, seen_at=excluded.seen_at`, batch)
 }
 
 // ListGatherPoints 返回某场景的全部采集点;sceneResID 为 0 时返回全部场景。
 func (s *Store) ListGatherPoints(sceneResID int32) ([]GatherPoint, error) {
 	q := `SELECT scene_res_id, actor_id, cfg_id, COALESCE(name,''), COALESCE(item,''),
-		COALESCE(quality,0), COALESCE(x,0), COALESCE(y,0), COALESCE(z,0),
+		COALESCE(quality,0), COALESCE(kind,''), COALESCE(x,0), COALESCE(y,0), COALESCE(z,0),
 		COALESCE(layer_id,0), COALESCE(seen_at,0)
 		FROM gather_point`
 	var args []any
@@ -77,7 +78,7 @@ func (s *Store) ListGatherPoints(sceneResID int32) ([]GatherPoint, error) {
 	for rows.Next() {
 		var p GatherPoint
 		var aid int64
-		if err := rows.Scan(&p.SceneResID, &aid, &p.CfgID, &p.Name, &p.Item, &p.Quality,
+		if err := rows.Scan(&p.SceneResID, &aid, &p.CfgID, &p.Name, &p.Item, &p.Quality, &p.Kind,
 			&p.X, &p.Y, &p.Z, &p.LayerID, &p.SeenAt); err != nil {
 			return nil, err
 		}
@@ -92,4 +93,9 @@ func (s *Store) CountGatherPoints() (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM gather_point`).Scan(&n)
 	return n, err
+}
+
+// ensureGatherKind 给旧库补 kind 列(幂等)。
+func (s *Store) ensureGatherKind() {
+	_, _ = s.db.Exec(`ALTER TABLE gather_point ADD COLUMN kind TEXT`)
 }

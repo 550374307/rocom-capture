@@ -101,6 +101,7 @@ type GatherNpc struct {
 	Name     string // NPC 名(如「普通灵石」)
 	ItemName string // 产出物品名
 	Quality  int32  // 品质 0/2/3/4/5
+	Kind     string // gather=采集物 / teleport=传送与功能点(魔力之源/传送石屋/副本口)
 }
 
 // GatherNpcInfo 返回可采集物信息;ok=false 表示不是采集物。
@@ -114,13 +115,14 @@ func loadGatherNpcs() map[int32]GatherNpc {
 	var raw map[string]struct {
 		Name  string `json:"n"`
 		Item  string `json:"i"`
-		Quality int32 `json:"q"`
+		Quality int32  `json:"q"`
+		Kind    string `json:"k"`
 	}
 	_ = json.Unmarshal(gatherNpcsRaw, &raw)
 	out := make(map[int32]GatherNpc, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
-			out[int32(id)] = GatherNpc{Name: v.Name, ItemName: v.Item, Quality: v.Quality}
+			out[int32(id)] = GatherNpc{Name: v.Name, ItemName: v.Item, Quality: v.Quality, Kind: v.Kind}
 		}
 	}
 	return out

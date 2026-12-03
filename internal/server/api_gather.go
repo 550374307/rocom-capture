@@ -51,14 +51,19 @@ func (s *Server) handleScriptGathers(w http.ResponseWriter, r *http.Request) {
 		Name       string `json:"name"`
 		Item       string `json:"item"`
 		Quality    int32  `json:"quality"`
+	Kind       string `json:"kind,omitempty"`
 		X          int32  `json:"x"`
 		Y          int32  `json:"y"`
 		Z          int32  `json:"z,omitempty"`
 		Dist       int64  `json:"dist,omitempty"`
 	}
+	kindFilter := r.URL.Query().Get("kind")
 	const mergeRadius int64 = 300 // 世界单位;同 cfg 且距离小于此视为同一点
 	merged := make([]agg, 0, len(list))
 	for _, p := range list {
+		if kindFilter != "" && p.Kind != kindFilter {
+			continue
+		}
 		dup := false
 		for i := range merged {
 			m := &merged[i]
@@ -76,7 +81,7 @@ func (s *Server) handleScriptGathers(w http.ResponseWriter, r *http.Request) {
 		}
 		merged = append(merged, agg{
 			SceneResID: p.SceneResID, CfgID: p.CfgID, Name: p.Name,
-			Item: p.Item, Quality: p.Quality, X: p.X, Y: p.Y, Z: p.Z,
+			Item: p.Item, Quality: p.Quality, Kind: p.Kind, X: p.X, Y: p.Y, Z: p.Z,
 		})
 	}
 

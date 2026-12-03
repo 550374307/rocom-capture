@@ -57,6 +57,8 @@ func (p *Pipeline) recordBattleEnter(acc string, m capture.Message, be *scene.Ba
 		log.Printf("战斗落库失败(enter): %v", err)
 		return 0
 	}
+	// 挂实时战斗状态:脚本高频轮询 /api/script/battle 时走内存,不必查库。
+	p.srv.SetBattleLive(acc, true, id, int32(be.BattleCfgID), int32(be.BattleMode), 0, chess)
 	return id
 }
 
@@ -78,6 +80,7 @@ func (p *Pipeline) recordBattleEnd(acc string, rowID int64, ts int64) {
 	if err := p.st.For(acc).FinishBattle(rowID, ts); err != nil {
 		log.Printf("战斗落库失败(end): %v", err)
 	}
+	p.srv.SetBattleLive(acc, false, rowID, 0, 0, 0, false)
 }
 
 // battlePetOf 把展示用 Pet 投影成精简的 BattlePet。

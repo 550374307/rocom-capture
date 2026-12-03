@@ -92,7 +92,8 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 // 库结构只有这一处定义:早先散在下面的一串 ALTER 已并回各自的 CREATE TABLE,不再做旧库升级
 // ——版本对不上就删掉 rocom.db 重启,数据在下次登录的全量快照里重建。
 func (s *Store) initSchema() error {
-	migrateBattleLogTeam(s.db) // 旧库补 owner/team 列
+	migrateBattleLogTeam(s.db)
+	ensureGatherKind(s.db) // 旧库补 owner/team 列
 	_, err := s.db.Exec(`
 -- 宠物当前状态。列大多是 data(整只宠物的 JSON)里挑出来供筛选/排序用的冗余投影。
 -- base_conf_id 是当前形态的 petbase(进化后随之变化):与 conf_id、shiny 一起够经 gamedata
@@ -356,4 +357,9 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// ensureGatherKind 给旧库补 gather_point.kind 列(幂等;区分采集物与传送点)。
+func ensureGatherKind(db *sql.DB) {
+	_, _ = db.Exec(`ALTER TABLE gather_point ADD COLUMN kind TEXT`)
 }
