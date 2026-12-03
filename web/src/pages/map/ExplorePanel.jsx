@@ -13,7 +13,13 @@ const TYPE_ICON = {
 export default function ExplorePanel({ world, onClose }) {
   const { list } = world
   return (
-    <div className="explore-panel-bg" onClick={onClose}>
+    <div className="explore-panel-bg" onClick={onClose}
+      onWheel={(e) => {
+        // 遮罩是全屏的：滚轮落在面板外时不要让页面跟着滚。
+        // 面板内部（.explore-panel-body）自己有 overflow:auto，保持可滚。
+        const body = e.currentTarget.querySelector('.explore-panel-body')
+        if (!body || !body.contains(e.target)) e.preventDefault()
+      }}>
       <div className="explore-panel" onClick={(e) => e.stopPropagation()}>
         <div className="explore-panel-head">
           <span>地名探索进度</span>

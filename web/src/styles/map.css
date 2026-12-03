@@ -641,3 +641,13 @@ html, body { scrollbar-width: none; }
   white-space: nowrap;
 }
 .map-region:hover { z-index: 10; transform: translate(-50%, -50%) scale(1.15); }
+
+/* 滚轮缩放时禁止页面连带滚动（双层保险：
+   1) 这里禁掉滚动链，2) usePanZoom 里用非 passive 监听 preventDefault） */
+.map-vp {
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+.map-stage, .map-shell {
+  overscroll-behavior: contain;
+}

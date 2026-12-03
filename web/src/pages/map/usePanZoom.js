@@ -98,10 +98,30 @@ export function usePanZoom(active, onTap) {
       tapCb.current?.(t.target)
     }
   }
+  // 滚轮缩放。注意：React 的 onWheel 走 passive 监听，preventDefault 无效，
+  // 所以这里既保留 React 处理器（一次性覆盖），又用下面的原生监听兜底——
+  // 原生监听注册时带 { passive: false }，才能真正拦住页面滚动。
   const onWheel = (e) => {
+    if (e.cancelable) e.preventDefault()
     const rect = vpRef.current.getBoundingClientRect()
     zoomAround(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top)
   }
+
+  // 原生 wheel 监听：CSS 的 overscroll-behavior 只能防「滚到底再溢出」，
+  // 真正要彻底接管滚轮必须在非 passive 监听里 preventDefault。
+  useEffect(() => {
+    const el = vpRef.current
+    if (!el) return undefined
+    const onNativeWheel = (e) => {
+      // 只在事件落在视口内时接管（侧栏/面板的滚动不受影响）
+      if (!el.contains(e.target)) return
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      zoomAround(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - rect.left, e.clientY - rect.top)
+    }
+    el.addEventListener('wheel', onNativeWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onNativeWheel)
+  }, [zoomAround])
 
   return {
     vpRef, vp, zoom, setZoom, follow, setFollow, focusRef, stRef, zoomAround,

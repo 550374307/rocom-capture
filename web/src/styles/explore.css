@@ -12,3 +12,13 @@
 .explore-item-icon { font-size: 12px; }
 .explore-item-num { font-weight: 600; }
 .explore-item-num.done { color: #10b981; }
+
+/* 全屏遮罩：禁止滚动链外泄到页面 */
+.explore-panel-bg,
+.route-panel-bg {
+  overscroll-behavior: contain;
+}
+/* 面板内容自己滚，不带动页面 */
+.explore-panel-body {
+  overscroll-behavior: contain;
+}
