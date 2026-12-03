@@ -424,7 +424,7 @@ export default function MapPage() {
               <img key={i} alt="" draggable={false}
                 className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
                 src={imgURL(pois.iconOf[p.k])} title={p.n}
-                style={{ left: p.u * staticPx, top: p.v * staticPx }} />
+                style={{ left: p.u * mapPx, top: p.v * mapPx }} />
             ))}
             {/* 大龙棋士:数据来自 wildpets(不是 POI 清单),但按地图图标的样式直接画游戏贴纸,
                 无圆环,高度与其它地图图标一致;离开视野的最后所见压暗。 */}
@@ -432,7 +432,7 @@ export default function MapPage() {
               <img key={p.id} alt="" draggable={false}
                 className={'map-poi' + (p.stale ? ' chess-stale' : '')}
                 src={imgURL(p.img)} title={wildTitle(p)}
-                style={{ left: p.u * staticPx, top: p.v * staticPx }} />
+                style={{ left: p.u * mapPx, top: p.v * mapPx }} />
             ))}
             {/* 稀兽花种:按花里那只混血精灵的血脉画大地图图标(与游戏内一致),里面是异色或炫彩个体的
                 描一圈金色——与眠枭之星收集模式里「已确认还在」的点同一个视觉语言;是哪一种写在
