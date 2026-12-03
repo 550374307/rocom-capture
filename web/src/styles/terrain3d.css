@@ -1,0 +1,10 @@
+
+/* 三维地形示意 */
+.terrain3d { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0b1220; }
+.terrain3d-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  background: #111827; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.terrain3d-bar > span:first-child { font-weight: 600; color: #e5e7eb; }
+.terrain3d-bar label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.terrain3d-hint { margin-left: auto; opacity: .65; }
+.terrain3d-err { padding: 20px; color: #fb7185; font-size: 12px; text-align: center; }
+.terrain3d-loading { padding: 40px; color: var(--muted); font-size: 13px; text-align: center; }

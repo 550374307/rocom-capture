@@ -237,7 +237,10 @@ func (p *Pipeline) buildPos(acc string, res, room int32, mr scene.MoveReq, t tim
 		"x":          mr.Pos.X,
 		"y":          mr.Pos.Y,
 		"z":          mr.Pos.Z,
-		"heading":    float64(mr.Yaw) / 10, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
+		"heading":    float64(mr.Yaw) / 10,
+		"moveMode":   mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
+		"speedX":     mr.Speed.X,
+		"speedY":     mr.Speed.Y, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
 		"stop":       mr.StopMove,
 		"paintable":  p.srv.Paintable(res), // 该场景能否涂地(见 docs/map.md 7),前端据此显示图层开关
 		"ts":         t.Unix(),

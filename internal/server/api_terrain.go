@@ -1,0 +1,103 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+)
+
+// 三维地形数据(二开新增)。
+//
+// 数据源：AREA_CONF 的区域多边形（每个顶点带完整 xyz）。
+// 这不是真正的「地形网格」（游戏里那套 Heightmap_*.luac 是场景物件清单，
+// 只有 22 个文件、每个几条，撑不起网格），而是**可行走区域的三维轮廓**：
+// 能看出地形起伏、分层（洞穴层）、以及哪些地方不能走。
+//
+// 用途：Web 端做立体示意地图 + 自动跑图的可行走判定。
+// 坐标已归一化到 0~1（u/v），z 保留世界单位，前端按 zmin/zmax 映射高度。
+
+// TerrainScene 是一个场景的三维地形。
+type TerrainScene struct {
+	Name string       `json:"name"`
+	OX   int32        `json:"ox"`
+	OY   int32        `json:"oy"`
+	Side int32        `json:"side"`
+	ZMin int32        `json:"zmin"`
+	ZMax int32        `json:"zmax"`
+	Polys []TerrainPoly `json:"polys"`
+}
+
+// TerrainPoly 是一个区域多边形（t=1 可走，t=2 标记区域）。
+type TerrainPoly struct {
+	T int32       `json:"t"`
+	P [][3]float64 `json:"p"` // [u, v, z]
+}
+
+var (
+	terrainOnce sync.Once
+	terrainData map[string]*TerrainScene
+)
+
+// loadTerrain 惰性加载 terrain3d.json（1MB，只读一次，常驻内存）。
+func (s *Server) loadTerrain() map[string]*TerrainScene {
+	terrainOnce.Do(func() {
+		terrainData = map[string]*TerrainScene{}
+		// 数据文件与 gamedata 同目录，随二进制 embed 不方便（1MB），
+		// 这里从工作目录旁的 data 目录读；找不到就返回空（前端降级为二维）。
+		paths := []string{
+			"internal/gamedata/data/terrain3d.json",
+			"data/terrain3d.json",
+			filepath.Join(filepath.Dir(os.Args[0]), "terrain3d.json"),
+		}
+		for _, p := range paths {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			if err := json.Unmarshal(b, &terrainData); err == nil {
+				return
+			}
+		}
+	})
+	return terrainData
+}
+
+// handleTerrain 返回某场景的三维地形；不带 scene 时返回场景清单。
+//
+//	GET /api/terrain                  → [{sceneResId, name, polys, zmin, zmax}]
+//	GET /api/terrain?scene=10003      → 该场景完整多边形
+func (s *Server) handleTerrain(w http.ResponseWriter, r *http.Request) {
+	all := s.loadTerrain()
+	if len(all) == 0 {
+		writeJSON(w, map[string]any{"error": "地形数据未安装"})
+		return
+	}
+
+	sceneStr := r.URL.Query().Get("scene")
+	if sceneStr == "" {
+		// 场景清单（不含多边形，体积极小）
+		out := make([]map[string]any, 0, len(all))
+		for sid, sc := range all {
+			id, _ := strconv.Atoi(sid)
+			out = append(out, map[string]any{
+				"sceneResId": id,
+				"name":       sc.Name,
+				"polys":      len(sc.Polys),
+				"zmin":       sc.ZMin,
+				"zmax":       sc.ZMax,
+			})
+		}
+		writeJSON(w, out)
+		return
+	}
+
+	sc, ok := all[sceneStr]
+	if !ok {
+		http.Error(w, "无该场景地形", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, sc)
+}
