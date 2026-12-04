@@ -176,3 +176,48 @@ DELETE 与 INSERT 不在同一事务 —— 中途失败会让该账号的探索
 3. **交叉验证**：多个审计员报同一问题时，自己能独立复现才算确认
 4. **复现优先**：SQL 约束类问题用内存 SQLite 实测，不靠推理
 5. **修复后必测**：`go build` + `go vet` + `go test` + 回放
+
+---
+
+## 七、前端审计（audit-frontend，53 文件全量阅读）
+
+### [严重] 路线落点世界坐标反解公式错误（偏 600 多米）
+
+```js
+const side = pos.u ? (pos.x / pos.u) : 0   // 声称是近似反解
+```
+
+后端定义 `u = (x - ox) / side`，所以 `x/u = x*side/(x-ox)`，**只有 ox=0 时才等于 side**。
+
+10003 实测 `ox=306000, side=408000`：玩家在 (510000,612000) 时 u=0.5，
+算得 side=1020000（2.5 倍），点地图 0.6 处的真实坐标 550800 会算成 612000，**偏 612 米**。
+`/api/script/route` 直接用这串 x/y 导航 —— 等于跑错地方。
+
+**修复**：后端 `buildPos` 下发 `ox/oy/side`（新增 `gamedata.MapOX/MapOY/MapSide`），前端直接用，不再反解。
+
+### [严重] Terrain3D 贴图到货后从不重绘
+
+`Image.onload` 里只设 `st.needRender = true`，而**全仓 grep 只有这一处赋值，无任何读取方**。
+重绘只由 `useEffect(() => { draw() }, [draw])` 驱动，贴图异步到货时没有 state 变化 → 不重绘 →
+画布永久空白，直到用户拖鼠标（yaw 变）才出现地形。
+
+**修复**：加 `texVer` state，onload 时 bump，并加进 draw 依赖。
+
+### [中等] 其余 5 项
+
+| 问题 | 位置 | 修复 |
+|---|---|---|
+| Terrain3D 从未收到 playerPos（死代码分支） | `MapPage.jsx` | 传 `playerPos={pos}` |
+| POI 详情卡读不存在的 x/y/g，显示 NaN | `MapPage.jsx` + `api_map.go` | 后端补 X/Y/Z，前端改读 k |
+| `id >= 400 || id >= 300` 死条件 | `Battles.jsx` | 改为 `id >= 300` |
+| usePanZoom 原生 wheel 兜底从未挂载（依赖漏 active） | `usePanZoom.js` | 依赖加 `active` |
+| 无 ErrorBoundary + 36 处静默 catch | `web/src` 全仓 | **未修**（见待办） |
+
+### 前端未修复待办
+
+1. **无 ErrorBoundary**，任一页面渲染期抛错即整站白屏；36 处 `.catch(() => {})` 让接口失败表现为空列表
+2. `PetList.jsx` SSE 防抖定时器与筛选请求无竞态保护，卸载不清理
+3. `Battles.jsx` 每条消息新建 300ms 定时器，从不清理
+4. `EggList.jsx` 全页每秒重渲染只为驱动进度条
+5. `WorldLibPanel` 组件被 import 却从未渲染，但仍白打两个请求
+6. `WorldLibPanel.jsx:121` 的 `>\u25be<` 在 JSX 文本节点里是字面量反斜杠
