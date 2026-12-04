@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,12 +13,17 @@ import (
 )
 
 var (
-	descOnce sync.Once
-	descDB   *pbdesc.DB
+	descMu sync.Mutex // 保护 descDB 懒加载（失败**不缓存**，下次重试）
+	descDB *pbdesc.DB
 )
 
 func descriptorDB() *pbdesc.DB {
-	descOnce.Do(func() {
+	descMu.Lock()
+	defer descMu.Unlock()
+	if descDB != nil {
+		return descDB
+	}
+	{
 		dirs := []string{}
 		if v := os.Getenv("ROCOM_PBDESC"); v != "" {
 			dirs = append(dirs, v)
@@ -32,10 +38,10 @@ func descriptorDB() *pbdesc.DB {
 			}
 			if db, err := pbdesc.Load(d); err == nil {
 				descDB = db
-				return
+				break
 			}
 		}
-	})
+	}
 	return descDB
 }
 
@@ -84,10 +90,55 @@ type RoundDetail struct {
 	Actions   []RoundAction `json:"actions"`
 }
 
+// roundDecodeCache 缓存 decodeRound 的结果。
+//
+// 为什么必须缓存：decodeRound 对每条 raw 做 2 opcode × 33 trim × 13 start = 858 次
+// proto.Unmarshal + protojson.Marshal。一场 30 回合的战斗，列表接口会对**每条**回合
+// 都调一次 —— 2.5 万次反序列化，全部同步跑在 HTTP handler 里，且结果每次都在重算。
+// raw 是不变的（回合快照写完不再改），所以按 raw 的哈希做键即可安全复用。
+//
+// 容量 256 是权衡：一场战斗几十回合，够放几场的量；每条结果几百字节到几 KB。
+var roundDecodeCache = struct {
+	mu    sync.Mutex
+	data  map[[32]byte]*RoundDetail
+	order [][32]byte // 简单 FIFO 淘汰，不解精确 LRU
+	cap   int
+}{data: map[[32]byte]*RoundDetail{}, cap: 256}
+
+func roundCacheGet(key [32]byte) (*RoundDetail, bool) {
+	roundDecodeCache.mu.Lock()
+	defer roundDecodeCache.mu.Unlock()
+	d, ok := roundDecodeCache.data[key]
+	return d, ok
+}
+
+func roundCachePut(key [32]byte, d *RoundDetail) {
+	roundDecodeCache.mu.Lock()
+	defer roundDecodeCache.mu.Unlock()
+	if _, exists := roundDecodeCache.data[key]; exists {
+		return
+	}
+	if len(roundDecodeCache.order) >= roundDecodeCache.cap {
+		old := roundDecodeCache.order[0]
+		roundDecodeCache.order = roundDecodeCache.order[1:]
+		delete(roundDecodeCache.data, old)
+	}
+	roundDecodeCache.data[key] = d
+	roundDecodeCache.order = append(roundDecodeCache.order, key)
+}
+
 func decodeRound(raw []byte) *RoundDetail {
-	db := descriptorDB()
-	if db == nil || len(raw) == 0 {
+	if len(raw) == 0 {
 		return nil
+	}
+	// raw 内容不变（回合快照写完不再改），按哈希缓存，避免同一份 raw 被反复解码。
+	key := sha256.Sum256(raw)
+	if d, ok := roundCacheGet(key); ok {
+		return d
+	}
+	db := descriptorDB()
+	if db == nil {
+		return nil // 不缓存失败：pbdesc 可能稍后才就位
 	}
 	// 回合快照可能来自两种消息:0x131a(回合开始,state_info+队伍) 与
 	// 0x1324(回合表现,perform_cmd 含伤害/技能/buff)。对每个候选都试解,
@@ -121,7 +172,11 @@ func decodeRound(raw []byte) *RoundDetail {
 	if len(best) == 0 {
 		return nil
 	}
-	return decodeRoundJSON(best)
+	d := decodeRoundJSON(best)
+	if d != nil {
+		roundCachePut(key, d)
+	}
+	return d
 }
 
 func decodeRoundJSON(js []byte) *RoundDetail {

@@ -248,10 +248,8 @@ CREATE TABLE IF NOT EXISTS battle_round (
   round INTEGER, state_type INTEGER, raw BLOB, updated_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_bround ON battle_round(account, battle_row, round);
--- 唯一约束：同一场同一回合只应有一条。重连/重放会重复调用 AddBattleRound，
--- 没约束会插出重复行（raw 每行几 KB，白白膨胀）。COALESCE 让 battle_row=0 的孤儿行也能去重。
-CREATE UNIQUE INDEX IF NOT EXISTS idx_bround_uniq
-  ON battle_round(account, battle_row, COALESCE(battle_id,''), COALESCE(round,-1), COALESCE(state_type,-1));
+-- （唯一索引不在这里建：旧库已有重复行时 CREATE UNIQUE INDEX 会失败并导致整个库打不开，
+--  改在 ensureBattleRoundUnique 里「先去重再建索引」。）
 
 -- 背包物品(二开新增):0x1344 ZONE_GET_BAG_ITEM_INFO_BY_PAGE_RSP 全量下发,
 -- bag_info.item_list[].type 是物品大类(材料/蛋/球/果实…),items[] 是具体物品。
@@ -317,6 +315,9 @@ CREATE INDEX IF NOT EXISTS idx_mark_scene ON map_mark(account, scene_res_id);
 
 
 `)
+	// 必须在建表之后跑：battle_round 这时才存在。
+	// 早前放在 initSchema 开头，表还没建，去重与建索引全部静默失败。
+	ensureBattleRoundUnique(s.db)
 	return err
 }
 
@@ -384,6 +385,28 @@ func b2i(b bool) int {
 }
 
 // ensureGatherKind 给旧库补 gather_point.kind 列(幂等;区分采集物与传送点)。
+// ensureBattleRoundUnique 先清理重复行，再建唯一索引。
+//
+// 为什么不能在 CREATE TABLE 脚本里直接建：
+// 旧库里 battle_round 没有唯一约束，重连/重放已经插出了重复行
+// （实测某个真实库 78 行里有 19 组重复）。此时 CREATE UNIQUE INDEX 会报
+// "UNIQUE constraint failed"，而它在建表脚本里是**致命**的 ——
+// 整个 New() 返回错误，服务根本起不来（不是某个功能坏掉，是进程启动失败）。
+//
+// 所以顺序必须是：先去重（每组保留 id 最小的一条）-> 再建索引。
+func ensureBattleRoundUnique(db *sql.DB) {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master
+WHERE type='index' AND name='idx_bround_uniq'`).Scan(&n); err == nil && n > 0 {
+		return
+	}
+	_, _ = db.Exec(`DELETE FROM battle_round WHERE id NOT IN (
+    SELECT MIN(id) FROM battle_round
+    GROUP BY account, battle_row, IFNULL(battle_id,''), IFNULL(round,-1), IFNULL(state_type,-1))`)
+	_, _ = db.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_bround_uniq
+  ON battle_round(account, battle_row, IFNULL(battle_id,''), IFNULL(round,-1), IFNULL(state_type,-1))`)
+}
+
 func ensureGatherKind(db *sql.DB) {
 	_, _ = db.Exec(`ALTER TABLE gather_point ADD COLUMN kind TEXT`)
 }
