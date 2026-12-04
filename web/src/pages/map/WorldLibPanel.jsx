@@ -118,7 +118,7 @@ export default function WorldLibPanel({ groups: groupList, enabled, onToggleGrou
                 <span className="wlib-ico">{GROUP_ICON[g.name] || '\u25cf'}</span>
                 <span className="wlib-name" onClick={() => toggle(g.name)}>{g.name}</span>
                 <span className="wlib-cnt">{g.points}</span>
-                <span className="wlib-chev" onClick={() => toggle(g.name)}>\u25be</span>
+                <span className="wlib-chev" onClick={() => toggle(g.name)}>▾</span>
               </div>
               {isOpen && (
                 <div className="wlib-sub">

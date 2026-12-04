@@ -33,12 +33,22 @@ export default function PetList() {
   const lpFiredRef = useRef(false)  // 本次触摸是否已触发长按
   const menuAtRef = useRef(0)       // 菜单打开时刻(用于忽略紧随的合成 click)
   const syncRef = useRef(sync)      // 供 SSE 回调读取最新同步开关(避免闭包旧值)
+  // 请求序号：并发请求时只采纳**最后发出**的那个，避免旧响应覆盖新结果
+  // （快速改筛选 + SSE 连发时，先发后到的旧数据会把列表拉回上一屏）。
+  const reqSeqRef = useRef(0)
+  const aliveRef = useRef(true)     // 卸载后不再 setState
 
-  const load = useCallback(() => { getPets(withCatch(filter)).then(setData).catch(() => {}) }, [filter])
+  const load = useCallback(() => {
+    const seq = ++reqSeqRef.current
+    getPets(withCatch(filter))
+      .then((v) => { if (seq === reqSeqRef.current && aliveRef.current) setData(v) })
+      .catch(() => {})
+  }, [filter])
   const loadBoxes = useCallback(() => {
     getBoxes().then(setBoxes).catch(() => {})
     getTeams().then(setTeams).catch(() => {})
   }, [])
+  useEffect(() => () => { aliveRef.current = false }, [])   // 卸载后禁止 setState
   useEffect(() => { load() }, [load])
   useEffect(() => { getFilterOptions().then(setOptions).catch(() => {}) }, [])
   useEffect(() => { loadBoxes() }, [loadBoxes])
@@ -92,9 +102,18 @@ export default function PetList() {
       // 避免捕获旧 load 闭包,在 600ms 后把列表拉回切换前的页。
       clearTimeout(reloadRef.current)
       reloadRef.current = setTimeout(() => {
-        if (reloadRef.current) { getPets(withCatch(filterRef.current)).then(setData).catch(() => {}); loadBoxes() }
+        reloadRef.current = null
+        if (!aliveRef.current) return
+        const seq = ++reqSeqRef.current
+        getPets(withCatch(filterRef.current))
+          .then((v) => { if (seq === reqSeqRef.current && aliveRef.current) setData(v) })
+          .catch(() => {})
+        loadBoxes()
       }, 600)
     })
+    // 卸载/切换账号时必须撤掉未触发的防抖定时器，
+    // 否则 600ms 后它会对着已卸载的组件 setData（React 会报警，且白打一次请求）。
+    return () => { clearTimeout(reloadRef.current); reloadRef.current = null }
   }, [load, loadBoxes, account])
 
   const set = (patch) => setFilter((f) => ({ ...f, ...patch, page: patch.page || 1 }))

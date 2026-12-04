@@ -206,7 +206,19 @@ export default function Battles() {
       .catch((e) => setErr(String(e)))
   }
   useEffect(load, [account, onlyChess])
-  useEffect(() => subscribe((msg) => { if (msg.type === 'battle') setTimeout(load, 300) }), [account, onlyChess])
+  // 战斗回合高频推送（每回合 enter/reveal/end 各一条），必须防抖 + 清理：
+  // 早前每条消息都新建一个 300ms 定时器且从不清理，
+  // N 条消息 = N 个并发 load()，组件卸载后还会对已卸载组件 setState。
+  useEffect(() => {
+    let timer = null
+    let alive = true
+    const unsub = subscribe((msg) => {
+      if (msg.type !== 'battle') return
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (alive) load() }, 300)
+    })
+    return () => { alive = false; clearTimeout(timer); unsub() }
+  }, [account, onlyChess]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const openDetail = (id) => {
     getBattle(id).then(setDetail).catch((e) => setErr(String(e)))

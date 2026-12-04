@@ -20,7 +20,6 @@ import { useGatherLib } from './useGatherLib'
 import GatherLibPanel from './GatherLibPanel'
 import Terrain3D from './Terrain3D'
 import WorldLibPanel from './WorldLibPanel'
-import useWorldLib, { useProgress } from './useWorldLib'
 
 // wildTitle 组一条野生宠物标记的悬停说明,格式:
 //   {种类} Lv.44 异色炫彩 W 19% V -55
@@ -125,8 +124,10 @@ export default function MapPage() {
     }
     return Array.from(byKind, ([name, points]) => ({ name, points }))
   }, [gathers])
-  const wlib = useWorldLib(mineGroups)
-  const prog = useProgress(account)
+  // 注：WorldLibPanel（点位库面板）尚未接入渲染，原先这里调用
+  // useWorldLib/useProgress 但结果无人消费 —— 每次进地图页都白打
+  // /api/world/groups 与 /api/script/progress 两个请求。
+  // 面板接入时把这两个 hook 一起加回来（见 WorldLibPanel.jsx 头部说明）。
 
   // 区域探索进度（按区域名关联 wiki 的 region，可直接画在地图上）
   const [regionProg, setRegionProg] = useState(null)

@@ -32,7 +32,6 @@ export default function EggList() {
   const [data, setData] = useState({ eggs: [] })
   const [detailGid, setDetailGid] = useState(null)
   const [selGid, setSelGid] = useState(null) // 九宫格里选中的那颗蛋(见下方 sel)
-  const [now, setNow] = useState(() => Date.now())
 
   const load = () => getEggs({ search, sort, order })
     .then((d) => setData(d || { eggs: [] })).catch(() => {})
@@ -40,11 +39,8 @@ export default function EggList() {
   useEffect(() => { load() }, [account, sort, order, search]) // eslint-disable-line react-hooks/exhaustive-deps
   // 后端在蛋有变动(收蛋/入孵/进度/破壳)时推 eggs,收到就重拉。
   useEffect(() => subscribe((m) => { if (m.type === 'eggs') load() }), [account, sort, order, search]) // eslint-disable-line react-hooks/exhaustive-deps
-  // 孵化进度随时间涨:秒级刷新即可。
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
+  // 孵化进度随时间涨：把「每秒 tick」下推到用得到它的子组件（EggProgress / EggSlotDot），
+  // 不再在页面顶层 setNow —— 那会让整页（可能上百张蛋卡）每秒全量重算。
 
   // 背包传来的 itemId 过滤(按 String 比较,后端 itemId 是数字)
   const srcEggs = itemFilter
@@ -89,20 +85,18 @@ export default function EggList() {
           <div className="egg-slots">
             {Array.from({ length: slots }, (_, i) => hatching[i]).map((e, i) => {
               if (!e) return <div key={'s' + i} className="egg-slot egg-slot-empty">空格子</div>
-              const p = hatchProgress(e, now)
-              const ready = !!p && p.pct >= 100
               return (
                 <button key={e.gid} className={'egg-slot' + (e === sel ? ' on' : '')}
                   onClick={() => setSelGid(e.gid)} aria-pressed={e === sel}
-                  title={`${e.name} · ${ready ? '可破壳' : p ? p.pct + '%' : '进度未知'}`}>
+                  title={e.name}>
                   <img src={imgURL(e.icon)} alt="" draggable={false} />
-                  {ready && <span className="egg-slot-dot" title="可破壳" />}
+                  <EggSlotDot egg={e} />
                 </button>
               )
             })}
           </div>
           {sel
-            ? <EggCard key={sel.gid} egg={sel} now={now} onPet={setDetailGid} />
+            ? <EggCard key={sel.gid} egg={sel} onPet={setDetailGid} />
             : <div className="empty">孵蛋器里还没有蛋</div>}
         </aside>
 
@@ -111,7 +105,7 @@ export default function EggList() {
             ? <div className="empty">背包里没有精灵蛋(需后端抓到背包全量:游戏内打开一次背包即可)</div>
             : (
               <div className="egg-grid">
-                {bag.map((e) => <EggCard key={e.gid} egg={e} now={now} onPet={setDetailGid} />)}
+                {bag.map((e) => <EggCard key={e.gid} egg={e} onPet={setDetailGid} />)}
               </div>
             )}
         </section>
@@ -126,7 +120,29 @@ export default function EggList() {
 //   重量 / 声音 / 高度 / 性格 / 时间
 //   (在孵才有的进度条)
 //   双亲两行(非家园蛋留占位)
-function EggCard({ egg, now, onPet }) {
+// useNow 每秒返回一次当前时间，只让**调用它的那个组件**重渲染。
+//
+// 为什么不在页面顶层做：EggList 可能同时渲染上百张蛋卡，
+// 顶层 setNow 会让整棵子树每秒重算 hatchProgress（内部还读写模块级 Map）。
+function useNow() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}
+
+// EggSlotDot 只负责「能不能破壳」那个红点，自己 tick。
+function EggSlotDot({ egg }) {
+  const now = useNow()
+  const p = hatchProgress(egg, now)
+  if (!p || p.pct < 100) return null
+  return <span className="egg-slot-dot" title="可破壳" />
+}
+
+function EggCard({ egg, onPet }) {
+  const now = useNow()   // 自己 tick，父组件不再每秒重渲染
   const p = hatchProgress(egg, now)
   const src = egg.srcName ? `来源:${egg.srcName}` : ''
   return (

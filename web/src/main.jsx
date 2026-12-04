@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import ErrorBoundary from './ErrorBoundary'
 import App from './App'
 import PetList from './pages/pet-list/PetList'
 import Events from './pages/events/Events'
@@ -31,9 +32,16 @@ import './styles/explore.css'
 // 页面打开时探一次本机桌宠(色卡据此决定唤起桌宠预览还是跳 rkpet,见 pets.js)。
 probePets()
 
+// Boundary 随路由变化重置错误：切页后不该还停在上一页的错误上。
+function Boundary({ children }) {
+  const loc = useLocation()
+  return <ErrorBoundary resetKey={loc.pathname}>{children}</ErrorBoundary>
+}
+
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <HashRouter>
+      <Boundary>
       <Routes>
         <Route element={<App />}>
           <Route index element={<Navigate to="/pets" replace />} />
@@ -46,6 +54,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="bag" element={<Bag />} />
         </Route>
       </Routes>
+      </Boundary>
     </HashRouter>
   </React.StrictMode>
 )
