@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -16,19 +17,19 @@ import (
 
 // scriptPosition 是 /api/script/position 的响应:玩家当前位置(世界坐标 + 地图投影)。
 type scriptPosition struct {
-	Online    bool    `json:"online"`             // 最近 posStale 内有过位置包
+	Online    bool    `json:"online"` // 最近 posStale 内有过位置包
 	Account   string  `json:"account,omitempty"`
 	SceneRes  int32   `json:"sceneResId,omitempty"` // 场景资源 id(底图按它索引)
 	SceneName string  `json:"sceneName,omitempty"`
-	LayerID   int32   `json:"layerId"`              // 分层地图 id(0=地表,>0=洞穴/室内)
+	LayerID   int32   `json:"layerId"` // 分层地图 id(0=地表,>0=洞穴/室内)
 	X         int32   `json:"x"`
 	Y         int32   `json:"y"`
 	Z         int32   `json:"z"`
-	U         float64 `json:"u,omitempty"`          // 底图归一化坐标(0-1),脚本可直接当像素比例用
+	U         float64 `json:"u,omitempty"` // 底图归一化坐标(0-1),脚本可直接当像素比例用
 	V         float64 `json:"v,omitempty"`
-	Heading   float64 `json:"heading"`              // 朝向(度)
-	Stop      bool    `json:"stop"`                 // 是否静止
-	AgeMs     int64   `json:"ageMs"`                // 距最后一次位置包多少毫秒
+	Heading   float64 `json:"heading"` // 朝向(度)
+	Stop      bool    `json:"stop"`    // 是否静止
+	AgeMs     int64   `json:"ageMs"`   // 距最后一次位置包多少毫秒
 }
 
 // posStale 是脚本侧判定「在线」的阈值:超过则认为玩家已停止上报(离线/停服)。
@@ -89,7 +90,7 @@ type scriptWildPet struct {
 	Z     int32  `json:"z"`
 	Chess bool   `json:"chess,omitempty"` // 战棋(龙骑士)目标
 	Shiny bool   `json:"shiny,omitempty"`
-	Dist  int64  `json:"dist,omitempty"`  // 与玩家的距离(世界单位),按距离升序
+	Dist  int64  `json:"dist,omitempty"` // 与玩家的距离(世界单位),按距离升序
 }
 
 // handleScriptWildPets 返回附近野生宠物,按与玩家距离升序。
@@ -248,6 +249,15 @@ func toI32(v any) int32 {
 		return int32(x)
 	case uint32:
 		return int32(x)
+	case string:
+		// 必须支持 string：URL 查询参数都是 r.URL.Query().Get(...) 取出的字符串。
+		// 早前缺这个分支，导致 ?radius=50 / ?scene=10004 / ?limit=20 全部静默变 0：
+		// entities 的半径过滤退化成 d2>0（恒空）、scene=0 变成全场景、limit=0 变成永不截断。
+		n, err := strconv.ParseInt(x, 10, 32)
+		if err != nil {
+			return 0
+		}
+		return int32(n)
 	}
 	return 0
 }

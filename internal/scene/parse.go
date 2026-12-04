@@ -71,7 +71,14 @@ func (mr MoveReq) SegSpan() float64 {
 	if len(mr.Segs) < 2 {
 		return 0
 	}
-	return float64(mr.Segs[len(mr.Segs)-1].TimeStamp-mr.Segs[0].TimeStamp) / 1000
+	first, last := mr.Segs[0].TimeStamp, mr.Segs[len(mr.Segs)-1].TimeStamp
+	// 两个 uint64 相减：move_seg_list 无顺序保证，服务器时钟也可能回绕，
+	// 直接相减会下溢出成巨大正数（约 1.8e16 秒），恒 >= minSegSpan，
+	// 结果是把乱序点当成真实轨迹回放，前端箭头乱跳。
+	if last < first {
+		return 0
+	}
+	return float64(last-first) / 1000
 }
 
 // ParseMoveReq 从 c2s 移动包的 AppBody 解析 MoveReq。

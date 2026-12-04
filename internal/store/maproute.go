@@ -46,6 +46,19 @@ type MapRoute struct {
 }
 
 // SaveMapRoute 新建或更新一条路线(带 ID 且属于该账号则更新,否则新建)。
+// shareCodeArg 把分享码转成可安全写入唯一索引的值。
+//
+// map_route.share_code 上有 UNIQUE 索引（WHERE share_code IS NOT NULL），
+// 但插入时如果直接绑空串 ""，空串**不是** NULL，partial index 照样生效 ——
+// 于是第二条没有分享码的路线会撞 UNIQUE constraint failed，新建路线 100% 失败。
+// 必须写成 NULL（nil），让 partial index 跳过它。
+func shareCodeArg(code string) any {
+	if code == "" {
+		return nil
+	}
+	return code
+}
+
 func (s *Store) SaveMapRoute(r *MapRoute) error {
 	pts, err := json.Marshal(r.Points)
 	if err != nil {
@@ -74,7 +87,7 @@ func (s *Store) SaveMapRoute(r *MapRoute) error {
 		points, point_count, share_code, shared, created_at, updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.Account, r.Name, r.Note, r.SceneResID, r.LayerID, r.Kind,
-		string(pts), r.PointCount, r.ShareCode, boolInt(r.Shared), now, now)
+		string(pts), r.PointCount, shareCodeArg(r.ShareCode), boolInt(r.Shared), now, now)
 	if err != nil {
 		return err
 	}
@@ -157,8 +170,10 @@ func (s *Store) SetMapRouteShare(account string, id int64, code string) error {
 	if code != "" {
 		shared = 1
 	}
+	// 取消分享（code==空串）时必须写 NULL 而不是空串，否则空串会占住
+	// share_code 上的 UNIQUE 索引，让之后新建的路线全部撞约束。见 shareCodeArg。
 	_, err := s.db.Exec(`UPDATE map_route SET share_code=?, shared=?, updated_at=? WHERE id=? AND account=?`,
-		code, shared, time.Now().Unix(), id, account)
+		shareCodeArg(code), shared, time.Now().Unix(), id, account)
 	return err
 }
 

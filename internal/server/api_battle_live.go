@@ -14,15 +14,15 @@ import (
 
 // scriptBattle 是当前战斗状态。
 type scriptBattle struct {
-	InBattle   bool   `json:"inBattle"`
-	BattleRow  int64  `json:"battleRow,omitempty"` // battle_log 行 id(取回合数据用)
+	InBattle    bool  `json:"inBattle"`
+	BattleRow   int64 `json:"battleRow,omitempty"` // battle_log 行 id(取回合数据用)
 	BattleCfgID int32 `json:"battleCfgId,omitempty"`
-	BattleMode int32  `json:"battleMode,omitempty"`
-	Round      int32  `json:"round,omitempty"`   // 当前回合
-	Chess      bool   `json:"chess,omitempty"`   // 是否龙骑士(赛季奇遇)战斗
-	CanFlee    bool   `json:"canFlee"`           // 脚本是否应立即逃跑:PVE 一般可逃,PVP 不可
-	AgeMs      int64  `json:"ageMs,omitempty"`   // 距进战斗多久
-	StartedAt  int64  `json:"startedAt,omitempty"`
+	BattleMode  int32 `json:"battleMode,omitempty"`
+	Round       int32 `json:"round,omitempty"` // 当前回合
+	Chess       bool  `json:"chess,omitempty"` // 是否龙骑士(赛季奇遇)战斗
+	CanFlee     bool  `json:"canFlee"`         // 脚本是否应立即逃跑:PVE 一般可逃,PVP 不可
+	AgeMs       int64 `json:"ageMs,omitempty"` // 距进战斗多久
+	StartedAt   int64 `json:"startedAt,omitempty"`
 }
 
 // handleScriptBattle 返回当前是否在战斗中。
@@ -36,8 +36,10 @@ func (s *Server) handleScriptBattle(w http.ResponseWriter, r *http.Request) {
 	s.posMu.Lock()
 	st, ok := s.lastBattle[acc]
 	if !ok && acc == "" {
+		// 单账号可省略 ?account=：从头一条顶上。必须同时置 ok=true ——
+		// 早前只赋 acc/st，ok 仍 false，下面 return inBattle:false，兜底成了死代码。
 		for a, v := range s.lastBattle {
-			acc, st = a, v
+			acc, st, ok = a, v, true
 			break
 		}
 	}

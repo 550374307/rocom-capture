@@ -36,7 +36,11 @@ func ParseExploreFromTeleport(body []byte) []ExploreProgress {
 		subMsg(subMsg(subMsg(body, 21), 12), 19),
 		subMsg(subMsg(body, 11), 19),
 		subMsg(body, 19),
-		body,
+		// 注意：**不要**加 body 这个候选。
+		// 文件头已经警告过"不能用启发式扫描"，拿整包去 subMsg(body,19) 找任意 field 19
+		// 再当 explore 列表解，正是历史事故（解出 camp=1120160308 写坏表）的同类风险面。
+		// 现在能挡住只靠 pipeline 侧的 CampName/ExploreTypeName 白名单，
+		// 那是"事后过滤"不是"结构保证"，配置表一改就可能放行脏数据。
 	}
 	for _, wm := range cands {
 		if wm == nil {
