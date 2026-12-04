@@ -93,6 +93,8 @@ export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
   const cvsRef = useRef(null)
   const glState = useRef(null)
   const [meta, setMeta] = useState(null)
+  // texVer 只用来在贴图到货后触发一次重绘（见 Image.onload）。
+  const [texVer, bumpTexVer] = useState(0)
   const [err, setErr] = useState('')
   const [yaw, setYaw] = useState(0.6)
   const [pitch, setPitch] = useState(0.9)
@@ -197,6 +199,10 @@ export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
       if (cancelled) return
       st.texH = th; st.texW = tw; st.loadedScene = sceneResId
       st.needRender = true
+      // 关键：贴图是异步 Image.onload 到货的，此时没有任何 state 变化，
+      // 而重绘只由 useEffect([draw]) 驱动 —— 不 setState 就永远不重绘，
+      // 画布会一直空白，直到用户拖一下鼠标（yaw 变）才出现地形。
+      bumpTexVer((n) => n + 1)
     })
     return () => { cancelled = true }
   }, [sceneResId])
@@ -311,7 +317,7 @@ export default function Terrain3D({ sceneResId, playerPos, height = 520 }) {
       drawLine([u, hz, v, u + Math.cos(rad)*L, hz, v - Math.sin(rad)*L],
                [1,0.28,0.28, 1,0.6,0.6], gl.LINES, 1)
     }
-  }, [meta, yaw, pitch, roll, zoom, showWalk, showMarks, showProps, flat, playerPos])
+  }, [meta, yaw, pitch, roll, zoom, showWalk, showMarks, showProps, flat, playerPos, texVer])
 
   useEffect(() => { draw() }, [draw])
   useEffect(() => {

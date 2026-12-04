@@ -21,6 +21,30 @@ type MapInfo struct {
 	Rooms int    `json:"rooms"` // >0 表示按房屋等级分层(家园室内 30001,底图 30001_<lv>)
 }
 
+// MapOX 返回某场景底图的世界原点 X（厘米）。前端用它把点击位置换成世界坐标。
+func (db *DB) MapOX(resID uint32) int32 {
+	if m, ok := db.maps[resID]; ok {
+		return m.OX
+	}
+	return 0
+}
+
+// MapOY 返回某场景底图的世界原点 Y（厘米）。
+func (db *DB) MapOY(resID uint32) int32 {
+	if m, ok := db.maps[resID]; ok {
+		return m.OY
+	}
+	return 0
+}
+
+// MapSide 返回某场景底图的边长（世界单位）。0 表示无底图。
+func (db *DB) MapSide(resID uint32) int32 {
+	if m, ok := db.maps[resID]; ok {
+		return m.Side
+	}
+	return 0
+}
+
 // LayerInfo 是一个分层地图(洞穴/地下层/家园楼层)的切片图与投影(见 docs/map.md 2)。
 // 与所属场景同坐标系,进入该层时把切片叠加到底图对应位置。切片 webp 路径为 bigmap/layer/<Img>.webp。
 //

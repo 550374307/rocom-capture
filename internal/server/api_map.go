@@ -100,6 +100,11 @@ type poiPoint struct {
 	R    int32   `json:"r,omitempty"`    // 刷新点 id(星星:前端据此接收状态增量)
 	Zone []int32 `json:"zone,omitempty"` // 候选区域营地 id 列表;全部收满才可隐藏(重叠带语义见 docs/map.md 4)
 	St   int     `json:"st,omitempty"`   // 收集状态:0 未确认 / 1 未收集 / 2 已收集
+	// X/Y/Z 是原始世界坐标（厘米）。前端详情卡要显示坐标，
+	// 早前只在 Go 侧投影成 u/v 就丢掉了，导致前端 Math.round(undefined) 显示 NaN。
+	X int32 `json:"x"`
+	Y int32 `json:"y"`
+	Z int32 `json:"z,omitempty"`
 }
 
 // zoneProgress 是某区域的眠枭之星收集进度(服务器口径,合并同区域的独立星/光点/石像)。
@@ -130,7 +135,7 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		pt := poiPoint{K: p.K, U: u, V: v, N: p.N}
+		pt := poiPoint{K: p.K, U: u, V: v, N: p.N, X: p.X, Y: p.Y, Z: p.Z}
 		if s.db.CollectibleKind(p.K) {
 			pt.R, pt.Zone, pt.St = p.R, p.Zone, states[p.R]
 		} else if pt.St = s.wikiPOIProgress(acc, p.K, p.N, progCache); pt.St == 2 {

@@ -121,7 +121,7 @@ export function usePanZoom(active, onTap) {
     }
     el.addEventListener('wheel', onNativeWheel, { passive: false })
     return () => el.removeEventListener('wheel', onNativeWheel)
-  }, [zoomAround])
+  }, [zoomAround, active])
 
   return {
     vpRef, vp, zoom, setZoom, follow, setFollow, focusRef, stRef, zoomAround,

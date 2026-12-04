@@ -298,7 +298,9 @@ export default function MapPage() {
 
         <div className="map-stage">
         {gatherLib.open && <GatherLibPanel lib={gatherLib} onClose={() => gatherLib.setOpen(false)} />}
-        {show3d && pos && (<div className="map-3d-panel"><Terrain3D sceneResId={pos.sceneResId} height={400} /></div>)}
+        {show3d && pos && (<div className="map-3d-panel">// playerPos 必须传：Terrain3D 里 if (playerPos && playerPos.u != null) 那段
+            // 是偏移箭头与定点，不传就等于三维视图里永远没有玩家（死代码）。
+            <Terrain3D sceneResId={pos.sceneResId} playerPos={pos} height={400} /></div>)}
         {routes.open && <RoutePanel routes={routes} account={account} onClose={() => routes.setOpen(false)} />}
         <RouteDrawBar routes={routes} />
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
@@ -311,8 +313,8 @@ export default function MapPage() {
 		{pickedPoi && (
 			<div className="poi-detail-card" onClick={() => setPickedPoi(null)}>
 				<div className="poi-detail-name">{pickedPoi.n || "(未命名)"}</div>
-				<div className="poi-detail-row"><span>类型</span><b>{pickedPoi.g || pickedPoi.k}</b></div>
-				<div className="poi-detail-row"><span>坐标</span><b>{Math.round(pickedPoi.x) + ", " + Math.round(pickedPoi.y)}</b></div>
+				<div className="poi-detail-row"><span>类型</span><b>{pickedPoi.k}</b></div>
+				<div className="poi-detail-row"><span>坐标</span><b>{Number.isFinite(pickedPoi.x) ? Math.round(pickedPoi.x) + ", " + Math.round(pickedPoi.y) : "—"}</b></div>
 				<div className="poi-detail-hint">点任意处关闭</div>
 			</div>
 		)}
@@ -356,13 +358,21 @@ export default function MapPage() {
               const rect = e.currentTarget.getBoundingClientRect()
               const u = (e.clientX - rect.left) / rect.width
               const v = (e.clientY - rect.top) / rect.height
-              const side = pos.u ? (pos.x / pos.u) : 0  // 近似:用玩家点反解比例
+              // 直接用后端下发的投影参数：u = (x - ox) / side。
+              // 早前拿 pos.x / pos.u 反解 side，那只在 ox=0 时才成立；
+              // 10003 实测 ox=306000 side=408000 时反解出的 side 大 2.5 倍，
+              // 点地图 0.6 处的真实坐标 550800 会算成 612000，偏 612 米 ——
+              // 而 /api/script/route 直接拿这串 x/y 导航，等于跑错地方。
+              const side = pos.side || 0
+              const OX = pos.ox || 0
+              const OY = pos.oy || 0
               let wx = pos.x, wy = pos.y
-              if (side > 0 && pos.u) {
-                const OX = pos.x - pos.u * side
-                const OY = pos.y - pos.v * side
+              if (side > 0) {
                 wx = Math.round(OX + u * side)
                 wy = Math.round(OY + v * side)
+              } else {
+                // 没有底图参数（老后端 / 无底图场景）：保持玩家坐标，但明确告知
+                console.warn("缺少 ox/side，路线落点回退为玩家坐标")
               }
               routes.addPoint({ x: wx, y: wy, z: pos.z || 0, u, v })
             }}>

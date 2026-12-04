@@ -101,7 +101,8 @@ function ActionRow({ a, pets }) {
     if (p && p.species) return p.species
     // 敌方(>=400 或 isEnemy)且本回合只有一个敌方单位时,用它的名字
     const enemyPets = (pets || []).filter((x) => x.isEnemy || x.petId >= 400)
-    if ((id >= 400 || id >= 300) && enemyPets.length >= 1) {
+    // 注：原来写的是 (id >= 400 || id >= 300)，前者被后者完全吸收，是死条件。
+    if (id >= 300 && enemyPets.length >= 1) {
       const e = enemyPets[0]
       if (e.species) return e.species
     }

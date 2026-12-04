@@ -272,17 +272,24 @@ func (p *Pipeline) buildPos(acc string, res, room int32, mr scene.MoveReq, t tim
 		"sceneCfgId": mr.SceneCfgID,
 		"sceneName":  p.sceneDisplayName(res, mr.SceneCfgID),
 		"img":        p.db.MapImage(uint32(res), room), // 底图文件名(家园按等级 <res>_<lv>);无底图为空
-		"x":          mr.Pos.X,
-		"y":          mr.Pos.Y,
-		"z":          mr.Pos.Z,
-		"heading":    float64(mr.Yaw) / 10,
-		"moveMode":   mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
-		"speedX":     mr.Speed.X,
-		"speedY":     mr.Speed.Y, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
-		"stop":       mr.StopMove,
-		"paintable":  p.srv.Paintable(res), // 该场景能否涂地(见 docs/map.md 7),前端据此显示图层开关
-		"ts":         t.Unix(),
-		"tsMs":       t.UnixMilli(), // 前端判断缓存位置是否过期(过期则不外推)
+		// ox/side 是底图投影参数：u = (x - ox) / side。
+		// 前端要反过来把点击位置换算成世界坐标（路线编辑落点），
+		// 早前没有下发，前端只能拿 pos.x/pos.u 反解，那只在 ox=0 时才成立 ——
+		// 10003 实测 ox=306000 side=408000，反解出的 side 大 2.5 倍，落点偏 600 多米。
+		"ox":        p.db.MapOX(uint32(res)),
+		"oy":        p.db.MapOY(uint32(res)),
+		"side":      p.db.MapSide(uint32(res)),
+		"x":         mr.Pos.X,
+		"y":         mr.Pos.Y,
+		"z":         mr.Pos.Z,
+		"heading":   float64(mr.Yaw) / 10,
+		"moveMode":  mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
+		"speedX":    mr.Speed.X,
+		"speedY":    mr.Speed.Y, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
+		"stop":      mr.StopMove,
+		"paintable": p.srv.Paintable(res), // 该场景能否涂地(见 docs/map.md 7),前端据此显示图层开关
+		"ts":        t.Unix(),
+		"tsMs":      t.UnixMilli(), // 前端判断缓存位置是否过期(过期则不外推)
 	}
 	u, v, ok := p.db.Project(uint32(res), mr.Pos.X, mr.Pos.Y)
 	if !ok {
