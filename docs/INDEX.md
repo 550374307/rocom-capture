@@ -11,6 +11,7 @@
 | [architecture.md](architecture.md) | 服务架构：抓包 → 解析 → 存储 → API 全链路 | 第一次接触本项目 |
 | [SCRIPT_API.md](SCRIPT_API.md) | **自动化对接接口**：位置/宠物/采集/战斗/体力/传送点 | 写脚本时查接口 |
 | [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 跑图自动化**当前进度与续跑指南** | 继续做自动化 |
+| [KNOWLEDGE.md](KNOWLEDGE.md) | **知识库说明书**：知识写在代码里，文档只是说明书 |
 
 ---
 
@@ -18,6 +19,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [INPUT_SYSTEM.md](INPUT_SYSTEM.md) | **游戏输入系统逆向**：IA/IMC 三层结构、各场景键位、骑乘按环境切键 |
 | [protocol.md](protocol.md) | 游戏消息协议基础（tsf4g/GCP、opcode 分配、加解密） |
 | [parsing.md](parsing.md) | 宠物消息解析（属性、技能、性格、天赋） |
 | [map.md](map.md) | **大地图与实时地图**（70KB，最全）：坐标投影、POI、分层、探索进度、传送点 |
@@ -35,6 +37,7 @@
 | [NAV_PROBE.md](NAV_PROBE.md) | 移动与预判能力现状 | 已完成 |
 | [PREVENT_FALL.md](PREVENT_FALL.md) | 防摔死：从「反应式」改为「预防式」 | 已完成 |
 | [RIDE_FORM.md](RIDE_FORM.md) | 坐骑形态判定（陆地/游泳/飞行/攀爬） | 已完成 |
+| [WATER_RESCUE.md](WATER_RESCUE.md) | 落水自救优先级（骑乘 > 传送 > 游） | 已完成 |
 | [TERRAIN_BREAKTHROUGH.md](TERRAIN_BREAKTHROUGH.md) | 真实地形数据接入（高度图 + 可行走图） | 已完成 |
 
 ---
