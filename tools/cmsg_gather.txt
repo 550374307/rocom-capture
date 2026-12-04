@@ -1,0 +1,72 @@
+feat(gather): 精灵采集机制解码 —— 302 种可采集物 + 5 精灵并行规划
+
+用户说明采集机制：把精灵丢到矿物附近，几秒内自动采集；每只精灵单次只能采
+一个点；队伍 6 格 = 1 乘骑 + 5 采集；回收后可再丢。
+
+## 一、F 键映射确认
+  大世界 IA_InteractionStart = F = 手柄 West = x 键（带 Pressed 触发）
+  已在 docs/INPUT_SYSTEM.md:148 记录
+
+## 二、决定性发现：PET_SCENE_ABILITY_GANZHI
+
+825 只精灵，每只带：
+  npc_id                能交互的 NPC 列表
+  pet_ability_distance  采集距离
+
+**825 只的 npc_id 完全相同**（都是 302 种），距离也几乎都是 4000(=40米)。
+所以这张表不是区分精灵能力，而是**全局可交互物清单** —— 
+正好是一份权威的「什么能被采集」。
+
+302 种按 genre 分组结构清晰：
+  genre 9  植物/果实  53 种（可可果、无花果、魔力果、盐桔…）
+  genre 27 花/草/菌   39 种（火焰花、藻羽花、向阳花、喷气菇…）
+  genre 26 矿物       12 种（黑晶琉璃、蓝晶碧玺、黄石榴石…）
+  genre 10 宝箱       16 种
+  genre 11 系别锁宝箱 19 种
+  genre 18 隐藏宝箱    2 种
+  genre 19 魔力之源    2 种
+  genre 20 炼金釜      2 种
+  genre 7  光点        2 种
+
+## 三、客户端判定链（BP_NPCCharacter_C.luac）
+
+  local ThrowType = SceneCharacter:GetThrowInteractType()
+  local HumanInteract = ThrowType == TIT_NORMAL
+  local BaseConf = PetData and GetPetbaseConf(PetData.base_conf_id)
+  if HumanInteract and BaseConf and InterComp:CanInteractWithPet(BaseConf) then
+      local RandOpt = InterComp:GetRandomOption()
+
+即：先看目标能否被人交互，再看这只精灵能否与它交互。
+
+## 四、THROWING_INTERACT_TYPE（EnumDefine.luac）
+  0 TIT_NORMAL     普通 NPC（可人交互）
+  1 TIT_WILD_PET   野生精灵（投掷战斗）
+  2 TIT_COMMONOBJ  普通交互物  <- 采集物
+  3 TIT_SPEOBJ     特殊交互物  <- 采集物
+  4 TIT_CHIEF      首领
+  5 TIT_ENGTRIGGER 引擎机关
+  6 TIT_TRIGGER    机关交互物
+
+## 五、实现 tools/pet_gather.py
+
+  PET_GATHER_RANGE_CM = 4000   40 米
+  GATHER_SLOTS = 5             6 格队伍扣掉 1 乘骑
+  GENRE_GATHER                 genre -> plant/flower/ore/chest/...
+  is_gatherable()              按 genre + 排除家园家具
+  GatherPlan                   多精灵并行分配
+
+## 六、验证
+
+  输入：6 只精灵（火神乘骑）+ 6 个点（含家具、超距点）
+  输出：
+    40m 内可用采集点 4 个，分配 4 只精灵
+    迪莫    -> 小型黑晶琉璃  10.0m  ore
+    音速犬  -> 火焰花       20.0m  flower
+    紫夜    -> 可可果       30.0m  plant
+    岚鸟    -> 初级宝箱     35.0m  chest
+
+  正确排除：火神（乘骑）、家园空白npc（家具）、超 40m 的点。
+
+## 七、顺带发现的数据问题
+  /api/script/gathers 里混着「家园空白npc」(cfg 730001-730003) 和座椅，
+  都不是世界采集物，需要在展示层过滤（pet_gather 已加）。
