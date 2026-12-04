@@ -248,6 +248,10 @@ CREATE TABLE IF NOT EXISTS battle_round (
   round INTEGER, state_type INTEGER, raw BLOB, updated_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_bround ON battle_round(account, battle_row, round);
+-- 唯一约束：同一场同一回合只应有一条。重连/重放会重复调用 AddBattleRound，
+-- 没约束会插出重复行（raw 每行几 KB，白白膨胀）。COALESCE 让 battle_row=0 的孤儿行也能去重。
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bround_uniq
+  ON battle_round(account, battle_row, COALESCE(battle_id,''), COALESCE(round,-1), COALESCE(state_type,-1));
 
 -- 背包物品(二开新增):0x1344 ZONE_GET_BAG_ITEM_INFO_BY_PAGE_RSP 全量下发,
 -- bag_info.item_list[].type 是物品大类(材料/蛋/球/果实…),items[] 是具体物品。

@@ -27,6 +27,26 @@ VALUES(?,?,?,?,?,?,?)`, sc.account, battleRow, battleID, round, stateType, raw, 
 	return err
 }
 
+// AdoptOrphanRounds 把 battle_row=0 的孤儿回合补到真正的 battle 行上。
+//
+// AddBattleRound 允许 battleRow=0（battle_log 写库失败时），注释说「仍记下以便后续补」，
+// 但全项目没有任何一条 UPDATE 去做这件事 —— 这些行 ListBattleRounds 永远查不到，
+// 只能靠 BattleRoundByID 单条翻。这里按 (account, battle_id) 回填。
+func (sc *Scoped) AdoptOrphanRounds() (int64, error) {
+	res, err := sc.db.Exec(`UPDATE battle_round SET battle_row = (
+    SELECT b.id FROM battle_log b
+    WHERE b.account = battle_round.account AND b.battle_id = battle_round.battle_id
+    ORDER BY b.id DESC LIMIT 1)
+WHERE account=? AND battle_row=0 AND battle_id IS NOT NULL AND battle_id != ''
+  AND EXISTS (SELECT 1 FROM battle_log b
+              WHERE b.account = battle_round.account AND b.battle_id = battle_round.battle_id)`, sc.account)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}
+
 // ListBattleRounds 返回某场战斗的全部回合(按回合号升序),不含 raw。
 func (sc *Scoped) ListBattleRounds(battleRow int64) ([]*BattleRound, error) {
 	rows, err := sc.rdb.Query(`SELECT id,round,state_type,length(raw),updated_at

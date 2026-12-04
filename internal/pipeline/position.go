@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"log"
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
@@ -45,6 +46,11 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		p.onNpcInteract(m.Session, m.AppBody, m.Time)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpBattleFinishNotify:
 		p.onBattleFinish(m.Session, acc, m.AppBody, m.Time)
+		// 战斗结束时补写孤儿回合：battle_log 写库失败时 AddBattleRound 记的是 battle_row=0，
+		// 那时 battle_log.id 还不存在。现在这场战斗有了正式行，按 battle_id 回填。
+		if n, err := p.st.For(acc).AdoptOrphanRounds(); err == nil && n > 0 {
+			log.Printf("回填孤儿回合 %d 条 (账号 %s)", n, acc)
+		}
 		// 花种战斗打完(捕捉/击败)那朵花还在原地,但里面的精灵重投了:打回未检测。
 		// 与野生宠撤标记同一份解析。
 		p.onFlowerHarvested(m.Session, acc, scene.ParseBattleGoneNpcs(m.AppBody), m.Time)
