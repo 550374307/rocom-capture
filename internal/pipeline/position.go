@@ -57,6 +57,7 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		// 0x132c 同时是获得宠物的通道(传说精灵战后捕捉只在这里下发,见 pets.go),
 		// 不能当作已消费,要放行给 handlePet。
 		return false
+	// 心跳：静态在线信号。静止时不发移动包，但心跳一直跑。
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpSceneMoveReq:
 		p.onMove(m, acc)
 	// 稀兽花种图层(见 flowers.go):列表给全集(含异色/炫彩),通知给增量,单朵详情兜底

@@ -17,6 +17,11 @@ var tsf4gMark = []byte("tsf4g")
 
 // 场景相关 opcode(来自 ZoneSvrCmd,见 names.json opcodes,源自游戏描述符 all.pb)。
 const (
+	// 心跳（实测周期约 2.5s，速率恒定 0.4/s）。
+	// 客户端在**静止时根本不发移动包**，所以位置包不能作为在线判据；
+	// 425(c2s)/426(s2c) 成对出现且周期稳定，才是真正的在线信号。
+	OpHeartbeatReq  = 0x01a9 // c2s
+	OpHeartbeatRsp  = 0x01aa // s2c
 	OpSceneMoveReq  = 0x0133 // ZONE_SCENE_MOVE_REQ(307), c2s,自己移动(to_pos/speed/scene_cfg_id)
 	OpEnterSceneRsp = 0x0152 // ZONE_ENTER_SCENE_RSP(338), s2c,进入场景(scene_cfg_id/scene_res_cfg_id)
 	// 地图自定义标记(玩家在地图上标的点)

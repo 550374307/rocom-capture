@@ -13,6 +13,7 @@ import (
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/scene"
 	"github.com/whoisnian/rocom-capture/internal/store"
+	"time"
 )
 
 //go:embed all:web
@@ -32,6 +33,8 @@ type Server struct {
 	libMu         sync.Mutex
 	posMu         sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
 	lastPos       map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
+	lastHeartbeat map[string]time.Time     // 心跳包(425/426)最后到达时间，用于静止时的在线判定
+	lastHbMu      sync.Mutex
 	lastWild      map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
 	lastHome      map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
 	lastBattle    map[string]*battleLive

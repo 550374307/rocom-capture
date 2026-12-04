@@ -39,3 +39,23 @@ ORDER BY a.updated_at DESC`)
 	}
 	return out, rows.Err()
 }
+
+
+// AccountList 返回已知账号列表（按最近更新排序）。
+//
+// 用于「连接无账号归属」时的退路判定：只有一个账号时可以直接归属。
+func (s *Store) AccountList() []string {
+	rows, err := s.rdb.Query(`SELECT account FROM accounts ORDER BY updated_at DESC`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if rows.Scan(&a) == nil && a != "" {
+			out = append(out, a)
+		}
+	}
+	return out
+}

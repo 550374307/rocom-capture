@@ -1,9 +1,11 @@
 package server
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"time"
+	"github.com/whoisnian/rocom-capture/internal/store"
 )
 
 // 本文件是给**外部脚本/自动化程序**用的接口(二开新增)。
@@ -30,10 +32,22 @@ type scriptPosition struct {
 	Heading   float64 `json:"heading"` // 朝向(度)
 	Stop      bool    `json:"stop"`    // 是否静止
 	AgeMs     int64   `json:"ageMs"`   // 距最后一次位置包多少毫秒
+	HeartbeatMs int64  `json:"heartbeatMs"` // 距最后一次心跳包多少毫秒（静止时用它判在线）
+	// 以下为脚本判定角色状态所需（2026-12-04 补）
+	MoveMode int32   `json:"moveMode"`
+	SpeedX   float64 `json:"speedX"`
+	SpeedY   float64 `json:"speedY"`
+	Speed    float64 `json:"speed"`
+	Riding   bool    `json:"riding"`
 }
 
 // posStale 是脚本侧判定「在线」的阈值:超过则认为玩家已停止上报(离线/停服)。
 const posStale = 15 * time.Second
+
+// 实测心跳并非 2.5s 一次：客户端在空闲时可能十几秒甚至更久才发一次，
+// 长时间挂机甚至只有重连时才发。取 30s 作为「仍在连接中」的阈值；
+// 真正判定离线还要结合 ageMs（位置包）与连接是否活跃。
+const hbStale = 30 * time.Second
 
 // handleScriptPosition 返回某账号当前坐标。
 //
@@ -54,7 +68,14 @@ func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
 	s.posMu.Unlock()
 
 	if pos == nil {
-		writeJSON(w, scriptPosition{Online: false})
+		// 位置表为空（服务刚重启 / 玩家从未移动过）时，不能直接判离线：
+		// 心跳是独立信号，静止玩家只有心跳没有位置包。
+		hbAge := store.HeartbeatAge(acc)
+		writeJSON(w, scriptPosition{
+			Account:     acc,
+			HeartbeatMs: hbAge.Milliseconds(),
+			Online:      hbAge > 0 && hbAge <= hbStale,
+		})
 		return
 	}
 
@@ -69,14 +90,26 @@ func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
 		V:         toF64(pos["v"]),
 		Heading:   toF64(pos["heading"]),
 		Stop:      toBool(pos["stop"]),
+		MoveMode:  toI32(pos["moveMode"]),
+		SpeedX:    toF64(pos["speedX"]),
+		SpeedY:    toF64(pos["speedY"]),
+		Riding:    toBool(pos["riding"]),
 	}
 	if lp, ok := pos["layer"].(map[string]any); ok {
 		out.LayerID = toI32(lp["id"])
 	}
 	if ts, ok := pos["tsMs"].(int64); ok {
 		out.AgeMs = time.Since(time.UnixMilli(ts)).Milliseconds()
-		out.Online = out.AgeMs <= posStale.Milliseconds()
+		// 在线判据（2026-12-04 修正）：
+		// 早期只看位置包，导致「站着不动」被误判为离线 —— 客户端在静止时
+		// 根本不发 ZONE_SCENE_MOVE_REQ，但心跳包（op 425/426）一直在跑。
+		// 实测：静止 237s 无位置包，425/426 仍以 0.4/s 周期收发。
+		// 所以 Online = 位置新鲜 或 心跳新鲜。
+		out.HeartbeatMs = store.HeartbeatAge(acc).Milliseconds()
+		out.Online = out.AgeMs <= posStale.Milliseconds() ||
+			(out.HeartbeatMs > 0 && out.HeartbeatMs <= hbStale.Milliseconds())
 	}
+	out.Speed = math.Hypot(out.SpeedX, out.SpeedY)
 	writeJSON(w, out)
 }
 
@@ -196,6 +229,10 @@ func (s *Server) handleScriptSnapshot(w http.ResponseWriter, r *http.Request) {
 			V:         toF64(pos["v"]),
 			Heading:   toF64(pos["heading"]),
 			Stop:      toBool(pos["stop"]),
+			MoveMode:  toI32(pos["moveMode"]),
+			SpeedX:    toF64(pos["speedX"]),
+			SpeedY:    toF64(pos["speedY"]),
+			Riding:    toBool(pos["riding"]),
 		}
 		if lp, ok := pos["layer"].(map[string]any); ok {
 			sp.LayerID = toI32(lp["id"])

@@ -38,6 +38,7 @@ type Pipeline struct {
 	// forceAcc 非空时,所有消息都归到这个账号(离线回放: pcap 常从会话中途开始,
 	// 没有登录包就无从归属,全靠它)。
 	forceAcc string
+	warnedSole bool // 是否已提示过「回退到唯一已知账号」
 	conns    map[string]*connState
 	accts    map[string]*acctState
 }
@@ -118,6 +119,31 @@ func New(st *store.Store, db *gamedata.DB, srv *server.Server) *Pipeline {
 	return p
 }
 
+// soleAccount 返回唯一已知账号；零个或多个时返回空串。
+//
+// 用于「连接无归属且无可信登录包」的退路（单开玩家最常见）。
+func (p *Pipeline) soleAccount() string {
+	seen := ""
+	for _, a := range p.connAccount {
+		if a == "" {
+			continue
+		}
+		if seen != "" && seen != a {
+			return "" // 多个不同账号，无法判定
+		}
+		seen = a
+	}
+	if seen != "" {
+		return seen
+	}
+	// connAccount 为空时再看已落库账号
+	accs := p.st.AccountList()
+	if len(accs) == 1 {
+		return accs[0]
+	}
+	return ""
+}
+
 // conn 返回(必要时创建)某连接的状态。
 func (p *Pipeline) conn(id string) *connState {
 	cs := p.conns[id]
@@ -140,12 +166,29 @@ func (p *Pipeline) acct(acc string) *acctState {
 
 // Run 消费 eng.Out 直到通道关闭(离线回放结束时)。
 func (p *Pipeline) Run(eng *capture.Engine) {
+	// GCP 层心跳(0x9001)：唯一可靠的在线信号。玩家静止时不发移动包，
+	// 但心跳一直在跑，所以在线判定必须靠它而不是位置包时间。
+	eng.OnHeartbeat = func(connID string) {
+		acc := p.connAccount[connID]
+		if acc == "" {
+			acc = p.soleAccount()
+			if acc != "" {
+				p.connAccount[connID] = acc
+			}
+		}
+		if acc != "" {
+			store.NoteHeartbeat(acc)
+		}
+	}
 	for m := range eng.Out {
 		p.handle(m)
 	}
 }
 
 func (p *Pipeline) handle(m capture.Message) {
+	if int32(m.Opcode) == 425 || int32(m.Opcode) == 426 {
+		log.Printf("[HB-ENTRY] op=%d sess=%s acc=%q", m.Opcode, m.Session, p.connAccount[m.Session])
+	}
 	server.NoteOpcode(int32(m.Opcode), m.Direction == gcp.S2C)
 	p.DumpOp(m)
 	// 登录回包:解析 user_id → 账号并登记 connID 映射(必须在下面归属 acc 之前)。
@@ -154,10 +197,25 @@ func (p *Pipeline) handle(m capture.Message) {
 	}
 	acc := p.connAccount[m.Session]
 	if acc == "" {
-		if p.forceAcc == "" {
-			return // 尚未见到该连接的登录(无法归属 user_id),丢弃
+		if p.forceAcc != "" {
+			acc = p.forceAcc // 离线回放: 无登录包也能归属
+		} else {
+			// 实时模式下 acc 来自登录包。但会话密钥是从缓存恢复的（服务重启后
+			// 客户端不会重发登录包），connAccount 里存的 conn_id 又是**旧 IP 组合**
+			// （玩家换网络/换节点后 IP 变了），于是匹配不上、全部消息被丢弃。
+			// 实测：sessions 表存 36.155.183.142|100.116.95.119，
+			//       当天实际连接是 36.155.166.82|100.70.43.68。
+			// 退路：只有一个已知账号时直接归属它（单开玩家最常见）。
+			acc = p.soleAccount()
+			if acc == "" {
+				return // 多账号且无法判定，丢弃
+			}
+			if !p.warnedSole {
+				p.warnedSole = true
+				log.Printf("连接 %s 无账号归属，回退到唯一已知账号 %s", m.Session, acc)
+			}
+			p.connAccount[m.Session] = acc
 		}
-		acc = p.forceAcc // 离线回放: 无登录包也能归属
 	}
 
 	// 去抖中的层变化需要「过一会儿再看一眼」才能采纳,而玩家可能站着不动、迟迟没有下一个移动包。
