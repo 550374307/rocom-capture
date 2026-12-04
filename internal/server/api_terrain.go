@@ -89,6 +89,7 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 			}
 			if err := json.Unmarshal(b, &loaded); err == nil && len(loaded) > 0 {
 				terrainData = loaded
+				log.Printf("地形数据已加载: %s (%d 个场景)", p, len(loaded))
 				break
 			}
 		}
