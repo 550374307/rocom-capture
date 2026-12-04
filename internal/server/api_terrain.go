@@ -76,7 +76,11 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 		paths := []string{
 			"internal/gamedata/data/scene3d.json",
 			"data/scene3d.json",
+			// exe 同目录：部署时数据文件与二进制放一起是最省事的布局。
 			filepath.Join(filepath.Dir(os.Args[0]), "scene3d.json"),
+			// 二进制常被拷到别处（部署、测试）：按 exe 位置向上找项目内的数据目录。
+			filepath.Join(filepath.Dir(os.Args[0]), "..", "gamedata", "data", "scene3d.json"),
+			filepath.Join(filepath.Dir(os.Args[0]), "data", "scene3d.json"),
 		}
 		for _, p := range paths {
 			b, err := os.ReadFile(p)
@@ -88,9 +92,12 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 				break
 			}
 		}
-		// 全部失败：不缓存空结果，下次调用重试（同 loadWorldLib 的坑）。
-		terrainData = nil
-		log.Printf("地形数据加载失败：尝试过 %v，均未找到 scene3d.json", paths)
+		// 只有全部路径都失败才留 nil（下次调用重试）。
+		// 注意不能无条件 terrainData=nil：成功时上面已经赋过值，
+		// 那样写会把刚读到的数据当场清掉，表现为「文件明明在，接口一直报未安装」。
+		if terrainData == nil {
+			log.Printf("地形数据加载失败：尝试过 %v，均未找到 scene3d.json", paths)
+		}
 	}
 	return terrainData
 }

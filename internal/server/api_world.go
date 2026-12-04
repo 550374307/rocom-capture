@@ -55,6 +55,9 @@ func (s *Server) loadWorldLib() *WorldPointLib {
 			"internal/gamedata/data/world_groups.json",
 			"data/world_groups.json",
 			filepath.Join(filepath.Dir(os.Args[0]), "world_groups.json"),
+			// 二进制常被拷到别处（部署、测试）：按 exe 位置向上找项目内的数据目录。
+			filepath.Join(filepath.Dir(os.Args[0]), "..", "gamedata", "data", "world_groups.json"),
+			filepath.Join(filepath.Dir(os.Args[0]), "data", "world_groups.json"),
 		}
 		for _, p := range paths {
 			b, err := os.ReadFile(p)
