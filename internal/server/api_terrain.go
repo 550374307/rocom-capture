@@ -1,8 +1,8 @@
 package server
 
 import (
-	"log"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,17 +22,17 @@ import (
 
 // TerrainScene 是一个场景的三维地形。
 type TerrainScene struct {
-	Name string       `json:"name"`
-	OX   int32        `json:"ox"`
-	OY   int32        `json:"oy"`
-	Side int32        `json:"side"`
-	ZMin int32        `json:"zmin"`
-	ZMax int32        `json:"zmax"`
-	Wm   float64      `json:"widthM"` // 地图宽度(米)
-	ZSpanM float64    `json:"zspanM"` // 高度跨度(米)
-	Polys []TerrainPoly `json:"polys"`
-	Marks []TerrainMark `json:"marks,omitempty"`
-	Props []TerrainProp `json:"props,omitempty"`
+	Name    string        `json:"name"`
+	OX      int32         `json:"ox"`
+	OY      int32         `json:"oy"`
+	Side    int32         `json:"side"`
+	ZMin    int32         `json:"zmin"`
+	ZMax    int32         `json:"zmax"`
+	Wm      float64       `json:"widthM"` // 地图宽度(米)
+	ZSpanM  float64       `json:"zspanM"` // 高度跨度(米)
+	Polys   []TerrainPoly `json:"polys"`
+	Marks   []TerrainMark `json:"marks,omitempty"`
+	Props   []TerrainProp `json:"props,omitempty"`
 	MarkPts []TerrainMark `json:"markPts,omitempty"` // 玩家在地图上标的点
 }
 
@@ -56,7 +56,7 @@ type TerrainProp struct {
 
 // TerrainPoly 是一个区域多边形（t=1 可走，t=2 标记区域）。
 type TerrainPoly struct {
-	T int32       `json:"t"`
+	T int32        `json:"t"`
 	P [][3]float64 `json:"p"` // [u, v, z]
 }
 

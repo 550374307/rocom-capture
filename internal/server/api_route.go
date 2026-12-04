@@ -119,7 +119,12 @@ func (s *Server) handleRouteShare(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Enable bool `json:"enable"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&in)
+	// 不能静默忽略：请求体畸形时 in.Enable 保持 false，
+	// 会被当成「取消分享」执行，一次格式错误的 POST 就能抹掉已有分享码。
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "请求体不是合法 JSON", http.StatusBadRequest)
+		return
+	}
 
 	code := ""
 	if in.Enable {
@@ -141,6 +146,10 @@ func (s *Server) handleRouteShare(w http.ResponseWriter, r *http.Request) {
 //	POST /api/routes/import  {"code":"a1b2c3d4"}
 func (s *Server) handleRouteImport(w http.ResponseWriter, r *http.Request) {
 	acc := s.acct(r)
+	if acc == "" {
+		http.Error(w, "缺少 account 参数", http.StatusBadRequest)
+		return
+	}
 	var in struct {
 		Code string `json:"code"`
 	}
@@ -154,9 +163,9 @@ func (s *Server) handleRouteImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cp := *src
-	cp.ID = 0            // 新记录
-	cp.Account = acc     // 归自己
-	cp.ShareCode = ""    // 导入的不带分享码
+	cp.ID = 0         // 新记录
+	cp.Account = acc  // 归自己
+	cp.ShareCode = "" // 导入的不带分享码
 	cp.Shared = false
 	cp.Name = src.Name + "(导入)"
 	if err := s.store.SaveMapRoute(&cp); err != nil {
@@ -208,11 +217,11 @@ func (s *Server) handleScriptRoute(w http.ResponseWriter, r *http.Request) {
 
 // scriptRoute 是脚本侧路线:带下一跳索引与距离。
 type scriptRoute struct {
-	Route      *store.MapRoute `json:"route"`
-	NextIndex  int             `json:"nextIndex"`   // 建议前往的点下标
+	Route      *store.MapRoute   `json:"route"`
+	NextIndex  int               `json:"nextIndex"` // 建议前往的点下标
 	NextPoint  *store.RoutePoint `json:"nextPoint,omitempty"`
-	NextDist   int64           `json:"nextDist"`    // 到下一跳的距离(世界单位)
-	TotalCount int             `json:"totalCount"`
+	NextDist   int64             `json:"nextDist"` // 到下一跳的距离(世界单位)
+	TotalCount int               `json:"totalCount"`
 }
 
 // routeForScript 计算「下一跳」:取离玩家最近、且尚未走过的点。

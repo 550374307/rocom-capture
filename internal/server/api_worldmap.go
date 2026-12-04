@@ -34,9 +34,9 @@ func loadStrMap(raw []byte) map[string]string {
 }
 
 type campDetail struct {
-	Camp  uint32           `json:"camp"`
-	Name  string           `json:"name"`
-	Items []exploreItem    `json:"items"`
+	Camp  uint32        `json:"camp"`
+	Name  string        `json:"name"`
+	Items []exploreItem `json:"items"`
 }
 
 type exploreItem struct {

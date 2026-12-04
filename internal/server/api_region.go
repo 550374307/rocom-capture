@@ -22,8 +22,8 @@ var regionCentersRaw []byte
 type regionCenter struct {
 	CX int32 `json:"cx"` // 世界坐标厘米
 	CY int32 `json:"cy"`
-	R  int32 `json:"r"`  // 半径（厘米）
-	N  int32 `json:"n"`  // 该区域的 wiki 点位数
+	R  int32 `json:"r"` // 半径（厘米）
+	N  int32 `json:"n"` // 该区域的 wiki 点位数
 }
 
 // handleRegionProgress 返回「区域名 -> 坐标 + 进度」的合并视图。

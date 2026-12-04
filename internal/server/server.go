@@ -11,8 +11,8 @@ import (
 	"sync"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
-	"github.com/whoisnian/rocom-capture/internal/store"
 	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/whoisnian/rocom-capture/internal/store"
 )
 
 //go:embed all:web
@@ -28,14 +28,14 @@ type Server struct {
 	medalIDs map[string][]uint32 // 奖牌名 -> id 列表(同名多枚时全含),用于把筛选名解析为 id
 	icons    iconMeta
 
-	posMu    sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
-	lastPos  map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
-	lastWild map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
-	lastHome map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastBattle map[string]*battleLive
-	lastStamina map[string]*staminaLive // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
+	posMu         sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
+	lastPos       map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
+	lastWild      map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
+	lastHome      map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
+	lastBattle    map[string]*battleLive
+	lastStamina   map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
 	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
-	lastMapBlocks map[string][]int32 // 账号 -> 已解锁地图区块
+	lastMapBlocks map[string][]int32               // 账号 -> 已解锁地图区块
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -143,7 +143,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/routes/{id}/share", s.handleRouteShare)
 	s.mux.HandleFunc("POST /api/routes/import", s.handleRouteImport)
 	s.mux.HandleFunc("GET /api/script/route", s.handleScriptRoute)
-		s.mux.HandleFunc("GET /api/script/battle", s.handleScriptBattle)
+	s.mux.HandleFunc("GET /api/script/battle", s.handleScriptBattle)
 	// 系别克制与技能参数(战斗模拟/脚本用)
 	s.mux.HandleFunc("GET /api/type-chart", s.handleTypeChart)
 	s.mux.HandleFunc("GET /api/restraint", s.handleRestraint)

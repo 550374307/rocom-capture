@@ -2,11 +2,10 @@ package server
 
 import (
 	"net/http"
-	"strings"
 	"strconv"
+	"strings"
 
 	"github.com/whoisnian/rocom-capture/internal/store"
-
 )
 
 // handleBattleRounds 返回某场战斗的全部回合快照(按回合升序),不含 raw。
@@ -116,7 +115,6 @@ func (s *Server) handleBattleRound(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-
 // sdtNum 把系别枚举名(SDT_STONE)转成整数值(SkillDamType enum)。
 var sdtNum = map[string]int32{
 	"SDT_INVALID": 0, "SDT_NONE": 1, "SDT_COMMON": 2, "SDT_GRASS": 3,
@@ -210,7 +208,6 @@ func (s *Server) enrichRound(d *RoundDetail) {
 	}
 }
 
-
 // fillEnemyConf 给缺 confId 的敌方宠物(confId=0 或 petId>=400)补上 battle_log 里的公开 confId。
 func fillEnemyConf(d *RoundDetail, enemyConf, enemyBase uint32) {
 	if enemyConf == 0 || d == nil {
@@ -225,7 +222,6 @@ func fillEnemyConf(d *RoundDetail, enemyConf, enemyBase uint32) {
 		}
 	}
 }
-
 
 // ensureEnemyPet 若回合里没有敌方宠物(PVE 敌人在 enter 给过就不再逐回合下发),
 // 用 battle_log 的 enemy 补一只(HP 用其 hpMax 满血占位,等级/系别齐全)。

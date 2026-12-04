@@ -51,7 +51,7 @@ func (s *Server) handleScriptGathers(w http.ResponseWriter, r *http.Request) {
 		Name       string `json:"name"`
 		Item       string `json:"item"`
 		Quality    int32  `json:"quality"`
-	Kind       string `json:"kind,omitempty"`
+		Kind       string `json:"kind,omitempty"`
 		X          int32  `json:"x"`
 		Y          int32  `json:"y"`
 		Z          int32  `json:"z,omitempty"`

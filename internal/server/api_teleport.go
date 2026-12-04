@@ -63,7 +63,9 @@ func (s *Server) handleScriptTeleports(w http.ResponseWriter, r *http.Request) {
 				tps = append(tps, scene.TeleportEntry{CfgID: r.CfgID, NpcID: r.NpcID, X: r.X, Y: r.Y, Z: r.Z})
 			}
 			s.posMu.Lock()
-			if s.lastTeleports == nil { s.lastTeleports = map[string][]scene.TeleportEntry{} }
+			if s.lastTeleports == nil {
+				s.lastTeleports = map[string][]scene.TeleportEntry{}
+			}
 			s.lastTeleports[acc] = tps
 			s.posMu.Unlock()
 		}

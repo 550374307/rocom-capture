@@ -13,9 +13,9 @@ import (
 
 // staminaLive 是内存里的体力快照。
 type staminaLive struct {
-	Cur      int64
-	Max      int64
-	State    int32
+	Cur       int64
+	Max       int64
+	State     int32
 	UpdatedAt int64
 }
 
@@ -68,14 +68,14 @@ func (s *Server) AddStaminaDelta(account string, delta int64) {
 
 // scriptStamina 是给脚本的体力视图。
 type scriptStamina struct {
-	OK       bool    `json:"ok"`             // 是否拿到过体力数据
+	OK       bool    `json:"ok"` // 是否拿到过体力数据
 	Cur      int64   `json:"cur"`
 	Max      int64   `json:"max"`
-	Ratio    float64 `json:"ratio"`          // 0~1
+	Ratio    float64 `json:"ratio"` // 0~1
 	State    int32   `json:"state,omitempty"`
 	AgeMs    int64   `json:"ageMs,omitempty"`
-	Low      bool    `json:"low"`            // 是否低于安全阈值(25%)
-	Critical bool    `json:"critical"`       // 是否极低(10%)，必须立刻落地
+	Low      bool    `json:"low"`      // 是否低于安全阈值(25%)
+	Critical bool    `json:"critical"` // 是否极低(10%)，必须立刻落地
 }
 
 // handleScriptStamina 返回当前体力。

@@ -7,12 +7,13 @@ import "net/http"
 //	GET /api/script/progress?account=UID:xxx
 //
 // 返回该账号在地图上能用来判断「做过没有」的全部集合：
-//   items    背包物品名（采集物）
-//   pets     已捕捉物种（精灵生态）
-//   stars    已收集的眠枭之星 refresh_id
-//   seeds    已使用的稀兽花种 cfg_id
-//   explore  区域探索进度 npc_id -> [got, total]
-//   battles  战斗次数
+//
+//	items    背包物品名（采集物）
+//	pets     已捕捉物种（精灵生态）
+//	stars    已收集的眠枭之星 refresh_id
+//	seeds    已使用的稀兽花种 cfg_id
+//	explore  区域探索进度 npc_id -> [got, total]
+//	battles  战斗次数
 func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 	acc := s.acct(r)
 	if acc == "" {

@@ -46,23 +46,23 @@ func descriptorDB() *pbdesc.DB {
 // (list→enum、uint32→int 之类),这条路彻底放弃。
 
 type RoundPet struct {
-	PetID      int64    `json:"petId"`
-	Pos        int64    `json:"pos"`
-	HP         int64    `json:"hp"`
-	MaxHP      int64    `json:"maxHp"`
-	Shield     int64    `json:"shield"`
-	Level      int64    `json:"level"`
-	ConfID     int64    `json:"confId"`
-	BaseConfID int64    `json:"baseConfId"`
-	Name       string   `json:"name"`
-	Species    string   `json:"species"` // 中文名(后端查 gamedata 填充)
-	Gender     string   `json:"gender"`
-	Types      []string `json:"types"`
-	BuffIDs    []int64  `json:"buffIds"`
-	Buffs      []RoundBuff `json:"buffs,omitempty"` // 显示用(名字+类型)
-	IsEnemy    bool     `json:"isEnemy"` // 是否敌方(PVP 判定)
-	Img        string   `json:"img,omitempty"` // 头像路径(/img/...)
-	Portrait   string   `json:"portrait,omitempty"` // 立绘路径(Pet256)
+	PetID      int64       `json:"petId"`
+	Pos        int64       `json:"pos"`
+	HP         int64       `json:"hp"`
+	MaxHP      int64       `json:"maxHp"`
+	Shield     int64       `json:"shield"`
+	Level      int64       `json:"level"`
+	ConfID     int64       `json:"confId"`
+	BaseConfID int64       `json:"baseConfId"`
+	Name       string      `json:"name"`
+	Species    string      `json:"species"` // 中文名(后端查 gamedata 填充)
+	Gender     string      `json:"gender"`
+	Types      []string    `json:"types"`
+	BuffIDs    []int64     `json:"buffIds"`
+	Buffs      []RoundBuff `json:"buffs,omitempty"`    // 显示用(名字+类型)
+	IsEnemy    bool        `json:"isEnemy"`            // 是否敌方(PVP 判定)
+	Img        string      `json:"img,omitempty"`      // 头像路径(/img/...)
+	Portrait   string      `json:"portrait,omitempty"` // 立绘路径(Pet256)
 }
 
 // RoundBuff 是回合宠物身上的一个 buff 显示项。
@@ -203,8 +203,8 @@ func decodeRoundJSON(js []byte) *RoundDetail {
 
 func parseRoundPet(raw json.RawMessage) *RoundPet {
 	var p struct {
-		Inside  json.RawMessage `json:"battleInsidePetInfo"`
-		Common  json.RawMessage `json:"battleCommonPetInfo"`
+		Inside json.RawMessage `json:"battleInsidePetInfo"`
+		Common json.RawMessage `json:"battleCommonPetInfo"`
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return nil
@@ -281,11 +281,11 @@ type RoundAction struct {
 	Restraint  int64  `json:"restraint,omitempty"`
 	GroupID    int64  `json:"group,omitempty"`
 	CastMoment int64  `json:"at,omitempty"`
-	Amount     int64  `json:"amount,omitempty"`     // 伤害量(来自 petSyncInfo.damageResult)
-	Original   int64  `json:"original,omitempty"`   // 原始伤害
-	HPChange   int64  `json:"hpChange,omitempty"`   // HP 变化
-	HPResult   int64  `json:"hpResult,omitempty"`   // 结算后 HP
-	ShieldRes  int64  `json:"shieldRes,omitempty"`  // 结算后护盾
+	Amount     int64  `json:"amount,omitempty"`    // 伤害量(来自 petSyncInfo.damageResult)
+	Original   int64  `json:"original,omitempty"`  // 原始伤害
+	HPChange   int64  `json:"hpChange,omitempty"`  // HP 变化
+	HPResult   int64  `json:"hpResult,omitempty"`  // 结算后 HP
+	ShieldRes  int64  `json:"shieldRes,omitempty"` // 结算后护盾
 	HasShield  bool   `json:"hasShield,omitempty"`
 }
 
@@ -311,9 +311,9 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 
 		if len(ev.SkillCast) > 0 {
 			var sc struct {
-				CasterID int64          `json:"casterId"`
+				CasterID int64           `json:"casterId"`
 				TargetID json.RawMessage `json:"targetId"`
-				SkillID  int64          `json:"skillId"`
+				SkillID  int64           `json:"skillId"`
 			}
 			if json.Unmarshal(ev.SkillCast, &sc) == nil {
 				a := base
@@ -325,12 +325,12 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 		}
 		if len(ev.DamageInfo) > 0 {
 			var di struct {
-				CasterID  int64 `json:"casterId"`
+				CasterID  int64           `json:"casterId"`
 				TargetID  json.RawMessage `json:"targetId"`
 				IsCrit    json.RawMessage `json:"isCritical"`
-				IsHit     bool  `json:"isHit"`
+				IsHit     bool            `json:"isHit"`
 				Restraint json.RawMessage `json:"restraintType"`
-				HasShield bool  `json:"hasShield"`
+				HasShield bool            `json:"hasShield"`
 			}
 			if json.Unmarshal(ev.DamageInfo, &di) == nil {
 				a := base
@@ -347,7 +347,7 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 		if len(ev.BuffChange) > 0 {
 			var bc struct {
 				CasterID int64 `json:"casterId"`
-				TargetID int64  `json:"targetId"`
+				TargetID int64 `json:"targetId"`
 				BuffID   int64 `json:"buffId"`
 			}
 			if json.Unmarshal(ev.BuffChange, &bc) == nil {
@@ -360,7 +360,7 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 		if len(ev.DeadInfo) > 0 {
 			var dd struct {
 				CasterID int64 `json:"casterId"`
-				TargetID int64  `json:"targetId"`
+				TargetID int64 `json:"targetId"`
 			}
 			if json.Unmarshal(ev.DeadInfo, &dd) == nil {
 				a := base
@@ -372,7 +372,7 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 		if len(ev.HealInfo) > 0 {
 			var hi struct {
 				CasterID int64 `json:"casterId"`
-				TargetID int64  `json:"targetId"`
+				TargetID int64 `json:"targetId"`
 			}
 			if json.Unmarshal(ev.HealInfo, &hi) == nil {
 				a := base
@@ -396,7 +396,6 @@ func collectActions(piRaw []json.RawMessage, d *RoundDetail) {
 		}
 	}
 }
-
 
 // fillDamageAmount 从 performInfo.syncData.petSyncInfo 里取伤害数值。
 // 一次伤害被拆成多条 petSyncInfo(damage/hp/shield),只取目标 petId 匹配且有值的键。
@@ -444,7 +443,6 @@ func fillDamageAmount(syncRaw json.RawMessage, targetID int64, a *RoundAction) {
 		}
 	}
 }
-
 
 // firstInt 解析标量或数组的 int64 字段(protojson 对 repeated 输出数组)。
 func firstInt(raw json.RawMessage) int64 {

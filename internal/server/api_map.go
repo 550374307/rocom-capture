@@ -121,7 +121,7 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 	}
 	res := uint32(res64)
 	acc := s.acct(r)
-	states := s.store.StarStates(acc) // 刷新点 -> 收集状态(逐点确认的结果)
+	states := s.store.StarStates(acc)     // 刷新点 -> 收集状态(逐点确认的结果)
 	progCache := s.loadWikiProgCache(acc) // wiki 点位进度判定用的集合(只读一次)
 	pts := []poiPoint{}
 	num := map[string]int{}
@@ -195,6 +195,7 @@ func (s *Server) handlePois(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(zones, func(i, j int) bool { return zones[i].Camp < zones[j].Camp })
 	writeJSON(w, map[string]any{"kinds": kinds, "pois": pts, "zones": zones})
 }
+
 // starExploreNpc 报告 npc 是否属于眠枭之星系(合并两表时过滤其它探索类型)。
 func starExploreNpc(npc uint32) bool {
 	switch npc {

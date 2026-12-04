@@ -40,7 +40,6 @@ type bagItemOut struct {
 	Egg *store.EggBrief `json:"egg,omitempty"`
 }
 
-
 // handleBag 返回本账号背包,按大类分组。
 func (s *Server) handleBag(w http.ResponseWriter, r *http.Request) {
 	items, err := s.store.For(s.acct(r)).BagItems()

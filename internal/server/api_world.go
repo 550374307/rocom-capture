@@ -1,8 +1,8 @@
 package server
 
 import (
-	"log"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,11 +21,11 @@ import (
 
 // WorldPoint 是一个点位。
 type WorldPoint struct {
-	T    int32   `json:"t"`             // markType
-	N    string  `json:"n"`             // 名称
-	X    float64 `json:"x"`             // 图层坐标 lng
-	Y    float64 `json:"y"`             // 图层坐标 lat
-	L    string  `json:"l,omitempty"`   // 层级 G/U/...
+	T    int32   `json:"t"`           // markType
+	N    string  `json:"n"`           // 名称
+	X    float64 `json:"x"`           // 图层坐标 lng
+	Y    float64 `json:"y"`           // 图层坐标 lat
+	L    string  `json:"l,omitempty"` // 层级 G/U/...
 	Icon string  `json:"icon,omitempty"`
 }
 
