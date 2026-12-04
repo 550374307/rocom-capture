@@ -87,9 +87,17 @@ func buildWhere(f Filter, account string) (string, []any) {
 		where = append(where, "catch_time>=?")
 		args = append(args, f.CatchAfter)
 	}
-	for _, t := range f.Types { // types 存为 JSON 数组，用 LIKE 匹配带引号的元素
-		where = append(where, "types LIKE ?")
-		args = append(args, "%\""+t+"\"%")
+	if len(f.Types) > 0 { // types 存为 JSON 数组，用 LIKE 匹配带引号的元素
+		// 多选是「或」：选「火」+「草」应命中**任一**系别的宠物。
+		// 早前每个系别各 append 一条 types LIKE，用 AND 串起来，
+		// 等于要求一只宠同时是火系和草系 —— 结果几乎恒为空，
+		// 前端多选 chips 一点就查不到，与蛋组/盒子的「或」语义也相反。
+		or := make([]string, len(f.Types))
+		for i, t := range f.Types {
+			or[i] = "types LIKE ?"
+			args = append(args, "%\""+t+"\"%")
+		}
+		where = append(where, "("+strings.Join(or, " OR ")+")")
 	}
 	if len(f.EggGroups) > 0 { // egg_groups 亦为 JSON 组名数组,LIKE 匹配含该组的宠物
 		// 多选是「或」:妖精+巨灵 = 两组任一都算(找配对候选时正是这个语义)。
