@@ -12,6 +12,8 @@
 | [SCRIPT_API.md](SCRIPT_API.md) | **自动化对接接口**：位置/宠物/采集/战斗/体力/传送点 | 写脚本时查接口 |
 | [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 跑图自动化**当前进度与续跑指南** | 继续做自动化 |
 | [PATHING_RESEARCH.md](PATHING_RESEARCH.md) | **自动寻路调研**：BetterGI 的 MoveTo 六技巧、Steering Behaviors、我们缺什么 | 做跑图自动化 |
+| [CALIBRATION_TODO.md](CALIBRATION_TODO.md) | **待真机标定清单**：A移动/B跳跃/C丢球/D采集/E传送，含优先级 | 开机测试前必读 |
+| [FAST_THROW.md](FAST_THROW.md) | **无后摇丢球机制**：反编译还原 isFast/ThrowBuff/IsRunThrow、待测项 | 做丢球自动化 |
 | [KNOWLEDGE.md](KNOWLEDGE.md) | **知识库说明书**：知识写在代码里，文档只是说明书 |
 
 ---
