@@ -87,10 +87,19 @@ KEY_RIGHT = "right"
 # 底图 1.0 个 uv 单位对应屏幕多少像素（在默认缩放级别下）。
 # 标定方法：开地图，读玩家 uv，找一个已知地标（如传送点图标）点击它，
 # 记录点击成功的屏幕坐标，用两点距离 / uv 距离反算。
-SCALE_PX_PER_UV = None     # TODO(标定) 例：4096.0（若底图 4096px 铺满屏幕）
+# ★ 已标定（2026-12-04，实测）
+# 标定过程：玩家 uv(0.31794,0.69411)，选中「咸水湾的魔力之源」uv(0.48838,0.61660)，
+# 图标屏幕坐标 (905,240)，屏幕中心 (640,360)。
+#   水平 (905-640)/0.17044 = 1554.8 px/uv
+#   垂直 (240-360)/-0.07751 = 1548.2 px/uv
+# 两方向偏差仅 0.4% => 玩家居中假设成立、scale 可信。取均值。
+SCALE_PX_PER_UV = 1551.5
 
 # 屏幕中心（地图打开时玩家在此）
-SCREEN_CENTER = None       # TODO(标定) 例：(1280, 720)
+# ★ 已标定（2026-12-04）：地图打开时玩家正好在窗口客户区中心。
+# 客户区 1280x720 => (640,360)。
+# 注意：这依赖窗口分辨率，换分辨率/窗口大小要重算 = (w/2, h/2)。
+SCREEN_CENTER = (640, 360)
 
 # 安全区：目标超出这个范围就先拖动
 SAFE_MARGIN_PX = 200
@@ -269,3 +278,52 @@ def report(acc):
 
 if __name__ == "__main__":
     report("UID:436266821")
+
+# ══════════════════════════════════════════════════════════════
+# 地图平移（右摇杆）—— 2026-12-04 实测标定
+#
+# 权威映射：Xbox 地图 right_stick: mode=Arrows
+# 实测：推右摇杆确实平移地图（此前失败是因为焦点丢失）
+#
+# 速率（内容像素 / 推杆毫秒）：
+#   rx=+32767 200ms -> dx=-120  => 0.60 px/ms
+#   rx=+32767 400ms -> dx=-198  => 0.50 px/ms
+#   ry=+32767 400ms -> dy=+150  => 0.375 px/ms
+#
+# 方向：
+#   rx > 0 -> 内容左移 -> 视口向右（看东边）
+#   ry > 0 -> 内容下移 -> 视口向上（看北边）  ← 与直觉相反
+# ══════════════════════════════════════════════════════════════
+
+PAN_PX_PER_MS = 0.45
+PAN_PX_PER_MS_Y = 0.375
+PAN_MAX_MS = 1500
+
+
+def pan_map(dx_px, dy_px, log=print):
+    """用右摇杆平移地图内容 (dx_px, dy_px)。
+
+    dx_px > 0 表示内容右移（视口向左）。
+    dy_px > 0 表示内容下移（视口向上）。
+    """
+    moved = False
+    if abs(dx_px) >= 15:
+        rx = 32767 if dx_px < 0 else -32767
+        ms = min(PAN_MAX_MS, max(90, int(abs(dx_px) / PAN_PX_PER_MS)))
+        pad("/pad/rstick", {"rx": rx, "ry": 0, "ms": ms})
+        pad("/pad/neutral", {})
+        log("    [移] 水平 %.0fpx -> rx=%d %dms" % (dx_px, rx, ms))
+        moved = True
+    if abs(dy_px) >= 15:
+        ry = 32767 if dy_px > 0 else -32767
+        ms = min(PAN_MAX_MS, max(90, int(abs(dy_px) / PAN_PX_PER_MS_Y)))
+        pad("/pad/rstick", {"rx": 0, "ry": ry, "ms": ms})
+        pad("/pad/neutral", {})
+        log("    [移] 垂直 %.0fpx -> ry=%d %dms" % (dy_px, ry, ms))
+        moved = True
+    return moved
+
+
+def pan_to_center(cur_px, cur_py, center=(640, 360), log=print):
+    """把当前位于 (cur_px,cur_py) 的地图点平移到屏幕中心。"""
+    return pan_map(cur_px - center[0], cur_py - center[1], log=log)
