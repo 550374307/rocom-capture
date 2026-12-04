@@ -13,20 +13,20 @@ import (
 
 // BagItem 是背包里一件物品。
 type BagItem struct {
-	GID        int64  `json:"gid"`
-	ItemID     int64  `json:"itemId"`
-	Num        int64  `json:"num"`
-	Type       int    `json:"type"`     // BagItemType 枚举值
-	TypeName   string `json:"typeName"` // 大类中文名(材料/蛋/球…)
-	Name       string `json:"name"`     // 物品名(BAG_ITEM_CONF)
-	Icon       string `json:"icon,omitempty"`
-	Level      int64  `json:"level,omitempty"`
-	Stage      int64  `json:"stage,omitempty"`
-	UpdateTime int64  `json:"updateTime,omitempty"`
-	ExpireTime int64  `json:"expireTime,omitempty"`
-	CanInBattle bool  `json:"canInBattle,omitempty"`
-	Flags      int64  `json:"flags,omitempty"`
-	Extra      string `json:"extra,omitempty"` // 蛋数据/勋章等附加信息的 JSON
+	GID         int64  `json:"gid"`
+	ItemID      int64  `json:"itemId"`
+	Num         int64  `json:"num"`
+	Type        int    `json:"type"`     // BagItemType 枚举值
+	TypeName    string `json:"typeName"` // 大类中文名(材料/蛋/球…)
+	Name        string `json:"name"`     // 物品名(BAG_ITEM_CONF)
+	Icon        string `json:"icon,omitempty"`
+	Level       int64  `json:"level,omitempty"`
+	Stage       int64  `json:"stage,omitempty"`
+	UpdateTime  int64  `json:"updateTime,omitempty"`
+	ExpireTime  int64  `json:"expireTime,omitempty"`
+	CanInBattle bool   `json:"canInBattle,omitempty"`
+	Flags       int64  `json:"flags,omitempty"`
+	Extra       string `json:"extra,omitempty"` // 蛋数据/勋章等附加信息的 JSON
 }
 
 // SetBagItems 写入某账号的背包物品(累积合并,不删旧)。

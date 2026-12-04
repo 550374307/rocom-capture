@@ -208,15 +208,14 @@ func ParseBattleCaught(body []byte) *pb.PetData {
 	return nil
 }
 
-
 // BattleTeamPet 是玩家队伍里一只宠物的精简信息(用于战斗详情页展示剩余可上场精灵)。
 type BattleTeamPet struct {
 	PetID      int64  // battle_inside_pet_info.pet_id
 	ConfID     uint32 // battle_common_pet_info.conf_id
 	BaseConfID uint32 // battle_common_pet_info.base_conf_id
 	Level      uint32
-	HP         int32  // battle_attr[1] 最大生命
-	CurHP      int32  // battle_attr[25] 当前生命(0=满或未知)
+	HP         int32 // battle_attr[1] 最大生命
+	CurHP      int32 // battle_attr[25] 当前生命(0=满或未知)
 }
 
 // ParsePlayerTeam 解 enter 消息 init_info(6).player_team(5) 的我方队伍。
@@ -270,7 +269,6 @@ func ParsePlayerTeam(body []byte) (owner string, pets []BattleTeamPet) {
 
 // SubMsgPub 导出 subMsg 供测试工具用。
 func SubMsgPub(b []byte, want protowire.Number) []byte { return subMsg(b, want) }
-
 
 // varintsOf 收集字段 num 的全部 varint 值(battle_attr 是 repeated varint 非 packed)。
 func varintsOf(b []byte, num protowire.Number) []uint64 {

@@ -38,8 +38,8 @@ type Pipeline struct {
 	// forceAcc 非空时,所有消息都归到这个账号(离线回放: pcap 常从会话中途开始,
 	// 没有登录包就无从归属,全靠它)。
 	forceAcc string
-	conns       map[string]*connState
-	accts       map[string]*acctState
+	conns    map[string]*connState
+	accts    map[string]*acctState
 }
 
 // connState 是单条 GCP 连接的实时地图状态。场景 res 与区域只在切场景/跨触发体时下发、

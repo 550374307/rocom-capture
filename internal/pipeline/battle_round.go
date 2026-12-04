@@ -160,7 +160,6 @@ func uitoa(v uint64) string {
 
 var _ = store.BattleRound{}
 
-
 // peekPerformRound 从 0x1324 (ZoneBattlePerformStartNotify) 的 perform_cmd(1).round(3) 取回合号。
 func peekPerformRound(body []byte) int32 {
 	body = stripF4GTail(body)

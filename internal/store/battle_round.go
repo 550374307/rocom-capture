@@ -11,11 +11,11 @@ package store
 
 // BattleRound 是一个回合的原始快照。
 type BattleRound struct {
-	ID        int64  `json:"id"`
-	Round     int32  `json:"round"`
-	StateType int32  `json:"stateType"`
-	RawLen    int    `json:"rawLen"`
-	UpdatedAt int64  `json:"updatedAt"`
+	ID        int64 `json:"id"`
+	Round     int32 `json:"round"`
+	StateType int32 `json:"stateType"`
+	RawLen    int   `json:"rawLen"`
+	UpdatedAt int64 `json:"updatedAt"`
 	// Raw 只在按单条取时返回。
 	Raw []byte `json:"-"`
 }

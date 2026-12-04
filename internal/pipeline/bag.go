@@ -29,17 +29,17 @@ func (p *Pipeline) handleBag(m capture.Message, acc string) bool {
 		typeName := p.db.BagTypeName(tl.Type)
 		for _, e := range tl.Items {
 			it := store.BagItem{
-				GID:        int64(e.GID),
-				ItemID:     int64(e.ItemID),
-				Num:        int64(e.Num),
-				Type:       int(tl.Type),
-				TypeName:   typeName,
-				Level:      int64(e.Level),
-				Stage:      int64(e.Stage),
-				UpdateTime: int64(e.UpdateTime),
-				ExpireTime: int64(e.ExpireTime),
+				GID:         int64(e.GID),
+				ItemID:      int64(e.ItemID),
+				Num:         int64(e.Num),
+				Type:        int(tl.Type),
+				TypeName:    typeName,
+				Level:       int64(e.Level),
+				Stage:       int64(e.Stage),
+				UpdateTime:  int64(e.UpdateTime),
+				ExpireTime:  int64(e.ExpireTime),
 				CanInBattle: e.CanInBattle,
-				Flags:      int64(e.Flags),
+				Flags:       int64(e.Flags),
 			}
 			if info, ok := p.db.BagItem(e.ItemID); ok {
 				it.Name = info.Name

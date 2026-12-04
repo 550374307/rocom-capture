@@ -28,6 +28,8 @@ type Server struct {
 	medalIDs map[string][]uint32 // 奖牌名 -> id 列表(同名多枚时全含),用于把筛选名解析为 id
 	icons    iconMeta
 
+	// libMu 保护点位库/地形数据的懒加载（失败不缓存，见 loadWorldLib）。
+	libMu         sync.Mutex
 	posMu         sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
 	lastPos       map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
 	lastWild      map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)

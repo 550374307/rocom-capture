@@ -17,22 +17,22 @@ var tsf4gMark = []byte("tsf4g")
 
 // 场景相关 opcode(来自 ZoneSvrCmd,见 names.json opcodes,源自游戏描述符 all.pb)。
 const (
-	OpSceneMoveReq   = 0x0133 // ZONE_SCENE_MOVE_REQ(307), c2s,自己移动(to_pos/speed/scene_cfg_id)
-	OpEnterSceneRsp  = 0x0152 // ZONE_ENTER_SCENE_RSP(338), s2c,进入场景(scene_cfg_id/scene_res_cfg_id)
+	OpSceneMoveReq  = 0x0133 // ZONE_SCENE_MOVE_REQ(307), c2s,自己移动(to_pos/speed/scene_cfg_id)
+	OpEnterSceneRsp = 0x0152 // ZONE_ENTER_SCENE_RSP(338), s2c,进入场景(scene_cfg_id/scene_res_cfg_id)
 	// 地图自定义标记(玩家在地图上标的点)
 	// 体力(飞行依赖,耗尽会摔死)
-	OpSceneSyncStaminaRsp  = 0x035f // ZONE_SCENE_SYNC_STAMINA_RSP, s2c
-	OpSceneGetStaminaRsp   = 0x1426 // ZONE_SCENE_GET_STAMINA_INFO_RSP, s2c
-	OpSceneStaminaChange   = 0x142f
+	OpSceneSyncStaminaRsp = 0x035f // ZONE_SCENE_SYNC_STAMINA_RSP, s2c
+	OpSceneGetStaminaRsp  = 0x1426 // ZONE_SCENE_GET_STAMINA_INFO_RSP, s2c
+	OpSceneStaminaChange  = 0x142f
 
 	// 世界地图入口(玩家打开地图时下发,含已解锁的传送点)
-	OpWorldMapEntryIncr  = 0x01df // ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY
-	OpWorldMapTeleport   = 0x01d7 // ZONE_SCENE_WORLD_MAP_TELEPORT_REQ, c2s
+	OpWorldMapEntryIncr   = 0x01df // ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY
+	OpWorldMapTeleport    = 0x01d7 // ZONE_SCENE_WORLD_MAP_TELEPORT_REQ, c2s
 	OpWorldMapTeleportNpc = 0x01d9 // ZONE_SCENE_WORLD_MAP_TELEPORT_TO_NPC_REQ, c2s // ZONE_SCENE_STAMINA_CHANGE_NOTIFY, s2c
-	OpMapMarkOperateReq = 0x0276 // ZONE_MAP_MARK_OPERATE_REQ, c2s
-	OpMapMarkOperateRsp = 0x0277 // ZONE_MAP_MARK_OPERATE_RSP, s2c(带回 mark_entry)
-	OpTeleportNotify = 0x015c // ZONE_SCENE_TELEPORT_NOTIFY(348), s2c,传送(to_scene_cfg_id/to_scene_res_cfg_id)
-	OpPlayActsNotify = 0x0414 // ZONE_SCENE_PLAY_ACTS_NOTIFY(1044), s2c,区域进/出等动作(见 ParseAreaActs)
+	OpMapMarkOperateReq   = 0x0276 // ZONE_MAP_MARK_OPERATE_REQ, c2s
+	OpMapMarkOperateRsp   = 0x0277 // ZONE_MAP_MARK_OPERATE_RSP, s2c(带回 mark_entry)
+	OpTeleportNotify      = 0x015c // ZONE_SCENE_TELEPORT_NOTIFY(348), s2c,传送(to_scene_cfg_id/to_scene_res_cfg_id)
+	OpPlayActsNotify      = 0x0414 // ZONE_SCENE_PLAY_ACTS_NOTIFY(1044), s2c,区域进/出等动作(见 ParseAreaActs)
 )
 
 // Position 是场景世界坐标(UE 单位,1=1 厘米;玩家 z 为脚底高度,角色中心+85)。

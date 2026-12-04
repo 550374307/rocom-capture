@@ -67,7 +67,9 @@ var (
 
 // loadTerrain 惰性加载 terrain3d.json（1MB，只读一次，常驻内存）。
 func (s *Server) loadTerrain() map[string]*TerrainScene {
-	terrainOnce.Do(func() {
+	s.libMu.Lock()
+	defer s.libMu.Unlock()
+	if terrainData == nil {
 		loaded := map[string]*TerrainScene{}
 		// 数据文件与 gamedata 同目录，随二进制 embed 不方便（1MB），
 		// 这里从工作目录旁的 data 目录读；找不到就返回空（前端降级为二维）。
@@ -83,13 +85,13 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 			}
 			if err := json.Unmarshal(b, &loaded); err == nil && len(loaded) > 0 {
 				terrainData = loaded
-				return
+				break
 			}
 		}
 		// 全部失败：不缓存空结果，下次调用重试（同 loadWorldLib 的坑）。
 		terrainData = nil
 		log.Printf("地形数据加载失败：尝试过 %v，均未找到 scene3d.json", paths)
-	})
+	}
 	return terrainData
 }
 

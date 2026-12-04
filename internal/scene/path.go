@@ -6,9 +6,10 @@ import "google.golang.org/protobuf/encoding/protowire"
 //
 // 用法示例：DumpPath(body, []int{21, 12, 19})
 // 输出形如：
-//   L0 1:varint 2:varint ... 21:bytes(43282)
-//   L1 1:bytes(30) 2:bytes(120) ...
-//   L2 ...
+//
+//	L0 1:varint 2:varint ... 21:bytes(43282)
+//	L1 1:bytes(30) 2:bytes(120) ...
+//	L2 ...
 func DumpPath(body []byte, path []int) []string {
 	out := []string{"L0 " + DumpTopFields(body)}
 	cur := body

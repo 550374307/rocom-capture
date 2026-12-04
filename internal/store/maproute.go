@@ -23,9 +23,9 @@ type RoutePoint struct {
 	Y          int32  `json:"y"`
 	Z          int32  `json:"z,omitempty"`
 	SceneResID int32  `json:"sceneResId,omitempty"` // 跨场景路线时逐点标注
-	NpcID      int64  `json:"npcId,omitempty"`     // 该点对应的 NPC/采集点(可选)
-	Note       string `json:"note,omitempty"`      // 备注(如「第三个矿点」)
-	Kind       string `json:"kind,omitempty"`      // gather / battle / waypoint
+	NpcID      int64  `json:"npcId,omitempty"`      // 该点对应的 NPC/采集点(可选)
+	Note       string `json:"note,omitempty"`       // 备注(如「第三个矿点」)
+	Kind       string `json:"kind,omitempty"`       // gather / battle / waypoint
 }
 
 // MapRoute 是一条跑图路线。
