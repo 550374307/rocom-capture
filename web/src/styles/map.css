@@ -462,15 +462,16 @@ html { scrollbar-gutter: stable; }
    → 滚动条占宽 → 布局重排 → 不再溢出 → 滚动条消失 → 循环
    改：height:100% + overflow:hidden，滚动交给内部面板
    ============================================================ */
-.app {
+/* 地图页要「撑满视口、内部自己管滚动」，所以 .app/.content 都要锁高度。
+   但这套规则**只能作用于地图页**：写成全局后，精灵蛋页这种长列表
+   （402 颗蛋 ⇒ .eggs-page 高约 49808px）会被 .content 的 overflow:hidden
+   直接裁掉且无法滚动——文档 scrollHeight == clientHeight == 视口高度，
+   页面根本不能滚，右栏「背包 402 颗」永远在视口外，看起来就像
+   「最新蛋只到 12-02」。用 :has(.map-page) 收窄，其余页面保持正常文档流。 */
+.app:has(.map-page) {
   height: 100%;
   min-height: 0;
   max-height: 100%;
-  overflow: hidden;
-}
-/* 内容区也不许溢出（地图页内部自己管滚动） */
-.content {
-  min-height: 0;
   overflow: hidden;
 }
 .content:has(.map-page) {
