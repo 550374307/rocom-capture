@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -47,7 +48,7 @@ var (
 
 func (s *Server) loadWorldLib() *WorldPointLib {
 	worldLibOnce.Do(func() {
-		worldLib = &WorldPointLib{}
+		lib := &WorldPointLib{}
 		paths := []string{
 			"internal/gamedata/data/world_groups.json",
 			"data/world_groups.json",
@@ -58,10 +59,16 @@ func (s *Server) loadWorldLib() *WorldPointLib {
 			if err != nil {
 				continue
 			}
-			if err := json.Unmarshal(b, worldLib); err == nil {
+			if err := json.Unmarshal(b, lib); err == nil && len(lib.Groups) > 0 {
+				worldLib = lib
 				return
 			}
 		}
+		// 全部路径都失败：**不要**把空结果缓存住。
+		// 之前用 sync.Once 包住整个加载，一旦第一次因工作目录不对而失败，
+		// 之后即使文件就位也永远返回空 —— 排查时极难定位（表现为"点位库未安装"）。
+		// 这里把 worldLib 留作 nil，下次调用会重新尝试。
+		log.Printf("点位库加载失败：尝试过 %v，均未找到 world_groups.json", paths)
 	})
 	return worldLib
 }

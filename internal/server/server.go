@@ -28,12 +28,12 @@ type Server struct {
 	medalIDs map[string][]uint32 // 奖牌名 -> id 列表(同名多枚时全含),用于把筛选名解析为 id
 	icons    iconMeta
 
-	posMu    sync.Mutex                // 保护 lastPos / lastWild / lastHome / visitFlowers
+	posMu    sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
 	lastPos  map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
 	lastWild map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
 	lastHome map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
 	lastBattle map[string]*battleLive
-	lastStamina map[string]*staminaLive `// 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)`  // 账号 -> 当前战斗实时状态(脚本高频查询,见 api_battle_live.go)
+	lastStamina map[string]*staminaLive // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
 	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
 	lastMapBlocks map[string][]int32 // 账号 -> 已解锁地图区块
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
