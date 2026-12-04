@@ -26,7 +26,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	out := &ProgressData{Explore: map[int64][2]int32{}}
 
 	// 背包物品名
-	rows, err := s.rdb.Query(`SELECT DISTINCT name FROM bag_item WHERE account=? AND name<>''`, account)
+	rows, err := s.rdb.Query(`SELECT DISTINCT name FROM bag_item WHERE account=? AND name<>'' AND num>0`, account)
 	if err == nil {
 		for rows.Next() {
 			var n string

@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -65,6 +66,32 @@ flags=excluded.flags,extra=excluded.extra,updated_at=excluded.updated_at`)
 		}
 	}
 	return tx.Commit()
+}
+
+// PruneMissingBagItems 删除服务端已不再下发的背包行（物品用光/卖掉）。
+//
+// SetBagItems 是纯 upsert（多帧多页重登要合并），从不删旧 ——
+// 于是用光的物品永久留在表里，而 LoadProgress 与 wiki 进度都靠这张表判「背包里还有」，
+// 结果早已采过的点仍显示为可采。
+// 对账时机：收到整份背包快照（gid 集合完整）之后调用，传本次快照里出现的全部 gid。
+func (sc *Scoped) PruneMissingBagItems(keepGIDs []int64) (int64, error) {
+	if len(keepGIDs) == 0 {
+		return 0, nil // 空集合不删，避免误清空
+	}
+	ph := make([]string, len(keepGIDs))
+	args := make([]any, 0, len(keepGIDs)+1)
+	args = append(args, sc.account)
+	for i, g := range keepGIDs {
+		ph[i] = "?"
+		args = append(args, g)
+	}
+	res, err := sc.db.Exec(
+		`DELETE FROM bag_item WHERE account=? AND gid NOT IN (`+strings.Join(ph, ",")+`)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
 }
 
 // BagItems 返回某账号的全部背包物品(按类型、物品 id 排序)。
