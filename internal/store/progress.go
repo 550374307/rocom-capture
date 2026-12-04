@@ -26,7 +26,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	out := &ProgressData{Explore: map[int64][2]int32{}}
 
 	// 背包物品名
-	rows, err := s.db.Query(`SELECT DISTINCT name FROM bag_item WHERE account=? AND name<>''`, account)
+	rows, err := s.rdb.Query(`SELECT DISTINCT name FROM bag_item WHERE account=? AND name<>''`, account)
 	if err == nil {
 		for rows.Next() {
 			var n string
@@ -38,7 +38,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	}
 
 	// 已捕捉物种
-	rows, err = s.db.Query(`SELECT DISTINCT species FROM pets WHERE account=? AND species<>''`, account)
+	rows, err = s.rdb.Query(`SELECT DISTINCT species FROM pets WHERE account=? AND species<>''`, account)
 	if err == nil {
 		for rows.Next() {
 			var n string
@@ -50,7 +50,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	}
 
 	// 眠枭之星
-	rows, err = s.db.Query(`SELECT refresh_id FROM star_state WHERE account=? AND state>0`, account)
+	rows, err = s.rdb.Query(`SELECT refresh_id FROM star_state WHERE account=? AND state>0`, account)
 	if err == nil {
 		for rows.Next() {
 			var id int64
@@ -62,7 +62,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	}
 
 	// 稀兽花种
-	rows, err = s.db.Query(`SELECT cfg_id FROM flower_seed WHERE account=?`, account)
+	rows, err = s.rdb.Query(`SELECT cfg_id FROM flower_seed WHERE account=?`, account)
 	if err == nil {
 		for rows.Next() {
 			var id int64
@@ -74,7 +74,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	}
 
 	// 探索进度
-	rows, err = s.db.Query(`SELECT npc_id, got, total FROM worldmap_explore WHERE account=?`, account)
+	rows, err = s.rdb.Query(`SELECT npc_id, got, total FROM worldmap_explore WHERE account=?`, account)
 	if err == nil {
 		for rows.Next() {
 			var id int64
@@ -87,7 +87,7 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 	}
 
 	// 战斗次数
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM battle_log WHERE account=?`, account).Scan(&out.Battles)
+	_ = s.rdb.QueryRow(`SELECT COUNT(*) FROM battle_log WHERE account=?`, account).Scan(&out.Battles)
 
 	return out, nil
 }
@@ -95,13 +95,13 @@ func (s *Store) LoadProgress(account string) (*ProgressData, error) {
 // HasBagItem 判断背包里是否有某物品（用于采集物「已采集」判定）。
 func (s *Store) HasBagItem(account, name string) bool {
 	var n int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM bag_item WHERE account=? AND name=?`, account, name).Scan(&n)
+	_ = s.rdb.QueryRow(`SELECT COUNT(*) FROM bag_item WHERE account=? AND name=?`, account, name).Scan(&n)
 	return n > 0
 }
 
 // HasPet 判断是否捕捉过某精灵。
 func (s *Store) HasPet(account, name string) bool {
 	var n int
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM pets WHERE account=? AND (species=? OR name=?)`, account, name, name).Scan(&n)
+	_ = s.rdb.QueryRow(`SELECT COUNT(*) FROM pets WHERE account=? AND (species=? OR name=?)`, account, name, name).Scan(&n)
 	return n > 0
 }

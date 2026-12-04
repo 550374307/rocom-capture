@@ -68,7 +68,7 @@ func (s *Store) ListGatherPoints(sceneResID int32) ([]GatherPoint, error) {
 	}
 	q += " ORDER BY scene_res_id, cfg_id"
 
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (s *Store) ListGatherPoints(sceneResID int32) ([]GatherPoint, error) {
 // CountGatherPoints 统计采集点数量(按场景)。
 func (s *Store) CountGatherPoints() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM gather_point`).Scan(&n)
+	err := s.rdb.QueryRow(`SELECT COUNT(*) FROM gather_point`).Scan(&n)
 	return n, err
 }
 

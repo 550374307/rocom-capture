@@ -47,7 +47,7 @@ func (s *Store) ListMapMarks(account string, sceneResID int32) ([]MapMarkRow, er
 	}
 	q += " ORDER BY updated_at DESC"
 
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}

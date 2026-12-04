@@ -108,7 +108,7 @@ func (s *Store) ListMapRoutes(account string, sceneResID int32) ([]MapRoute, err
 	}
 	q += " ORDER BY updated_at DESC"
 
-	rows, err := s.db.Query(q, args...)
+	rows, err := s.rdb.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (s *Store) MapRouteByID(id int64) (*MapRoute, error) {
 	var r MapRoute
 	var pts string
 	var shared int
-	err := s.db.QueryRow(`SELECT id, account, name, COALESCE(note,''), COALESCE(scene_res_id,0),
+	err := s.rdb.QueryRow(`SELECT id, account, name, COALESCE(note,''), COALESCE(scene_res_id,0),
 		COALESCE(layer_id,0), COALESCE(kind,''), points, COALESCE(point_count,0),
 		COALESCE(share_code,''), COALESCE(shared,0), COALESCE(created_at,0), COALESCE(updated_at,0)
 		FROM map_route WHERE id=?`, id).
@@ -152,7 +152,7 @@ func (s *Store) MapRouteByID(id int64) (*MapRoute, error) {
 // MapRouteByCode 按分享码取路线(导入用)。
 func (s *Store) MapRouteByCode(code string) (*MapRoute, error) {
 	var id int64
-	if err := s.db.QueryRow(`SELECT id FROM map_route WHERE share_code=?`, code).Scan(&id); err != nil {
+	if err := s.rdb.QueryRow(`SELECT id FROM map_route WHERE share_code=?`, code).Scan(&id); err != nil {
 		return nil, err
 	}
 	return s.MapRouteByID(id)

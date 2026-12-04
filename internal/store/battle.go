@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"encoding/json"
 )
 
@@ -167,10 +168,19 @@ func (sc *Scoped) BattleByID(id int64) (*BattleEncounter, error) {
 chess,owner,team,enemy,reveal,raw FROM battle_log WHERE id=? AND account=?`, id, sc.account).
 		Scan(&b.ID, &b.StartTime, &b.EndTime, &b.BattleID, &b.BattleCfgID, &b.BattleMode,
 			&b.Chess, &owner, &team, &enemy, &reveal, &raw)
+	if err == sql.ErrNoRows {
+		return nil, nil // 不存在与出错要分开，否则调用方只能返回 500
+	}
 	if err != nil {
 		return nil, err
 	}
 	b.Account = sc.account
+	// owner / team 必须赋回：早前 Scan 到局部变量后只处理了 enemy/reveal，
+	// 这两个被直接丢弃，导致单场战斗详情页永远显示空昵称、空队伍。
+	b.Owner = owner
+	if team != "" && team != "null" {
+		_ = json.Unmarshal([]byte(team), &b.Team)
+	}
 	if enemy != "" && enemy != "null" {
 		var p BattlePet
 		if json.Unmarshal([]byte(enemy), &p) == nil {

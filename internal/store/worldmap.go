@@ -17,14 +17,29 @@ type WorldMapExploreRow struct {
 
 // SetWorldMapExplore 全量覆盖本账号的探索进度(传送时下发的都是全量,替换而非合并)。
 func (s *Store) SetWorldMapExplore(account string, rows []WorldMapExploreRow) error {
-	if _, err := s.db.Exec(`DELETE FROM worldmap_explore WHERE account=?`, account); err != nil {
+	// DELETE 与 INSERT 必须在同一事务里。
+	// 早前两者各自 autocommit，中间进程被 kill / 磁盘满 / 约束冲突就会留下**空表**，
+	// 而这张表的数据源（0x015c 传送通知）只有下次进游戏才重发 —— 等于进度全丢。
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
-	args := make([][]any, len(rows))
-	for i, r := range rows {
-		args[i] = []any{account, r.NPCID, r.Camp, r.Got, r.Total}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM worldmap_explore WHERE account=?`, account); err != nil {
+		return err
 	}
-	return execBatch(s.db, `INSERT INTO worldmap_explore(account,npc_id,camp,got,total) VALUES(?,?,?,?,?)`, args)
+	stmt, err := tx.Prepare(`INSERT INTO worldmap_explore(account,npc_id,camp,got,total) VALUES(?,?,?,?,?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, r := range rows {
+		if _, err := stmt.Exec(account, r.NPCID, r.Camp, r.Got, r.Total); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // WorldMapExplore 返回本账号全部探索进度(按 npc_id, camp 排序)。

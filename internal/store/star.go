@@ -57,14 +57,28 @@ func (s *Store) SetStarZones(account string, rows []ZoneProgressRow) error {
 		return nil
 	}
 	now := time.Now().Unix()
-	if _, err := s.db.Exec(`DELETE FROM star_zone WHERE account=?`, account); err != nil {
+	// 同 SetWorldMapExplore：DELETE 与 INSERT 必须原子，
+	// 否则中途失败会留下空表，而 star_zone 的数据源只有下次进游戏才重发。
+	tx, err := s.db.Begin()
+	if err != nil {
 		return err
 	}
-	batch := make([][]any, 0, len(rows))
-	for _, r := range rows {
-		batch = append(batch, []any{account, r.Camp, r.NpcID, r.Got, r.Total, now})
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM star_zone WHERE account=?`, account); err != nil {
+		return err
 	}
-	return execBatch(s.db, `INSERT INTO star_zone(account, camp, npc_id, got, total, updated_at) VALUES(?,?,?,?,?,?)`, batch)
+	stmt, err := tx.Prepare(`INSERT INTO star_zone(account, camp, npc_id, got, total, updated_at) VALUES(?,?,?,?,?,?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, r := range rows {
+		if _, err := stmt.Exec(account, r.Camp, r.NpcID, r.Got, r.Total, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // StarZones 返回某账号的按区域收集进度。
