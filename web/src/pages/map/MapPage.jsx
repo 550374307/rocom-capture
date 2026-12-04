@@ -328,12 +328,16 @@ export default function MapPage() {
                 transform: "translate(-50%, -50%)" }}>
               <img className="map-base" src={imgURL("bigmap/10003.webp")} alt=""
                 draggable={false} style={{ width: "100%", height: "100%" }} />
-              {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果 */}
+              {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果。
+                  注意：这里**必须**也挂 onClick —— 早前只有「有实时位置」那个分支挂了，
+                  于是没抓到位置时（例如刚启动、玩家没上线）地图上近 8000 个图标全是死的，
+                  点不动也看不到详情卡。 */}
               {(staticPois.pois || []).filter((p) => (p.k || '').length > 0).map((p, i) => (
                 <div key={'np' + p.k + i}
                   className={'map-poi' + (p.st === 2 ? ' got' : '')}
                   style={{ left: p.u * staticPx, top: p.v * staticPx }}
-                  title={p.n} />
+                  title={p.n}
+                  onClick={() => setPickedPoi(p)} />
               ))}
               {/* 区域探索进度：有进度的区域画圆点 + 完成率 */}
               {showRegions && (regionProg || []).filter((r) => r.u != null && (r.items || []).length > 0).map((r, i) => (
