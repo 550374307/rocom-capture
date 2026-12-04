@@ -11,6 +11,7 @@
 | [architecture.md](architecture.md) | 服务架构：抓包 → 解析 → 存储 → API 全链路 | 第一次接触本项目 |
 | [SCRIPT_API.md](SCRIPT_API.md) | **自动化对接接口**：位置/宠物/采集/战斗/体力/传送点 | 写脚本时查接口 |
 | [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 跑图自动化**当前进度与续跑指南** | 继续做自动化 |
+| [PATHING_RESEARCH.md](PATHING_RESEARCH.md) | **自动寻路调研**：BetterGI 的 MoveTo 六技巧、Steering Behaviors、我们缺什么 | 做跑图自动化 |
 | [KNOWLEDGE.md](KNOWLEDGE.md) | **知识库说明书**：知识写在代码里，文档只是说明书 |
 
 ---
