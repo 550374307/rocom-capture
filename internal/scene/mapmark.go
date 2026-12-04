@@ -44,8 +44,16 @@ func ParseMapMark(body []byte) (*MapMark, bool) {
 			return mk, true
 		}
 	}
-	// 退化为 Req：字段直接在最外层
-	if mk, ok := parseMarkEntry(body); ok && mk.Pos.X != 0 || mk.Pos.Y != 0 {
+	// 退化为 Req：字段直接在最外层。
+	//
+	// 注意运算符优先级：&& 高于 ||，写成
+	//   ok && mk.Pos.X != 0 || mk.Pos.Y != 0
+	// 会被解析成 (ok && mk.Pos.X != 0) || (mk.Pos.Y != 0) ——
+	// 当 ok 为 false 时 mk 是 nil，右侧仍会求值 mk.Pos.Y，直接空指针 panic。
+	// parseMarkEntry 在 !found 或坐标全零时正是返回 (nil, false)，
+	// 所以任意一条「顶层 field 2 存在但解不出 mark」的 0x0277 回包都能触发。
+	// pipeline 没有 recover，会带走整个抓包进程。必须加括号。
+	if mk, ok := parseMarkEntry(body); ok && (mk.Pos.X != 0 || mk.Pos.Y != 0) {
 		return mk, true
 	}
 	return nil, false

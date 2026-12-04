@@ -31,6 +31,9 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		p.observeStars(m.Session, acc, m.AppBody)
 		p.observeWilds(m.Session, acc, m.AppBody, m.Time, false)
 		p.observeHome(m.Session, acc, m.AppBody)
+		// 采集物也走 AOI 增量：玩家走近矿物/果树时服务器才补发 actor_enter，
+		// 之前只接快照会漏掉这些，见 gather.go observeGathers 的说明。
+		p.observeGathers(m, acc, m.AppBody, false)
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpNpcPendantInteractReq:
 		p.onPendantReq(m)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpNpcPendantInteractRsp:
@@ -221,9 +224,30 @@ func (p *Pipeline) curLayerID(conn string) int32 {
 }
 
 // pushPos 缓存并广播一条位置(缓存供地图页加载即时回显)。
+// clonePosMap 复制一份位置 map。
+//
+// 为什么必须复制：pushPos 把同一个 map 实例既存进 pipeline 的 acct.lastPos，
+// 又交给 server 的 lastPos 缓存（供 HTTP handler 在 posMu 下读）。
+// 之后 settleLayer 在 pipeline goroutine 里**原地改写**这个 map，
+// 而 HTTP handler 同时在 posMu 保护下读它 —— posMu 只保护 map 的指针替换，
+// 保护不了底层 map 的并发读写，go race detector 会直接报。
+// 复制后双方各持一份，settleLayer 改写自己那份即可。
+func clonePosMap(src map[string]any) map[string]any {
+	if src == nil {
+		return nil
+	}
+	dst := make(map[string]any, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
 func (p *Pipeline) pushPos(acc string, pos map[string]any) {
 	p.acct(acc).lastPos = pos
-	p.srv.SetLastPosition(acc, pos)
+	// 交给 server 的必须是副本：settleLayer 会原地改 p.acct(acc).lastPos，
+	// 与 handler 的读并发（见 clonePosMap 的说明）。
+	p.srv.SetLastPosition(acc, clonePosMap(pos))
 	p.srv.Hub().Broadcast("position", acc, pos)
 }
 

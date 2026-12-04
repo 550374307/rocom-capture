@@ -311,7 +311,7 @@ func (p *Pipeline) onSceneSnapshot(m capture.Message, acc string) {
 	p.onHomeSnapshot(m.Session, acc, m.AppBody, p.conn(m.Session).res)
 	// 采集点落库放在 stars 守卫之前:回放/未初始化 stars 的场景里 
 	// cs.stars 可能为 nil,但采集物坐标同样值得记录。
-	p.observeGathers(m, acc, m.AppBody)
+	p.observeGathers(m, acc, m.AppBody, true) // 快照来源(0x014a)
 	cs := p.conns[m.Session]
 	if cs == nil || cs.stars == nil {
 		return

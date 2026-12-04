@@ -36,8 +36,17 @@ type GatherActor struct {
 // observeGathers 从一条实体消息里挑出采集物并广播(只广播新增)。
 //
 // 前端按 actorId 维护集合,同一 actor 重复收到不会重复画。
-func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte) {
-	actors := scene.ParseSceneActors(body)
+func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte, snapshot bool) {
+	// snapshot=true 来自进场景/传送后的周边快照(0x014a)，结构是顶层 field 7 的 actors；
+	// snapshot=false 来自 AOI 增量(0x0413/0x0414)，结构是 acts.field1.actor_enter.field1。
+	// **两条路都要走**：早前只接了快照，玩家走近矿物/果树时服务器补发的 actor_enter
+	// 全部被丢弃，gather_point 表只会在"进场景那一刻恰好在 AOI 内"才写入。
+	var actors []scene.NpcActor
+	if snapshot {
+		actors = scene.ParseSceneActors(body)
+	} else {
+		actors = scene.ParseActorEnter(body)
+	}
 	if len(actors) == 0 {
 		return
 	}
