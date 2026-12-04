@@ -100,7 +100,7 @@ func (s *Server) handleBattleRound(w http.ResponseWriter, r *http.Request) {
 	}
 	b, err := s.store.For(s.acct(r)).BattleRoundByID(id)
 	if err != nil {
-		writeJSON(w, map[string]any{"error": err.Error()})
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	// 附带解码结果:前端可直接展示等级/HP/系别,不必自己解 protobuf。

@@ -38,7 +38,7 @@ func (s *Server) handleBattle(w http.ResponseWriter, r *http.Request) {
 	b, err := s.store.For(s.acct(r)).BattleByID(id)
 	if err != nil {
 		// 返回 JSON 而不是纯文本:前端按 JSON 解析,纯文本会抛 SyntaxError。
-		writeJSON(w, map[string]any{"error": err.Error()})
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, map[string]any{

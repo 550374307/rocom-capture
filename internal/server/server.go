@@ -205,6 +205,19 @@ func (s *Server) acct(r *http.Request) string {
 	return ""
 }
 
+// writeJSONError 以指定 HTTP 状态码返回 JSON 格式的错误体。
+//
+// 为什么不用 http.Error：它写的是 text/plain，而前端 getJSON 直接 r.json()，
+// 纯文本会抛未捕获的 SyntaxError，用户看到的是白屏而不是错误提示。
+// 为什么必须带状态码：200 + {"error":...} 让脚本侧无法用状态码分支，
+// 只能逐个人肉判 error 字段。两者都不对，所以取这个折中：
+// **JSON 体 + 正确的状态码**，前端与脚本都能正确处理。
+func writeJSONError(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": msg})
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(v)

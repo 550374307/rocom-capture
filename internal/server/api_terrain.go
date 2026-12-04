@@ -102,7 +102,7 @@ func (s *Server) loadTerrain() map[string]*TerrainScene {
 func (s *Server) handleTerrain(w http.ResponseWriter, r *http.Request) {
 	all := s.loadTerrain()
 	if len(all) == 0 {
-		writeJSON(w, map[string]any{"error": "地形数据未安装"})
+		writeJSONError(w, http.StatusServiceUnavailable, "地形数据未安装")
 		return
 	}
 

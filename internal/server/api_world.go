@@ -83,7 +83,7 @@ func (s *Server) loadWorldLib() *WorldPointLib {
 func (s *Server) handleWorldPoints(w http.ResponseWriter, r *http.Request) {
 	lib := s.loadWorldLib()
 	if lib == nil || len(lib.Groups) == 0 {
-		writeJSON(w, map[string]any{"error": "点位库未安装"})
+		writeJSONError(w, http.StatusServiceUnavailable, "点位库未安装")
 		return
 	}
 
