@@ -3,14 +3,13 @@ package gamedata
 import (
 	_ "embed"
 	"encoding/json"
+	"log"
 	"strconv"
 )
 
 // 地名详情聚合所需的两张映射表(由 rocom-parse 解包数据导出的精简版,见 docs/map.md)。
 // camp_names: 营地 id → 地名(CAMP_CONF.camp_name)。
 // explore_types: 探索统计 npc_id → 类型名(WORLD_EXPLORING_STATISTIC_CONF.display_name)。
-
-
 
 //go:embed data/skill_full.json
 var skillFullRaw []byte
@@ -73,7 +72,10 @@ func loadBagItems() map[uint32]BagItemInfo {
 		Name string `json:"n"`
 		Icon string `json:"f"`
 	}
-	_ = json.Unmarshal(bagItemsRaw, &raw)
+	if err := json.Unmarshal(bagItemsRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 bagItemsRaw: %v", err)
+	}
 	out := make(map[uint32]BagItemInfo, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
@@ -86,7 +88,10 @@ func loadBagItems() map[uint32]BagItemInfo {
 // loadBagTypes 从 embed 的 bag_types.json 读大类枚举 → 中文名。
 func loadBagTypes() map[int32]string {
 	var raw map[string]string
-	_ = json.Unmarshal(bagTypesRaw, &raw)
+	if err := json.Unmarshal(bagTypesRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 bagTypesRaw: %v", err)
+	}
 	out := make(map[int32]string, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
@@ -113,12 +118,15 @@ func (db *DB) GatherNpcInfo(npcCfgID int32) (GatherNpc, bool) {
 // loadGatherNpcs 从 embed 的 gather_npcs.json 读可采集 NPC 表。
 func loadGatherNpcs() map[int32]GatherNpc {
 	var raw map[string]struct {
-		Name  string `json:"n"`
-		Item  string `json:"i"`
+		Name    string `json:"n"`
+		Item    string `json:"i"`
 		Quality int32  `json:"q"`
 		Kind    string `json:"k"`
 	}
-	_ = json.Unmarshal(gatherNpcsRaw, &raw)
+	if err := json.Unmarshal(gatherNpcsRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 gatherNpcsRaw: %v", err)
+	}
 	out := make(map[int32]GatherNpc, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseInt(k, 10, 32); err == nil {
@@ -146,7 +154,10 @@ func loadPetFruits() map[uint32]PetFruit {
 		Pets []string `json:"pets"`
 		Icon string   `json:"f"`
 	}
-	_ = json.Unmarshal(petFruitsRaw, &raw)
+	if err := json.Unmarshal(petFruitsRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 petFruitsRaw: %v", err)
+	}
 	out := make(map[uint32]PetFruit, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseUint(k, 10, 32); err == nil {

@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"sort"
 	"strconv"
 )
@@ -54,9 +55,9 @@ type DB struct {
 	buffTypes    map[uint32]string
 	typeChart    map[uint32]TypeChart
 	exploreTypes map[uint32]string
-	glass        glassData              // 炫彩外观与色卡素材(见 Glass / GlassDesc)
-	evoIndex     map[uint32][]uint32    // 进化链分组 -> 该链各 petbase_id
-	imgFiles     map[string]bool        // 实际 embed 的图片相对路径(异色图缺失时回退普通)
+	glass        glassData           // 炫彩外观与色卡素材(见 Glass / GlassDesc)
+	evoIndex     map[uint32][]uint32 // 进化链分组 -> 该链各 petbase_id
+	imgFiles     map[string]bool     // 实际 embed 的图片相对路径(异色图缺失时回退普通)
 	// UI 图标索引: 语义键 -> 图标原始文件名(webp 保持原名),Go 侧拼 <组>/<原名>.webp。
 	filterIcons map[string]map[string]string // 组名 -> {枚举整数值: 原名}(filter/)
 	bloodIcons  map[string]string            // 血脉id -> 原名(blood/)
@@ -336,11 +337,13 @@ func Load() (*DB, error) {
 
 func key(id uint32) string { return strconv.FormatUint(uint64(id), 10) }
 
-
 // loadCampNames 从 embed 的 camp_names.json 读营地 id → 地名。
 func loadCampNames() map[uint32]string {
 	var raw map[string]string
-	_ = json.Unmarshal(campNamesRaw, &raw)
+	if err := json.Unmarshal(campNamesRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 campNamesRaw: %v", err)
+	}
 	out := make(map[uint32]string, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
@@ -353,7 +356,10 @@ func loadCampNames() map[uint32]string {
 // loadExploreTypes 从 embed 的 explore_types.json 读 npc_id → 类型名。
 func loadExploreTypes() map[uint32]string {
 	var raw map[string]string
-	_ = json.Unmarshal(exploreTypesRaw, &raw)
+	if err := json.Unmarshal(exploreTypesRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 exploreTypesRaw: %v", err)
+	}
 	out := make(map[uint32]string, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseUint(k, 10, 32); err == nil {
@@ -362,7 +368,6 @@ func loadExploreTypes() map[uint32]string {
 	}
 	return out
 }
-
 
 // BuffName 是 buff 的显示信息:名称 + 类型(1 正面 2 负面 3 特殊)。
 type BuffName struct {
@@ -398,7 +403,10 @@ func loadSkillInfo() map[uint32]SkillInfo {
 		T string `json:"t"`
 		E int    `json:"e"`
 	}
-	_ = json.Unmarshal(skillFullRaw, &raw)
+	if err := json.Unmarshal(skillFullRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 skillFullRaw: %v", err)
+	}
 	out := make(map[uint32]SkillInfo, len(raw))
 	for kk, v := range raw {
 		if id, err := strconv.ParseUint(kk, 10, 32); err == nil {
@@ -415,7 +423,10 @@ func loadBuffNames() map[uint32]BuffName {
 		I string `json:"i"`
 		T int    `json:"t"`
 	}
-	_ = json.Unmarshal(buffFullRaw, &raw)
+	if err := json.Unmarshal(buffFullRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 buffFullRaw: %v", err)
+	}
 	out := make(map[uint32]BuffName, len(raw))
 	for kk, v := range raw {
 		if id, err := strconv.ParseUint(kk, 10, 32); err == nil {
@@ -439,7 +450,10 @@ func loadBuffTypes() map[uint32]string {
 	var raw map[string]struct {
 		N string `json:"name"`
 	}
-	_ = json.Unmarshal(buffTypesRaw, &raw)
+	if err := json.Unmarshal(buffTypesRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 buffTypesRaw: %v", err)
+	}
 	out := make(map[uint32]string, len(raw))
 	for k, v := range raw {
 		if id, err := strconv.ParseUint(k, 10, 32); err == nil {

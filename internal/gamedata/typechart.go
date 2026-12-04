@@ -2,6 +2,7 @@ package gamedata
 
 import (
 	"encoding/json"
+	"log"
 	"strconv"
 )
 
@@ -22,7 +23,10 @@ type TypeChart struct {
 
 func loadTypeChart() map[uint32]TypeChart {
 	var raw map[string]TypeChart
-	_ = json.Unmarshal(typeChartRaw, &raw)
+	if err := json.Unmarshal(typeChartRaw, &raw); err != nil {
+		// 静默吞掉会让整张表变空，下游（如探索进度过滤）会把数据全丢掉，且日志无提示。
+		log.Printf("配置表解析失败 typeChartRaw: %v", err)
+	}
 	out := make(map[uint32]TypeChart, len(raw))
 	for k, v := range raw {
 		if id, err := parseUint32(k); err == nil {
