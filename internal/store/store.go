@@ -292,6 +292,7 @@ CREATE TABLE IF NOT EXISTS gather_point (
   actor_id INTEGER NOT NULL,
   cfg_id INTEGER NOT NULL,
   name TEXT, item TEXT, quality INTEGER,
+  kind TEXT,
   x INTEGER, y INTEGER, z INTEGER,
   layer_id INTEGER,
   seen_at INTEGER,

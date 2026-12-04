@@ -41,12 +41,18 @@ func DumpTopFields(body []byte) string {
 			out += itoa(int(num)) + ":bytes(" + itoa(len(sub)) + ")"
 			rest = rest[m:]
 		case protowire.Fixed32Type:
+			if len(rest) < 4 {
+				return out
+			}
 			if len(out) > 0 {
 				out += " "
 			}
 			out += itoa(int(num)) + ":f32"
 			rest = rest[4:]
 		case protowire.Fixed64Type:
+			if len(rest) < 8 {
+				return out
+			}
 			if len(out) > 0 {
 				out += " "
 			}
