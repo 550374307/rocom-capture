@@ -19,6 +19,7 @@ import (
 
 func main() {
 	pcapPath := flag.String("pcap", "", "离线 pcap 文件路径(回放模式;可再跟多个,轮转出来的多份会当成一条流连读)")
+	keyArchive := flag.String("keys", "", "pcap 密钥存档(sidecar / global.json / 目录);给了就用它解密,不依赖 rocom.db(见 cmd/pcapkey)")
 	iface := flag.String("iface", "", "实时抓包网卡名,支持逗号分隔多个(如 eth0,tailscale0),每个网卡一个独立抓包源")
 	forceAcc := flag.String("account", "", "离线回放时强制归属的账号(如 UID:436266821);pcap 从会话中途开始时无登录包,靠它归属")
 	ignoreIPs := flag.String("ignore-ip", "", "额外忽略的 IP(逗号分隔;两端命中即丢包)。实时抓包已自动忽略网卡自身 IP,此项用于离线回放或多网关等场景")
@@ -79,6 +80,20 @@ func main() {
 		// 其余留在 flag.Args()。轮转出来的多份必须当成一条流连读 —— 会话密钥只在第一份的
 		// 0x1002 ACK 里明文下发一次,单独喂后面任何一份都一条消息都解不出来。
 		paths := append([]string{*pcapPath}, flag.Args()...)
+		// -keys:用 pcap 自带的密钥存档解密。优先于 rocom.db(后者 24h TTL,几天前的抓包早已解不出)。
+		// preferPcap 传第一份文件名,便于挑出该时刻仍在生效的密钥。
+		if *keyArchive != "" {
+			sk, err := capture.LoadSidecarKeys(*keyArchive, paths[0])
+			if err != nil {
+				log.Fatalf("载入密钥存档失败: %v", err)
+			}
+			if sk.Len() == 0 {
+				log.Printf("警告: 密钥存档 %s 里没有可用密钥,回放很可能解不出消息", *keyArchive)
+			} else {
+				log.Printf("密钥存档: %s 载入 %d 条连接密钥", *keyArchive, sk.Len())
+			}
+			eng.Keys = sk
+		}
 		log.Printf("离线回放: %s", strings.Join(paths, " "))
 		if err := eng.RunOfflineFiles(paths...); err != nil {
 			log.Fatalf("回放失败: %v", err)
