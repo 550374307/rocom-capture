@@ -2,6 +2,21 @@
 
 > 本仓库全部技术文档的入口。按「先看什么」排序，不按字母。
 
+## 文档状态总览（2026-12-06 校对）
+
+| 状态 | 文档 | 说明 |
+|---|---|---|
+| ✅ 最新 | `AUDIT_PLAYBACK.md` | **移动状态/乘骑/手柄映射的权威来源**（2242 行） |
+| ✅ 最新 | `SCRIPT_API.md` | 20 个脚本接口全部覆盖（822 行） |
+| ⚠️ 部分过时 | `INPUT_SYSTEM.md` | 只讲游戏侧 IMC，缺 WeGame 层 |
+| ⚠️ 部分过时 | `AUTOMATION.md` | 手柄映射表缺长按（Y→X 等） |
+| ⚠️ 部分过时 | `WEGAME_PAD_MAPPING.md` | 基于 2026-11 旧快照，缺 ChordedPress+LB 与 turbo |
+| ✅ 有效 | 其余文档 | 见下方分类 |
+
+**冲突时的优先级**：`AUDIT_PLAYBACK.md` > 代码 > 其它文档。
+遇到冲突先实测验证，再决定改代码还是改文档。
+
+
 ---
 
 ## 一、快速上手
@@ -23,7 +38,8 @@
 | 文档 | 内容 |
 |---|---|
 | [INPUT_SYSTEM.md](INPUT_SYSTEM.md) | **游戏输入系统逆向**：IA/IMC 三层结构、各场景键位、骑乘按环境切键 |
-| [protocol.md](protocol.md) | 游戏消息协议基础（tsf4g/GCP、opcode 分配、加解密） |
+| [AUDIT_PLAYBACK.md](AUDIT_PLAYBACK.md) | **回放审计与实测记录**（2242 行）：移动状态判定、乘骑、手柄映射、协议字段 |
+| [protocol.md](protocol.md) | 游戏消息协议（tsf4g/GCP、opcode、加解密、**移动包与状态包完整字段**） |
 | [parsing.md](parsing.md) | 宠物消息解析（属性、技能、性格、天赋） |
 | [map.md](map.md) | **大地图与实时地图**（70KB，最全）：坐标投影、POI、分层、探索进度、传送点 |
 | [eggs.md](eggs.md) | 精灵蛋与孵化（34KB） |
@@ -49,7 +65,9 @@
 
 | 路径 | 内容 |
 |---|---|
-| `D:\Portable\wegame-pad-analysis\mapping_full.txt` | **WeGame 手柄映射权威表**（13 场景 + 循环组 + 轮盘） |
+| `E:\Games\洛克王国：世界(2002304)\rail_files\rail_gamepad_config\<wegame_id>\Xbox\config.toml` | **WeGame 手柄映射权威源**（当前生效，20265 字节） |
+| `D:\Software\WeGame\apps\Rail\Config\gamepad_setting.cfg` | 手柄映射总开关（按 wegame_id 记录启用状态） |
+| `D:\Portable\wegame-pad-analysis\mapping_full.txt` | ⚠️ **2026-11 旧快照，已过时**（缺 ChordedPress+LB、turbo 80ms） |
 | `D:\Portable\wegame-pad-analysis\REPORT.md` | WeGame 手柄通道逆向分析报告 |
 | `D:\Portable\rkc_ctl\` | 跑图工具库（geo/route/mover/probe/navigator/terrain） |
 

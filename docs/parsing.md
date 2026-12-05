@@ -176,3 +176,71 @@ gamedata 现算(`pet.FillDerived`),配置里查不到的款退回通用炫彩图
 注意:棱镜球等特殊球会在**捕捉时**附加炫彩(`mutation_type` bit3/`glass_info`),不能拿结算里的
 `caught_monster` 反推野生状态;异色看 `0x131a` 的 `mutation_type=1`(或 `0x132c` 的
 `dice_monster_info.is_shiny`)。
+
+
+---
+
+## 补充：移动包解析的两个关键实现细节（2026-12-06）
+
+### 1. 多起点择优（处理 payload 前导填充）
+
+`0x0133` 的 app body 前面常有 6 个 `0x00` 填充字节，直接从头解 protobuf 会失败。
+
+`ParseMoveReq` 的做法：
+
+```go
+for start := 0; start <= len(body) && start <= 16; start++ {
+    mr, consumed, ok := decodeMoveReq(body[start:])
+    if ok && consumed > bestConsumed {
+        best, bestConsumed = mr, consumed
+    }
+}
+```
+
+`decodeMoveReq` 用 `moveReqWire` 表校验每个字段的 wire type，遇到不符立即停止。
+错位起点几乎必然在某字段上撞出错误的 wire type 而被否决，取 consumed 最大者即为正确起点。
+
+**注意**：`moveReqWire` 表只用于**校验起点**，不驱动解析。字段必须同时在 `switch` 中有 case，
+否则会被 `default: ConsumeFieldValue` 静默跳过。
+
+**踩过的坑**：`ride_move(18)` 和 `mate_move_mode(20)` 在 `moveReqWire` 里登记了 wire type，
+但 `decodeMoveReq` 的 switch 里最初没有对应 case，导致 `Riding` 字段只读不写、恒为 false。
+
+### 2. 字段语义与陷阱
+
+| 字段 | 号 | 类型 | 语义 | 陷阱 |
+|---|---|---|---|---|
+| `time_stamp` | 1 | uint64 | 服务器时钟毫秒 | 相减前必须判大小，否则下溢成 1.8e16 |
+| `move_mode` | 6 | int32 | SceneMoveType | 1/2/3 地面、4-7 飞行、8-10 游泳、11-14 攀爬 |
+| `custom_mode` | 7 | int32 | 飞行子模式 | 8=正常滑翔、6=体力耗尽下坠 |
+| `stop_move` | 8 | bool | 停止标志 | proto3: false 不写入，缺失即 false |
+| `ride_move` | 18 | bool | 乘骑标志 | 同上；且事件驱动，静止期间完全不发包 |
+| `mate_move_mode` | 20 | int32 | 坐骑移动模式 | 乘骑时才有意义 |
+
+### 3. `SegSpan()` 的 uint64 下溢防护
+
+```go
+first, last := mr.Segs[0].TimeStamp, mr.Segs[len(mr.Segs)-1].TimeStamp
+// move_seg_list 无顺序保证，服务器时钟也可能回绕，
+// 直接相减会下溢出成巨大正数（约 1.8e16 秒），恒 >= minSegSpan，
+// 结果是把乱序点当成真实轨迹回放，前端箭头乱跳。
+if last < first {
+    return 0
+}
+```
+
+**任何 uint64 时间戳相减都要先判大小。**
+
+### 4. 速度向量的用途
+
+`speed`（field 4）是 `Position` 形状的向量，三个分量都要用：
+
+```go
+speedX, speedY, speedZ := mr.Speed.X, mr.Speed.Y, mr.Speed.Z
+horiz := math.Hypot(speedX, speedY)   // 水平速度
+// speedZ 是判升降/坠落的关键: 飞行时 z 在 ±90 摆动，
+// 体力耗尽下坠可到 -1407，地面冲刺起跳是 +600
+```
+
+**只传 speedX/speedY 是不够的** —— 没有垂直分量就无法区分上升、下降、悬停、坠落，
+这正是「飞行只会显示上升」这个 bug 的根因。

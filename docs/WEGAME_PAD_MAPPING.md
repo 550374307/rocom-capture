@@ -1,3 +1,12 @@
+> ⚠️ **本文档基于 2026-11 的旧快照 `mapping_full.txt`，已过时（2026-12-06）**
+>
+> 缺失两个关键信息：
+> 1. `ChordedPress` 的修饰键是 **LB**（不是长按前导键）
+> 2. 地图缩放 `LongPress` 带 **turbo 80ms**（长按连续触发，不是单次）
+>
+> 另有实际生效的 `config.toml` 可查（见下）。
+> **以 `AUDIT_PLAYBACK.md` 第 23 节为准。**
+
 # WeGame 手柄映射：按场景结构化
 
 > 从 `D:/Portable/wegame-pad-analysis/mapping_full.txt` 整理，便于检索。

@@ -30,21 +30,21 @@ type scriptPlayerState struct {
 	// false 时那些字段都是零值占位, 不要拿去算路径。
 	HasPosition bool `json:"hasPosition"`
 	// SceneSource: position=位置包里的场景; session=上次会话落盘(本次未收到位置包)。
-	SceneSource string `json:"sceneSource,omitempty"`
+	SceneSource string `json:"sceneSource"`
 
 	UIState     string `json:"uiState"`
-	UIReason    string `json:"uiReason,omitempty"`
+	UIReason    string `json:"uiReason"`
 	HeartbeatMs int64  `json:"heartbeatMs"`
 	Online      bool   `json:"online"`
 
-	SceneRes  int32   `json:"sceneResId,omitempty"`
-	SceneName string  `json:"sceneName,omitempty"`
+	SceneRes  int32   `json:"sceneResId"`
+	SceneName string  `json:"sceneName"`
 	LayerID   int32   `json:"layerId"`
 	X         int32   `json:"x"`
 	Y         int32   `json:"y"`
 	Z         int32   `json:"z"`
-	U         float64 `json:"u,omitempty"`
-	V         float64 `json:"v,omitempty"`
+	U         float64 `json:"u"`
+	V         float64 `json:"v"`
 	Heading   float64 `json:"heading"`
 	AgeMs     int64   `json:"ageMs"`
 
@@ -64,20 +64,20 @@ type scriptPlayerState struct {
 	StaminaDrain  bool    `json:"staminaDrain"`
 
 	StaminaOK    bool    `json:"staminaOk"`
-	StaminaCur   int64   `json:"staminaCur,omitempty"`
-	StaminaMax   int64   `json:"staminaMax,omitempty"`
-	StaminaRatio float64 `json:"staminaRatio,omitempty"`
+	StaminaCur   int64   `json:"staminaCur"`
+	StaminaMax   int64   `json:"staminaMax"`
+	StaminaRatio float64 `json:"staminaRatio"`
 	StaminaLow   bool    `json:"staminaLow"`
 	StaminaCrit  bool    `json:"staminaCritical"`
 
 	InBattle    bool  `json:"inBattle"`
-	BattleID    int64 `json:"battleId,omitempty"`
-	BattleCfg   int32 `json:"battleCfgId,omitempty"`
-	BattleMode  int32 `json:"battleMode,omitempty"`
-	BattleRound int32 `json:"battleRound,omitempty"`
-	BattleChess bool  `json:"battleChess,omitempty"`
+	BattleID    int64 `json:"battleId"`
+	BattleCfg   int32 `json:"battleCfgId"`
+	BattleMode  int32 `json:"battleMode"`
+	BattleRound int32 `json:"battleRound"`
+	BattleChess bool  `json:"battleChess"`
 
-	NearbyThreats []scriptThreat `json:"nearbyThreats,omitempty"`
+	NearbyThreats []scriptThreat `json:"nearbyThreats"`
 }
 
 type scriptThreat struct {

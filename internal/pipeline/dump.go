@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/whoisnian/rocom-parse/capture"
 )
@@ -75,10 +76,27 @@ func (p *Pipeline) DumpOp(m capture.Message) {
 		dir = "s2c"
 	}
 	line := "0x" + hex.EncodeToString([]byte{byte(m.Opcode >> 8), byte(m.Opcode)}) +
-		" " + dir + " len=" + itoa(int(len(m.AppBody))) + " " + hex.EncodeToString(m.AppBody) + "\n"
+		" " + dir + " len=" + itoa(int(len(m.AppBody))) + " " + hex.EncodeToString(m.AppBody) +
+		" t=" + itoa64(time.Now().UnixMilli()) + " m=" + itoa64(m.Time.UnixMilli()) + "\n"
 	dumpMu.Lock()
 	dumpFile.WriteString(line)
 	dumpMu.Unlock()
+}
+
+// itoa64 是 int64 版的十进制格式化（不引 strconv，保持与 itoa 同风格）。
+// 时间戳恒为正，不必处理负数。
+func itoa64(v int64) string {
+	if v == 0 {
+		return "0"
+	}
+	var b [24]byte
+	i := len(b)
+	for v > 0 {
+		i--
+		b[i] = byte('0' + v%10)
+		v /= 10
+	}
+	return string(b[i:])
 }
 
 func itoa(v int) string {

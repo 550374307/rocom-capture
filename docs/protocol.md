@@ -67,3 +67,142 @@ opcode 名称对应 `ZoneSvrCmd` 枚举(rocom-parse `pcapdump` 可按名称转�
   抓包服务重启后从缓存预热;否则重启后虽能解密移动包,却因不知 res 而无法
   定位底图。另有兜底:res 未知时(中途开抓/无缓存)用移动包 `scene_cfg_id` 经 SCENE_CONF 取默认 res
   (`DB.DefaultSceneRes`,同 cfg 多 res 时取主行,子场景仍以缓存/通知的精确 res 为准)。
+
+
+---
+
+## 补充：移动包与状态包的完整字段（2026-12-06 实测）
+
+### 0x0133 ZoneSceneMoveReq（c2s，移动上报）
+
+**完整字段表**（来源 `all.pb` 偏移 1010134）：
+
+```protobuf
+message ZoneSceneMoveReq {
+  uint64   time_stamp       = 1;   // 服务器时钟毫秒
+  Position to_pos           = 2;   // 位置
+  Position to_rot           = 3;   // 朝向（z=Yaw×10）
+  Position speed            = 4;   // 速度向量 cm/s
+  Position acceleration     = 5;   // 加速度
+  int32    move_mode        = 6;   // SceneMoveType
+  int32    custom_mode      = 7;   // 飞行子模式（8=正常滑翔，6=体力耗尽）
+  bool     stop_move        = 8;   // 停止标志
+  repeated MoveSegmentInfo move_seg_list = 12;
+  uint64   platform_actor_id = 14;
+  Position ctrl_rot         = 15;
+  int32    scene_cfg_id     = 17;
+  bool     ride_move        = 18;  // 乘骑标志（proto3: false 不写入）
+  Point    mate_point       = 19;
+  int32    mate_move_mode   = 20;  // 坐骑自身移动模式
+}
+```
+
+**关键实测事实**：
+
+- `ride_move` 是**事件驱动**：只在乘骑状态变化时上报，静止期间完全不发包
+- 同一次操作会产生一对包（`true` + `false` 常在 5ms 内先后到达），单帧采样会误判
+- 服务端用 **200ms 窗口**吸收这个成对间隔
+- `custom_mode` 实测两个值：`8` 缓慢滑翔（z 中位 +40）、`6` 体力耗尽高速下坠（z 中位 -125，可到 -1407）
+
+### 0x0159 ZoneSceneSyncPlayerStatusReq（c2s，玩家状态同步）
+
+**opcode 数值**（来源 `Data/PB/ProtoCMD.lua` 明文）：
+
+```lua
+ZONE_SCENE_SYNC_PLAYER_STATUS_REQ = 345   -- 0x0159
+ZONE_SCENE_SYNC_PLAYER_STATUS_RSP = 346   -- 0x015a
+```
+
+**实测结构**（56 包验证）：
+
+```
+f1 = time_stamp (uint64)     例: 1796491114130
+f8 = repeated 子消息 {
+       f1 = 状态实例号        例: 27, 26
+       f2 = status            WorldPlayerStatusType
+       f3 = op_code           WPST_OpCode
+       f5 = 附加参数(bytes)
+     }
+```
+
+**`WorldPlayerStatusType` 完整枚举**（27 个，来源 `ProtoEnum.luac` 偏移 516435）：
+
+```
+0  WPST_RIDING              乘骑
+1  WPST_GLIDING             滑翔
+2  WPST_SWIMMING            游泳
+3  WPST_FALLING             下落
+4  WPST_LANDING             落地中
+5  WPST_LANDED              已落地
+6  WPST_SLIDING             滑行
+7  WPST_DASHING             冲刺
+8  WPST_RIDE_DASHING        乘骑冲刺
+9  WPST_GLIDING_ASCENDING   滑翔上升
+10 WPST_BALLOON_ASCENDING   气球上升
+11 WPST_AIMTHROWING         瞄准投掷
+12 WPST_CROUCHING           蹲伏
+13 WPST_BATTLE              战斗
+14 WPST_LANNIAO_THR_ASCENDING
+15 WPST_DEATH               死亡
+16 WPST_DIESHA
+17 WPST_DIESHA_DASHING
+18 WPST_DIESHA_CLIMBING
+19 WPST_GANZHI
+20 WPST_UNRIDE              下坐骑
+21 WPST_MAGIC               施法
+22 WPST_CLIMB               攀爬
+23 WPST_CLIMB_DASH          攀爬冲刺
+24 WPST_EXPOSED
+25 WPST_RIDEALL
+26 WPST_RIDEALL_ABILITY
+```
+
+**`WPST_OpCode`**（增删式状态维护）：
+
+```
+0  NONE          1  OVERRIDE 覆盖   2  MAINTAIN 维持   3  BLOCK 阻断
+4  ADD 进入      5  REMOVE 退出     6  RECOVER 恢复    7  REQUIRE 前置
+8  REFRESH 刷新  9  SERVER_ADD     10 SERVER_REMOVE  11 SERVER_REFRESH
+```
+
+**注意**：`WPST_CLIMB` 在实测中**从未出现**（87 个状态包全是 LANDED/GLIDING_ASCENDING/SLIDING），
+说明攀爬状态可能不走这个通道。当前服务端**未解析 0x0159**。
+
+### 体力包（三路并存）
+
+| opcode | 方向 | 类型 | 实测频率 |
+|---|---|---|---|
+| `0x035e` | c2s | 同步请求 | **323 次**（主力） |
+| `0x035f` | s2c | 同步回应 | **323 次**（主力） |
+| `0x142f` | s2c | 变化增量 | 50 次 |
+| `0x1425` | c2s | 查询请求 | 5 次 |
+| `0x1426` | s2c | 查询回应 | 5 次 |
+
+**体力是请求驱动的**，不是持续推送。`0x035e/0x035f` 是主力通道（比例 65:1）。
+
+### 战斗包
+
+| opcode | 说明 | 实测次数 |
+|---|---|---|
+| `0x1316` | 战斗进入 | 2 |
+| `0x131a` | 回合开始 | 3 |
+| `0x132c` | 战斗结束 | 2 |
+
+**PVP 战斗被服务端主动跳过**（`if scene.IsPVP(be.BattleMode) { cs.battle = nil; return }`），
+所以 `inBattle` 在 PVP 中恒为 false 是设计行为，不是 bug。
+
+### 其它已验证 opcode
+
+| 常量 | opcode | 说明 |
+|---|---|---|
+| `OpHeartbeatReq` | `0x01a9` | 心跳请求 |
+| `OpHeartbeatRsp` | `0x01aa` | 心跳回应 |
+| `OpEnterSceneRsp` | `0x0152` | 进入场景 |
+| `OpTeleportNotify` | `0x015c` | 传送通知 |
+| `OpWorldMapTeleport` | `0x01d7` | 传送请求 |
+| `OpWorldMapTeleportRsp` | `0x01d8` | 传送回应（`ret_info.ret_code`） |
+| `OpWorldMapTeleportNpc` | `0x01d9` | 传送到 NPC |
+| `OpWorldMapEntryIncr` | `0x01df` | 地图入口增量 |
+| `OpMapMarkOperateReq` | `0x0276` | 地图标记操作 |
+| `OpPlayActsNotify` | `0x0414` | **AOI 主通道**（6546 次/会话） |
+| `OpPlayActsBatchNotify` | `0x0413` | AOI 批量进入（146 次） |
