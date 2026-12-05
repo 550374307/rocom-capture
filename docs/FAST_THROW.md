@@ -174,6 +174,8 @@ python -m rkcctl.pad_throw 8
 
 ---
 
+---
+
 ## 九、与其他文档的关系
 
 | 文档 | 内容 |
@@ -184,3 +186,42 @@ python -m rkcctl.pad_throw 8
 
 本文取代 `FAST_THROW.md` 旧版的「六、推断出的操作手法（待验证）」
 与「八、待真机验证清单」——那些已全部实测完成。
+
+## 十、与 pad_guard 的关系：大世界 RT 为什么能用了
+
+`rkcctl/pad_guard.py` 原本有一条硬规则：
+
+```python
+TRIGGER_ALLOWED_SCENES = {"map"}     # 扳机只允许地图场景
+DANGEROUS_IN_WORLD = {"lt", "rt"}     # 大世界禁用
+```
+
+它来自 2026-12-05 的事故：测试传送时误在大世界连按 RT，导致角色连续丢球。
+但**大世界的 RT 功能就是投掷**（`RT | RegularPress | LButton`），
+快速丢球必须用它，一刀切禁掉会让功能无法实现。
+
+### 改法：显式授权
+
+```python
+def guard_trigger(flow, side, scene=None, allow_throw=False):
+    if side not in DANGEROUS_IN_WORLD:
+        return True
+    # 丢球授权：只放行 RT（LButton=投掷）
+    if allow_throw and side == "rt":
+        return True
+    ...
+```
+
+| 场景 | 参数 | 行为 |
+|---|---|---|
+| 大世界 RT | 默认 | 拒绝（防止传送/地图流程误按） |
+| 大世界 RT | `allow_throw=True` | **放行**（丢球） |
+| 大世界 LT | 任意 | 始终拒绝（LT = 轮盘菜单，会误开菜单） |
+| 地图 RT/LT | 默认 | 放行 |
+
+`rkcctl/pad_throw.py` 的 `_one_throw()` 每次丢球前调 `_guard_throw()`，
+走这条授权通道 —— 两套逻辑统一，不再一个绕过另一个。
+
+**注意 `D:\Portable
+kc_ctl` 不是 git 仓库**，工具库改动不进本仓库版本控制，
+所以这里的规则变更以本节文字为准。
