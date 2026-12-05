@@ -1,0 +1,11 @@
+[Unit]
+Description=pcap 密钥归档(从抓包提取会话 AES key,与 rocom-capture 无关)
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=DIR=/opt/rocom/pcap
+Environment=OUTDIR=/opt/rocom/keys
+Environment=PORT=8195
+ExecStart=/opt/rocom/pcapkey-archive.sh
+Nice=10
