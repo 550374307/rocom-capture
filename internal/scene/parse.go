@@ -33,6 +33,7 @@ const (
 	// 世界地图入口(玩家打开地图时下发,含已解锁的传送点)
 	OpWorldMapEntryIncr   = 0x01df // ZONE_SCENE_WORLD_MAP_ENTRY_INFO_INCR_NTY
 	OpWorldMapTeleport    = 0x01d7 // ZONE_SCENE_WORLD_MAP_TELEPORT_REQ, c2s
+	OpWorldMapTeleportRsp = 0x01d8 // ZONE_SCENE_WORLD_MAP_TELEPORT_RSP, s2c(ret_info.ret_code)
 	OpWorldMapTeleportNpc = 0x01d9 // ZONE_SCENE_WORLD_MAP_TELEPORT_TO_NPC_REQ, c2s // ZONE_SCENE_STAMINA_CHANGE_NOTIFY, s2c
 	OpMapMarkOperateReq   = 0x0276 // ZONE_MAP_MARK_OPERATE_REQ, c2s
 	OpMapMarkOperateRsp   = 0x0277 // ZONE_MAP_MARK_OPERATE_RSP, s2c(带回 mark_entry)
@@ -67,6 +68,16 @@ type MoveReq struct {
 	StopMove   bool     // stop_move(field 8),停下时上报
 	TimeStamp  uint64   // time_stamp(field 1),服务器时钟(毫秒)
 	Segs       []Seg    // move_seg_list(field 12),本次上报覆盖时段内的真实轨迹点
+	// RideMove(field 18): 1=乘骑。回放实测 2094 个移动包里 ride=1 有 1643 个, 且乘骑时
+	// 速度中位 939cm/s(步行 120 / 跑步 420 / 冲刺 610), 是两个速度量级。
+	// **2026-12-06 修复**: 此前该字段在 moveReqWire 里登记了 wire type, 但 switch 没有
+	// case, 一直被 default 跳过, 导致服务端 Riding 只读不写、恒为 false —— 用户乘骑着精灵
+	// 反复被脚本判定为「未乘骑」。同时补上 field 7(custom_mode) 与 20(mate_move_mode)。
+	RideMove     int32 // ride_move(field 18): 1=乘骑
+	MateMoveMode int32 // mate_move_mode(field 20): 坐骑自身的移动模式
+	// CustomMode(field 7): 飞行子模式。1012 包实测: f7=8 缓慢滑翔(z中位+40,总速90),
+	// f7=6 体力耗尽高速下坠(z中位-125 可到-1407,总速576)。是区分正常飞行与坠落的关键。
+	CustomMode int32 // custom_mode(field 7)
 }
 
 // SegSpan 是本包携带的轨迹点覆盖的时长(秒),即「客户端上次上报到本次沉默了多久」。
@@ -206,6 +217,27 @@ loop:
 			if s, ok := parseSeg(sub); ok {
 				mr.Segs = append(mr.Segs, s)
 			}
+			next = next[m:]
+		case 7: // custom_mode: 飞行子模式(8=缓慢滑翔 / 6=体力耗尽高速下坠)
+			v, m := protowire.ConsumeVarint(next)
+			if m < 0 {
+				return mr, consumed, gotPos
+			}
+			mr.CustomMode = int32(v)
+			next = next[m:]
+		case 18: // ride_move: 1=乘骑。不解析它会让 Riding 恒为 false（见 MoveReq 注释）
+			v, m := protowire.ConsumeVarint(next)
+			if m < 0 {
+				return mr, consumed, gotPos
+			}
+			mr.RideMove = int32(v)
+			next = next[m:]
+		case 20: // mate_move_mode: 坐骑自身的移动模式
+			v, m := protowire.ConsumeVarint(next)
+			if m < 0 {
+				return mr, consumed, gotPos
+			}
+			mr.MateMoveMode = int32(v)
 			next = next[m:]
 		case 17:
 			v, m := protowire.ConsumeVarint(next)
