@@ -1,218 +1,186 @@
-# 无后摇丢球：机制反编译还原
+# 无后摇丢球：机制还原与手柄实现
 
-> 2026-12-04。**从客户端 Lua 反编译还原的真实机制**，不是猜测。
-> 源文件：`BP_FastThrowBall_C.luac`、`BP_ThrowBallBase_C.luac`、`ScenePlayerThrowBuff.luac`
-
----
-
-## 一、核心发现：`isFast` 决定是否等动画
-
-### `ScenePlayerThrowBuff:OnModeChange()`（关键）
-
-```lua
-local isFast = ThrowInfo.isFast
-self.isFast = false
-if isFast then
-  self.isFast = true
-end
-...
-if self.isFast then
-  self:EndThrow(true)      -- ★ 立即结算，不等动画播完
-end
-```
-
-**`isFast=true` 时投掷立即结束**，不走「瞄准→抬臂→投出→收回」的完整动画。
-这是「无后摇」的服务端/客户端层面开关。
-
-### `BP_ThrowBallBase_C:Start()` 的强制打断
-
-```lua
-self.caster:GetAnimComponent():GetAnimInstance():SetRootMotionMode(RootMotionFromMontagesOnly)
-self.caster:GetAnimComponent():GetAnimInstance():StopAllMontage(0.1)   -- ★ 0.1s 内停掉所有动画
-self:Finish()                                                          -- ★ 不等 montage 结束
-```
-
-投掷技能**在任何动画播完之前就 `Finish()`**，动画由 `ThrowBuff` 接管。
+> 2026-12-04 反编译还原机制，2026-12-06 手柄实测标定。
+> **知识本体在 `rkcctl/knowledge.py` 的 `Throw` 类，本文是它的说明书。**
 
 ---
 
-## 二、跑动丢球 vs 静止丢球（决定能否连丢）
+## 一、一句话结论
 
-`BP_FastThrowBall_C:Start()`：
+丢球后必须用**坐骑技能键（手柄 B = 鼠标右键）在球离手后打断动画**，
+否则 `ThrowBuff` 要等约 1 秒才自然消失，期间连发的请求全被丢弃。
 
-```lua
-local speed = pawn.CharacterMovement.Velocity:Size2D()
-self.IsRunThrow = speed > 0
-if not self.IsRunThrow then
-  self.caster.inputComponent:SetInputEnable(self, false)   -- ★ 只有静止丢球才**锁输入**
-end
-```
+实测最优：**周期 390ms，约 2.6 发/秒**。
 
-**这是最关键的机制**：
+---
 
-| 状态 | `IsRunThrow` | 输入锁定 | 能否连丢 |
+## 二、键位（大世界）
+
+| 动作 | 手柄 | 转换后 | 游戏 IA |
 |---|---|---|---|
-| **移动中** | true | **不锁** | **可以连续丢** |
-| 静止 | false | **锁输入** | 必须等前摇动画 |
+| 丢球 | RT | LButton | 投掷 |
+| 打断动画 | B | RButton（= RightMouseButton = LeftShift）| 骑乘时 `IA_PetRiddingSkillStart_OnPet` |
+| 选中球 | DPadRight | E | — |
 
-**所以「无后摇丢球」的第一要义：丢球时必须处于移动状态。**
+来源：`docs/AUDIT_PLAYBACK.md` 23.4 大世界完整映射表，以及
+`rail_files/rail_gamepad_config/<wegame_id>/Xbox/config.toml`。
+
+**注意大世界 RT 是 `RegularPress -> LButton`，没有 turbo。**
+turbo 80ms 只在地图场景（`LT/RT` 长按 → `WheelUp/WheelDown`），与丢球无关。
 
 ---
 
-## 三、`ThrowBuff` 是唯一的状态锁
+## 三、为什么必须按 B：`ThrowBuff` 是唯一的状态锁
+
+`BP_ThrowBallBase_C:Start()` 开头：
 
 ```lua
--- BP_ThrowBallBase_C:Start()
+local buffComp = self.caster.buffComponent
 if buffComp:HasBuff("ThrowBuff") then
   Base.Finish(self)
-  return                 -- ★ 有 buff 就直接返回，不重复投掷
-end
-
--- CanCastAbility()
-if buffComp:HasBuff("ThrowBuff") then
-  return AbilityErrorCode.ABILITY_IS_CASTING
+  return          -- ★ 直接 return，连 0x0200 都不发
 end
 ```
 
-**连丢的真正限制是 `ThrowBuff` 何时被移除**，而不是动画时长。
-要连丢，必须让 buff 尽快结束 —— 这就是「用技能取消」的着力点。
-
----
-
-## 四、`EndThrow` 用能力组移除状态
+而 `ScenePlayerThrowBuff:OnModeChange()` 只在 `isFast` 时才提前结束：
 
 ```lua
-function ScenePlayerThrowBuff:EndThrow(Success)
-  if self.inThrow then return end      -- 幂等保护
-  ...
-  -- 同步给服务器
-  self.owner.statusComponent:RefreshStatus(WPST_AIMTHROWING, 1, REFRESH, customParams)
-  -- ★ 用 END_THROW 能力的配置移除一批状态
-  local endThrowHelper = AbilityHelperManager.GetHelper(AbilityID.END_THROW)
-  for _, v in pairs(endThrowHelper.config.remove_status) do
-    statusComponent:RemoveStatus(v, WPST_OPCODE_REMOVE, 1, Success)
-  end
+if self.isFast then
+  self:EndThrow(true)
 end
 ```
 
-`END_THROW` 是一个**能力**，它的 `config.remove_status` 列出了要清掉的状态。
-这就是官方设计的「取消后摇」通道 —— 用能力配置批量移除状态，
-比等动画自然结束快得多。
+`isFast=false` 时 buff 只能等动画自然播完。实测 `BEGIN -> END` 间隔：
+
+    BEGIN+0  END+365 ms      <- 第一发（快路径）
+    BEGIN+0  END+1091 ms     <- 后续各发 1000~1160ms
+
+**这就是不带 B 时每两发只能成功一发的原因。**
+B 在球离手后按下，打乱当前动作，使 buff 提前失效。
+
+### 不带 B 的实测对照（6 发连投）
+
+    周期 600ms  =>  3/6   ← 每隔一发被挡
+    周期 450ms  =>  3/6
+    周期 400ms  =>  3/6
 
 ---
 
-## 五、社区描述的机制印证
+## 四、B 的时机：球离手是关键分界
 
-TapTap 帖子（浇水后摇，同构）：
+实测（RT 按住 h -> 等 d -> B 25ms，看该发是否被接受）：
 
-> 「取消浇水后摇方法：在点击浇水的同时**扔精灵球**，用**扔球动作顶掉浇水后摇**。
-> 精灵会因释放空间问题，释放失败不影响下次操作。」
+| hold | 结果 |
+|---|---|
+| 120ms（任意 delay） | ✗ 全被取消 |
+| 160ms + delay≥120ms | ✓ |
+| 175ms + delay≥120ms | ✓ |
 
-**这与代码完全吻合**：投掷会 `StopAllMontage(0.1)` + `ChangeThrowAnim(0)`，
-**用投掷动画覆盖掉当前动作的动画**，从而顶掉后摇。
-
-B 站标题也印证了这套机制存在：
-- 「一个视频教会你洛克王国世界取消后摇丢球」
-- 「无后摇丢球」
-- 「1秒4球教学 空中超级无后摇球」
-- 「一键无后摇丢球，8分钟速刷异色」
-
-**「1秒4球」= 250ms 一个**，这给出了连丢节奏的目标值。
+**球离手约在 RT 按下后 160~175ms。**
+- 离手**前**按 B → 整发投掷被取消，连 `0x0200` 都不产生
+- 离手**后**按 B → 打断后摇，可以立即下一发
 
 ---
 
-## 六、推断出的操作手法（待真机验证）
-
-综合代码与社区描述，可操作的手法有三类：
-
-### 手法 A：移动丢球（最稳，代码层面确定有效）
-
-```
-按住前进 → 连续按丢球键
-```
-
-**依据**：`IsRunThrow = speed > 0` → 不锁输入。这是代码里的硬逻辑，
-只要角色在动，丢球就不会锁输入。
-
-### 手法 B：丢球 + 技能交替（社区常用）
-
-```
-丢球 → 立刻按坐骑技能 → 再丢球
-```
-
-**依据**：技能施放会触发 `OnModeChange` / 状态切换，
-可能提前结束 `ThrowBuff`。**具体哪个技能最有效需要实测。**
-
-### 手法 C：空中丢球（1秒4球的关键）
-
-```
-跳跃/二段跳 → 空中连丢
-```
-
-**依据**：B 站标题「空中超级无后摇球」。
-空中没有地面移动的输入限制，且 `CharacterMovement.Velocity` 非零，
-`IsRunThrow=true` 不会锁输入。
-
----
-
-## 七、投掷物物理参数（可用于预判落点）
-
-`BALL_ACT`（`solid_ball_act` 指向它）：
-
-```json
-{"id": 100001, "Strength": 3600, "Gravity": 1400,
- "projectile_friction": 0.6, "beyond_fly_distance": 1500,
- "fly_growth_coefficient": 100, "fly_growth_max": 150000,
- "ball_catch_speed_min": 100, "sneak_modify": 150000}
-```
-
-| 字段 | 值 | 含义 |
-|---|---|---|
-| `Strength` | 3600 | 初速 |
-| `Gravity` | 1400 | 重力（比角色 980 更重，球下落快）|
-| `beyond_fly_distance` | 1500 | 超过此距离开始衰减 |
-| `fly_growth_coefficient` | 100 | 距离增长的系数 |
-| `ball_catch_speed_min` | 100 | 低于此速度不算命中 |
-
-**可以用这些参数预判抛物线落点**，配合 `DrawDebugTrajectory` 的逻辑
-（`PredictProjectilePath_ByTraceChannel`）做自动瞄准。
-
----
-
-## 八、待真机验证清单（已记录，等一次开机）
-
-| # | 项目 | 怎么测 | 预期 |
-|---|---|---|---|
-| 1 | 大世界丢球是哪个键 | 手柄逐个试 | 未知 |
-| 2 | 移动中丢球是否真不锁输入 | 按住前进连按丢球 5 次 | 5 次都成功 |
-| 3 | 静止丢球是否锁输入 | 站定连按丢球 5 次 | 只能成功 1-2 次 |
-| 4 | 最快连丢间隔 | 计时连丢 10 次 | 目标 250ms（1秒4球）|
-| 5 | 哪个技能能最快结束 ThrowBuff | 丢球后立刻按各技能 | 找到最短间隔 |
-| 6 | 空中丢球是否可连 | 跳跃中连按 | 可连 |
-| 7 | 骑乘丢球与步行丢球差异 | 两种状态各测 | 骑乘可能更快 |
-| 8 | 丢球是否需要瞄准 | 背对目标丢球 | 可能自动索敌 |
-
-**测法**：用 `ROCOM_DUMP_OPS` 抓 `WPST_AIMTHROWING` 状态的 Refresh/Remove 包，
-从时间戳直接量出每次投掷的真实间隔 —— 比肉眼看动画准得多。
-
-建议抓的 opcode：
-- `0x0133`（移动，判断 IsRunThrow）
-- 投掷状态同步包（需先 dump 全部 opcode 找出对应 id）
-
----
-
-## 九、实现计划（等标定后）
+## 五、最终参数（2026-12-06 实测）
 
 ```python
-# rkcctl/fast_throw.py（待真机标定后实现）
-class FastThrower:
-    def throw_burst(self, n=4, interval_ms=250):
-        # 前提：角色必须处于移动状态（IsRunThrow=true）
-        self.hold_forward(True)
-        for i in range(n):
-            self.press(THROW_KEY, 60)
-            self.sleep(interval_ms / 1000)
-        self.hold_forward(False)
+HOLD_MS   = 175    # RT 按住（须 >=160）
+GAP_MS    = 140    # RT 松手后到 B（实测 140~150 最稳）
+DASH_MS   = 25     # B 按住
+CYCLE_MS  = 390    # 两次 RT 起点间隔
+MIN_CYCLE = 380    # 硬下限
 ```
 
-关键参数 `interval_ms` 与 `THROW_KEY` **必须真机标定**，不能猜。
+实测周期中位 372ms，约 **2.6 发/秒**。
+
+### 周期对照
+
+| 周期 | 结果 |
+|---|---|
+| 390ms | 8/8 三轮（最优） |
+| 370ms | 6/8 ~ 8/8（波动） |
+| 340ms | 6/8 |
+| 320ms | 2/8 ~ 6/8（不可用） |
+
+**390ms 是稳定最优点，但不是 100%**——手柄转换层（XInput → WeGame → 键盘）
+有抖动，比不上真实鼠标宏的精度。
+
+---
+
+## 六、踩过的两个大坑
+
+### 坑 1：用 `grep` 数 dump 文件判成功率
+
+`/tmp/*.dump` 是**异步追加写**的，有延迟和丢失。同一轮实测对比：
+
+    /api/debug/opcodes   BEGIN +9/10   ✓
+    grep -c dump         +0            ✗
+
+曾据此误判「B 键无效」「END 恒为 0」「600ms 以下全灭」，全部不成立。
+**判据必须用 `GET /api/debug/opcodes` 的 `0x0200` c2s 计数。**
+
+### 坑 2：SendInput 鼠标注入无效
+
+试过 `SendInput` / `mouse_event` 发真实鼠标事件（想复刻鼠标宏）：
+
+    A) 鼠标左键点击 200ms:  0x0200 +0    ✗
+    B) 手柄 RT 80ms:        0x0200 +1    ✓
+
+同时在 `ClientToScreen` 设光标到 (656,867) 后，`GetCursorPos` 读回 (655,918)——
+游戏每帧强制锁光标（`ClipCursor` 返回窗口区域）。
+**合成鼠标事件被游戏屏蔽，手柄是唯一可行通道。**
+
+---
+
+## 七、协议时序（供抓包核对）
+
+每发固定 4 个包：
+
+    c2s 0x0200  BEGIN_THROW_REQ  len=40   {throw_type,gid,throw_id,item_conf_id,...}
+    s2c 0x0201  BEGIN_THROW_RSP  len=22   ret_code=0
+    c2s 0x0202  END_THROW_REQ    len=88   含落点/目标参数
+    s2c 0x0203  END_THROW_RSP    len=22
+
+- `throw_id` 从 544 起单调递增，连续无缺号 = 每发都成功
+- `item_conf_id` = 球种。实测 100274 = 调温球（`BAG_ITEM_CONF`）
+- 没实际捕获时不会出现 `0x0206 PROCESS_THROW_REQ`
+
+选球包（手柄 DPadRight → E）：
+
+    c2s 0x0204  ZONE_CHANGE_SELECTED_THROW_ITEM_REQ  len=24
+        field1 { field1=2, field2=100274 }   选中物品
+        field2 = 37                          剩余数量
+
+---
+
+## 八、使用方法
+
+```python
+from rkcctl.pad_throw import PadThrower
+
+pt = PadThrower(account="UID:436266821")
+pt.burst(8)          # 自动选球 -> 连丢 8 球 -> 用 API 计数检测丢包
+```
+
+返回 `{sent, accepted, dropped, cycles}`。有丢弃时自动告警，
+提示检查 `GAP_MS` 或 `CYCLE_MS`。
+
+命令行测试：
+
+```bash
+python -m rkcctl.pad_throw 8
+```
+
+---
+
+## 九、与其他文档的关系
+
+| 文档 | 内容 |
+|---|---|
+| `AUDIT_PLAYBACK.md` 23.4 | 手柄映射权威表（本文键位的来源） |
+| `GAME_MECHANICS.md` | 移动速度/体力，判断球的有效距离 |
+| `CALIBRATION_TODO.md` | C 组「快速丢球」项目，本文完成后可划掉 |
+
+本文取代 `FAST_THROW.md` 旧版的「六、推断出的操作手法（待验证）」
+与「八、待真机验证清单」——那些已全部实测完成。
