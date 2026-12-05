@@ -61,6 +61,17 @@ export const getTeams = () => getJSON('/api/teams?' + buildQuery())
 // 形如 {sceneResId,sceneName,x,y,z,u,v,stop,ts};u,v 仅当该场景有底图时存在。
 export const getPosition = () => getJSON('/api/position?' + buildQuery(), null)
 
+// getPlayerState 返回角色完整状态,即脚本接口 /api/script/player_state 的同一份数据:
+//   {uiState,uiReason,heartbeatMs,online,sceneResId,sceneName,layerId,x,y,z,u,v,heading,ageMs,
+//    moveMode,moveModeName,stop,speed,speedX,speedY,riding,moving,flying,swimming,climbing,
+//    spurting,staminaDrain,staminaOk,staminaCur,staminaMax,staminaRatio,staminaLow,staminaCritical,
+//    inBattle,battleId,battleCfgId,battleMode,battleRound,battleChess,nearbyThreats}
+// acc 是别的账号时不能用 buildQuery——它最后总会把 account 覆盖回当前账号,
+// 角色页要同时看多个号,故这里自己拼查询串。acc 为空则走后端回退(当前/最近活跃)。
+export const getPlayerState = (acc) => getJSON('/api/script/player_state' + (acc
+  ? '?account=' + encodeURIComponent(acc)
+  : '?' + buildQuery()))
+
 // —— 全局固定数据(不随账号变化)——
 
 export const getMedals = () => getJSON('/api/medals')
@@ -81,6 +92,13 @@ export const getAccounts = () => getJSON('/api/accounts')
 // getPois 返回某场景(scene_res_cfg_id)的大地图 POI 图层:
 //   {kinds:[{k,n,icon,on,num}], pois:[{k,u,v,n}]}——u,v 是底图归一化坐标(后端已投影,同玩家位置)。
 // 场景无底图时两者皆空。
+
+// 静态采集点全集 + 采集状态(后端按 AOI 实测推断)
+export const getGatherPoints = (params) => getJSON('/api/script/gather_points?' + buildQuery(params))
+
+// 地图自定义标记按类型分组(玩家在地图上标的点, 来自 0x0277)
+export const getMarkGroups = (params) => getJSON('/api/script/mark_groups?' + buildQuery(params))
+
 export const getPois = (res) => getJSON('/api/pois?res=' + res, { kinds: [], pois: [] })
 
 // getWildPets 返回当前账号最近一次野生宠物标记(异色/炫彩、污染、满声音):

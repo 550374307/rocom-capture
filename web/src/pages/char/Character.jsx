@@ -1,0 +1,281 @@
+import React, { useContext, useEffect, useState } from 'react'
+import { getAccounts, getPlayerState } from '../../api'
+import { AccountContext, AccountSwitchContext } from '../../context'
+
+// 角色页(二开新增)。
+//
+// 抓包机是常驻进程,角色状态早被 pipeline 一直在维护;这个页面只做一件事——
+// 把 /api/script/player_state 的快照摆出来。**页面自己不做任何判定**:在不在线、
+// 在大世界还是在背包、步行还是飞行,全部由服务端从协议包推出来。于是人看到的和
+// 脚本调接口拿到的是同一份数据,不会出现「页面说在大世界、脚本说在背包」两套口径。
+//
+// 刷新:2s 轮询。状态本身是「包到达」驱动的,刷得比 2s 更快只是让数字抖得更欢;
+// 标签页切到后台时跳过这一轮,回到前台下一轮立刻补上。
+
+// 轮询间隔(ms): 默认 500ms(状态本身是包到达驱动, 快一点更跟手), 可在页面上调, 存 localStorage。
+const POLL_KEY = 'char.pollMs'
+const POLL_DEFAULT = 500
+const POLL_OPTIONS = [200, 500, 1000, 2000, 5000]
+const loadPoll = () => {
+  try {
+    const v = Number(localStorage.getItem(POLL_KEY))
+    return Number.isFinite(v) && v >= 100 ? v : POLL_DEFAULT
+  } catch { return POLL_DEFAULT }
+}
+
+// 移动模式:服务端给的是协议枚举名(moveModeName,见 api_script_player_state.go),
+// 这里只做翻译,不重新推导。表里没有的名字(协议新增枚举)原样显示,不假装认识。
+const MOVE_CN = {
+  STATIC: '静止',
+  MOVE: '步行',
+  SPURT: '冲刺',
+  FLY_UP: '飞行·上升',
+  FLY_DOWN: '飞行·下降',
+  FLY_GLIDING: '飞行·滑翔',
+  FLY_STATIC: '飞行·悬停',
+  SWIM: '游泳',
+  CLIMB: '攀爬',
+}
+
+// 界面状态(服务端 api_script_state.go 的定义)。
+const UI_CN = { world: '大世界', map: '地图', bag: '背包', pet_team: '精灵编队', menu: '主菜单', unknown: '未知' }
+
+// 上一次成功拿到的快照:切回本页时先拿它铺一屏,不必空等一轮网络。
+let lastStates = {}
+let lastAt = 0
+
+// num 取数并格式化;字段缺失(omitempty)或快照全零时给破折号,不把 0 当成真实读数。
+const num = (x, digits) => (typeof x === 'number' && isFinite(x) ? x.toFixed(digits) : '—')
+
+// fmtAgo 把「多久以前」写成短串。<=0 表示这个信号从未出现过(服务刚起 / 客户端没连)。
+function fmtAgo(ms) {
+  if (!ms || ms <= 0) return '—'
+  if (ms < 1000) return ms + 'ms'
+  if (ms < 60000) return (ms / 1000).toFixed(1) + 's'
+  return Math.round(ms / 60000) + 'min'
+}
+
+const pct = (r) => (typeof r === 'number' && isFinite(r) ? (r * 100).toFixed(1) + '%' : '—')
+
+// Dot 在线小圆点。on 取服务端判定的 online(位置包新鲜 或 心跳新鲜),不是前端猜的。
+function Dot({ on }) {
+  return <span className={'char-dot' + (on ? ' on' : '')} aria-hidden="true" />
+}
+
+// KV 一行「标签 + 值」。hint 落到 title(悬停看解释),不占版面。
+function KV({ k, v, hint }) {
+  return (
+    <div className="char-kv" title={hint || undefined}>
+      <span className="char-k">{k}</span>
+      <span className="char-v">{v}</span>
+    </div>
+  )
+}
+
+// Card 一块分组卡片;extra 是标题右侧的灰字补充。
+function Card({ title, extra, children }) {
+  return (
+    <section className="char-card">
+      <div className="char-card-t">{title}{extra ? <span className="char-card-x">{extra}</span> : null}</div>
+      <div className="char-card-b">{children}</div>
+    </section>
+  )
+}
+
+// Tag 状态小标签;kind: '' 普通 / on 活动 / ok 正常 / warn 注意 / bad 危险。
+function Tag({ on, kind, children }) {
+  return <span className={'char-tag' + (on ? '' : ' off') + (kind ? ' ' + kind : '')}>{children}</span>
+}
+
+// CharDetail 单个账号的状态面板。所有字段都来自 player_state,不在这边二次判断。
+function CharDetail({ st }) {
+  // 服务刚启动 / 客户端还没连时,后端回的是一份全零快照(uiState=unknown、heartbeatMs=0、
+  // 无场景名)。这时的坐标/速度/朝向都是「没有」而不是「是 0」,统一换成破折号。
+  const blank = !st.heartbeatMs && !st.ageMs && !st.sceneName
+  const show = (s) => (blank ? '—' : s)
+  // 中文直接用服务端算好的 moveModeLabel: 前端再翻译一遍必然与后端不一致
+  // (历史上 SPURT 在一处叫「冲刺」、另一处叫「跑步」就是这么来的)。
+  // moveModeName 只用来看协议原值, 不参与显示。
+  const mode = st.moveModeLabel || MOVE_CN[st.moveModeName] || st.moveModeName || '未知'
+  const hasUV = st.u != null || st.v != null
+  const ratio = st.staminaOk && typeof st.staminaRatio === 'number' ? st.staminaRatio : null
+  const barCls = ratio == null ? '' : st.staminaCritical ? ' crit' : st.staminaLow ? ' low' : ''
+
+  return (
+    <div className="char-grid">
+      <Card title="连接" extra={st.account || ''}>
+        <KV k="在线" v={<span className="char-inline"><Dot on={st.online} />{st.online ? '在线' : '离线'}</span>}
+          hint="位置包 15s 内新鲜,或心跳 30s 内新鲜 —— 服务端判定,页面不重算" />
+        <KV k="心跳" v={fmtAgo(st.heartbeatMs)} hint="距最后一次心跳包(op 425/426);退到主菜单后心跳停止" />
+        <KV k="位置包" v={fmtAgo(st.ageMs)} hint="距最后一次位置包(0x0133);角色静止时客户端不发包,可达十几秒" />
+        <KV k="界面" v={UI_CN[st.uiState] || st.uiState || '未知'} hint={st.uiReason || '由心跳 + 界面专属包判定'} />
+      </Card>
+
+      <Card title="场景与坐标" extra={st.layerId ? '分层 ' + st.layerId : ''}>
+        <KV k="场景" v={st.sceneName || '—'} hint={st.sceneResId ? 'sceneResId ' + st.sceneResId : '尚未抓到场景包'} />
+        <KV k="X / Y / Z" v={show([st.x, st.y, st.z].join(' / '))} hint="世界坐标" />
+        <KV k="U / V" v={hasUV ? pct(st.u) + ' / ' + pct(st.v) : '—'}
+          hint={hasUV ? '底图归一化坐标(0-1),脚本可直接当像素比例用' : '该场景没有底图,或还没抓到底图标定'} />
+        <KV k="朝向" v={show(num(st.heading, 1) + '°')} hint="朝向(度)" />
+      </Card>
+
+      <Card title="移动" extra={'协议 moveMode ' + (st.moveMode || 0)}>
+        <KV k="模式" v={st.riding ? '乘骑·' + mode : mode} hint={st.moveModeName || '尚无位置包'} />
+        <KV k="速度" v={show(num(st.speed, 2))}
+          hint="世界速度向量的模长(speedX / speedY 的合速度);服务端未给单位,原样呈现" />
+        <KV k="分速" v={show(num(st.speedX, 2) + ' / ' + num(st.speedY, 2))} hint="speedX / speedY" />
+        <div className="char-tags">
+          <Tag on={st.moving}>移动中</Tag>
+          <Tag on={st.stop}>静止</Tag>
+          <Tag on={st.riding}>乘骑</Tag>
+          <Tag on={st.flying}>飞行</Tag>
+          <Tag on={st.swimming}>游泳</Tag>
+          <Tag on={st.climbing}>攀爬</Tag>
+          <Tag on={st.spurting}>冲刺</Tag>
+          <Tag on={st.staminaDrain} kind={st.staminaDrain ? 'warn' : ''}>{st.staminaDrain ? '消耗体力' : '不耗体力'}</Tag>
+        </div>
+      </Card>
+
+      <Card title="体力" extra={st.staminaOk ? '' : '尚未抓到体力包'}>
+        {st.staminaOk ? (
+          <>
+            <div className="char-bar">
+              <div className={'char-bar-fill' + barCls} style={{ width: Math.max(0, Math.min(100, (ratio || 0) * 100)) + '%' }} />
+            </div>
+            <KV k="数值" v={st.staminaCur + ' / ' + st.staminaMax} hint="cur / max,来自 0x035f / 0x1426 / 0x142f" />
+            <KV k="比例" v={pct(ratio)} />
+            <div className="char-tags">
+              <Tag on={st.staminaLow} kind={st.staminaLow ? 'warn' : ''}>低于 25%</Tag>
+              <Tag on={st.staminaCritical} kind={st.staminaCritical ? 'bad' : ''}>低于 10%</Tag>
+            </div>
+          </>
+        ) : (
+          <div className="muted char-hint">飞一次或者进一次游戏,客户端就会下发体力包;之后这里常驻。</div>
+        )}
+      </Card>
+
+      <Card title="战斗">
+        <KV k="状态" v={<span className="char-inline"><Dot on={st.inBattle} />{st.inBattle ? '战斗中' : '空闲'}</span>} />
+        {st.inBattle ? (
+          <>
+            <KV k="战斗" v={'#' + (st.battleId || '?')} />
+            <KV k="模式" v={st.battleChess ? '战棋' : '普通' + (st.battleMode ? ' (mode ' + st.battleMode + ')' : '')} />
+            <KV k="回合" v={st.battleRound || '—'} />
+            <KV k="配置" v={st.battleCfgId || '—'} />
+          </>
+        ) : null}
+      </Card>
+
+      {st.nearbyThreats && st.nearbyThreats.length ? (
+        <Card title="附近" extra={'抓包 AOI · ' + st.nearbyThreats.length + ' 个'}>
+          <div className="char-threats">
+            {st.nearbyThreats.map((t) => (
+              <div key={t.id} className="char-threat">
+                <span>
+                  {t.name || '宠#' + t.id}
+                  {t.shiny ? <span className="char-tag warn char-shiny">异色</span> : null}
+                </span>
+                <span className="muted">Lv.{t.level || '?'}{t.dist > 0 ? ' · ' + t.dist + ' 单位' : ''}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+    </div>
+  )
+}
+
+export default function Character() {
+  const [pollMs, setPollMs] = useState(() => loadPoll())
+  const account = useContext(AccountContext)
+  const switchAccount = useContext(AccountSwitchContext)
+  const [accts, setAccts] = useState([])
+  const [states, setStates] = useState(lastStates)
+  const [err, setErr] = useState('')
+  const [updatedAt, setUpdatedAt] = useState(lastAt)
+
+  // 账号列表:抓包机把见过的账号都收在 /api/accounts,页面按它逐个轮询。
+  useEffect(() => {
+    getAccounts().then((l) => setAccts(l || [])).catch((e) => setErr(String(e)))
+  }, [])
+
+  // 轮询一次拉**所有**账号:多开是常态(这台机上就有四个),要点开一个才知道谁在线太别扭。
+  // 每个响应不到 1KB,2s 一轮对局域网没压力;单个账号失败只影响它自己那一格,不中断整轮。
+  useEffect(() => {
+    if (!accts.length) return
+    let stopped = false
+    const load = () => {
+      Promise.all(accts.map((a) => getPlayerState(a.account)
+        .then((s) => [a.account, s])
+        .catch(() => [a.account, null])))
+        .then((pairs) => {
+          if (stopped) return
+          const m = {}
+          for (const [k, s] of pairs) if (s) m[k] = s
+          lastStates = m
+          lastAt = Date.now()
+          setStates(m)
+          setUpdatedAt(lastAt)
+          setErr('')
+        })
+        .catch((e) => { if (!stopped) setErr(String(e)) })
+    }
+    load()
+    const id = setInterval(() => { if (document.visibilityState !== 'hidden') load() }, pollMs)
+    return () => { stopped = true; clearInterval(id) }
+    // pollMs 必须在依赖里: 否则页脚切换轮询间隔时 setInterval 不会重建,
+    // 选的 200ms 要等到账号列表变化才生效, 看起来像「切了没用」。
+  }, [accts, pollMs])
+
+  // 昵称与 UID 跟顶栏那只眼睛同一套规矩(这页常被截图)。开关记在 localStorage,
+  // 顶栏改它不会让本页重挂,故每次渲染现读一次——2s 一轮本就重渲染。
+  const reveal = typeof localStorage !== 'undefined' && localStorage.getItem('accountReveal') === '1'
+  const st = states[account] || (account ? null : Object.values(states)[0]) || null
+
+  return (
+    <div className="char-page">
+      <div className="char-head">
+        <div className="char-title">角色<span className="muted">抓包实时状态</span></div>
+        <div className="char-meta muted">
+          {updatedAt ? '更新于 ' + new Date(updatedAt).toLocaleTimeString() + ' · ' : '等待首次数据 · '}
+          每
+          <select
+            className="char-poll-sel"
+            value={pollMs}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setPollMs(v)
+              try { localStorage.setItem(POLL_KEY, String(v)) } catch {}
+            }}>
+            {POLL_OPTIONS.map((v) => <option key={v} value={v}>{(v / 1000).toFixed(v >= 1000 ? v / 1000 : 1)}s</option>)}
+          </select>
+          轮询
+        </div>
+      </div>
+
+      {err ? <div className="char-err">{err}</div> : null}
+
+      <div className="char-accts">
+        {accts.map((a, i) => {
+          const s = states[a.account]
+          return (
+            <button key={a.account}
+              className={'char-acct' + (a.account === account ? ' on' : '')}
+              onClick={() => switchAccount(a.account)}
+              title={reveal ? a.account : '账号 ' + (i + 1)}>
+              <Dot on={!!(s && s.online)} />
+              <span className="char-acct-name">{reveal ? a.name : '账号 ' + (i + 1)}</span>
+              {reveal ? <span className="char-acct-uid">UID:{a.account.replace(/^UID:/, '')}</span> : null}
+            </button>
+          )
+        })}
+      </div>
+
+      {!st ? (
+        <div className="empty">还没有这个账号的状态。等客户端连上抓包机(或者进一次游戏),这里就有数。</div>
+      ) : (
+        <CharDetail st={st} />
+      )}
+    </div>
+  )
+}

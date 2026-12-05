@@ -195,6 +195,29 @@ CREATE TABLE IF NOT EXISTS star_zone (
   PRIMARY KEY(account, camp, npc_id)
 );
 
+-- === 静态采集点状态(二开新增) ===
+-- wiki_poi.json 的 wt_gather 点位坐标固定, 状态按账号记录。
+-- 与 star_state 同思路: 收到实体=未采集, 走进判定圈无实体=已采集。
+-- position_snapshot: 角色最后位置快照, 供服务重启后回显(客户端静止时不发 0x0133)。
+CREATE TABLE IF NOT EXISTS position_snapshot(
+-- account 主键, 每账号一行(只留最新)
+account TEXT PRIMARY KEY,
+-- payload 是 pipeline 产出的位置 map 的 JSON, 字段随解析演进, 不建列
+payload TEXT NOT NULL,
+updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gather_point_state (
+  account TEXT NOT NULL,
+  scene_res_id INTEGER NOT NULL,
+  cfg_id INTEGER,
+  x INTEGER NOT NULL,
+  y INTEGER NOT NULL,
+  state INTEGER,
+  updated_at INTEGER,
+  PRIMARY KEY(account, scene_res_id, x, y)
+);
+CREATE INDEX IF NOT EXISTS idx_gps_account ON gather_point_state(account, scene_res_id);
+
 -- 稀兽花种(实时地图页的花种图层,见 docs/map.md 8)。一行 = 大世界上当前开着的一朵花:
 -- 描述列(cfg_id/star/petbase/content_id/end_ts…)来自花种列表(0x0375),检测列(state/glass)
 -- 来自逐朵查询(0x0338),两边各写各的。obj_id 是花实体的对象 id,**超出 int64 范围**故存 TEXT;

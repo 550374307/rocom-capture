@@ -10,6 +10,7 @@ import MapPage from './pages/map/MapPage'
 import EggList from './pages/eggs/EggList'
 import Battles from './pages/battles/Battles'
 import Bag from './pages/bag/Bag'
+import Character from './pages/char/Character'
 import { probePets } from './pets'
 // 样式按「基础 → 壳 → 共用面板/部件 → 各页」顺序引入(同名选择器的层叠顺序有意义)。
 import './styles/base.css'
@@ -28,6 +29,7 @@ import './styles/terrain3d.css'
 import './styles/bag.css'
 import './styles/gather.css'
 import './styles/explore.css'
+import './styles/char.css'
 
 // 页面打开时探一次本机桌宠(色卡据此决定唤起桌宠预览还是跳 rkpet,见 pets.js)。
 probePets()
@@ -52,6 +54,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="map" element={<MapPage />} />
           <Route path="battles" element={<Battles />} />
           <Route path="bag" element={<Bag />} />
+          <Route path="char" element={<Character />} />
         </Route>
       </Routes>
       </Boundary>

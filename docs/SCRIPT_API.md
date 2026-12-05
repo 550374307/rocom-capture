@@ -424,3 +424,399 @@ while True:
     # ... 正常跑图逻辑
     time.sleep(0.2)
 ```
+# 补充接口（v2，2026-12-06 补全）
+
+> 本节补齐上面未覆盖的 14 个脚本接口。全部为 `GET`，全部只读。
+
+## 关于请求频率（重要）
+
+**服务端目前没有任何限流机制。** 没有令牌桶、没有 429、没有并发上限。
+
+这既是优点也是风险：
+
+```
+✅ 优点: 脚本可以按需高速轮询，不会被拒
+✅ 数据全在内存/本地 SQLite，单次响应通常 < 2KB
+⚠️ 风险: 无保护。脚本写死循环会打满 CPU，影响抓包实时性
+```
+
+**实测数据**：
+
+| 指标 | 数值 |
+|---|---|
+| 单次响应大小 | 0.3 ~ 3 KB |
+| 常规轮询（前端默认） | 500 ms |
+| 已验证可用最快 | 100 ms |
+| 单次响应耗时 | < 5 ms（局域网） |
+
+**建议频率**：
+
+| 场景 | 建议间隔 | 说明 |
+|---|---|---|
+| 角色状态跟踪 | 200 ~ 500 ms | 与前端轮询同量级 |
+| 跑图导航 | 100 ~ 300 ms | 需要及时修正方向 |
+| 采集点扫描 | 1 ~ 2 s | 数据变化慢，不必高频 |
+| 静态配置查询（克制表/技能） | 一次性缓存 | 内容不变，缓存即可 |
+
+**并发建议**：所有 `/api/script/*` 接口共享同一个 SQLite 读连接池，
+并发请求会排队。**建议串行调用**，不要开多线程狂打。
+
+**如果发现服务变慢**：先看 `journalctl -u rocom-capture -n 50`，
+若出现 `[HB]` 日志堆积，说明高频查询挤占了抓包线程，应降低轮询频率。
+
+---
+
+## 10. 角色完整状态 `player_state`
+
+```
+GET /api/script/player_state?account=UID:xxx
+```
+
+一次拿全角色状态，**45 个字段**。是自动化脚本最该用的接口。
+
+```json
+{
+  "account": "UID:436266821",
+  "hasData": true,
+  "hasPosition": true,
+  "sceneSource": "position",
+  "uiState": "world",
+  "uiReason": "",
+  "online": true,
+  "heartbeatMs": 1204,
+  "sceneResId": 10003,
+  "sceneName": "卡洛西亚大陆",
+  "layerId": 0,
+  "x": 442346, "y": 667989, "z": 1265,
+  "u": 0.3342, "v": 0.6372,
+  "heading": -123.8,
+  "ageMs": 120,
+  "moveMode": 6,
+  "moveModeName": "FLY_GLIDING",
+  "moveModeLabel": "飞行·滑翔",
+  "stop": false,
+  "speed": 740.5,
+  "speedX": 730.1, "speedY": 124.4,
+  "riding": true,
+  "moving": true,
+  "flying": true,
+  "swimming": false,
+  "climbing": false,
+  "spurting": false,
+  "staminaDrain": false,
+  "staminaOk": true,
+  "staminaCur": 2100,
+  "staminaMax": 2100,
+  "staminaRatio": 1.0,
+  "staminaLow": false,
+  "staminaCritical": false,
+  "inBattle": false,
+  "battleId": 0,
+  "battleCfgId": 0,
+  "battleMode": 0,
+  "battleRound": 0,
+  "battleChess": false,
+  "nearbyThreats": 0
+}
+```
+
+**关键字段说明**：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `moveMode` | int | SceneMoveType 枚举（见下） |
+| `moveModeName` | string | 英文名，如 `FLY_GLIDING` |
+| `moveModeLabel` | string | 中文标签，如 `飞行·滑翔`、`乘骑·冲刺` |
+| `riding` | bool | 是否乘骑（**200ms 窗口判定**，见注意事项） |
+| `moving` | bool | 是否在动（速度 > 30 cm/s 或非静止模式） |
+| `flying` | bool | `moveMode ∈ {4,5,6,7}` |
+| `swimming` | bool | `moveMode ∈ {8,9,10}` |
+| `climbing` | bool | `moveMode ∈ {11,12,13,14}` |
+| `spurting` | bool | 冲刺且未乘骑 |
+| `staminaOk` | bool | 是否已抓到体力包（**false 时体力字段全部无效**） |
+
+**`moveMode` 枚举**（来自 `all.pb` 的 `SceneMoveType`）：
+
+```
+0  NONE              未知
+1  GROUND_STATIC     地面静止
+2  GROUND_MOVE       地面移动
+3  GROUND_SPURT      地面冲刺（也可能表示坠落，看 z 速度）
+4  FLY_UP            飞行·上升
+5  FLY_DOWN          飞行·下降
+6  FLY_GLIDING       飞行·滑翔
+7  FLY_STATIC        飞行·悬停
+8  SWIM_MOVE         游泳
+9  SWIM_SPURT        游泳冲刺
+10 SWIM_STATIC       游泳静止
+11 CLIMB_STATIC      攀爬静止
+12 CLIMB_MOVE        攀爬移动
+13 CLIMB_JUMP        攀爬跳跃
+14 CLIMB_WATER_JUMP  涉水攀爬
+100 RUNNING           跑步（**自定义值**，协议里没有）
+```
+
+**注意 `moveMode=100` 是后端按速度推断的自定义档**：
+地面时速度 250~530 cm/s 判为跑步，530+ 判为冲刺。
+
+**乘骑判定的坑**：
+
+```
+riding 不是直接读单帧 ride_move 字段，而是 200ms 窗口。
+原因: 同一次操作产生的一对包(true/false)常在 5ms 内先后到达，
+      单帧采样会随机落在 false 上。
+实测: 客户端是事件驱动，静止期间完全不发包，所以 200ms 足够。
+```
+
+---
+
+## 11. 多账号列表 `characters`
+
+```
+GET /api/script/characters
+```
+
+一次拿全部账号的状态（每个账号的主体与 `player_state` 完全同源）。
+
+```json
+[
+  { "account": "UID:436266821", "hasData": true, "online": true, ... },
+  { "account": "UID:3620757",   "hasData": true, "online": false, ... }
+]
+```
+
+**用于多开场景**：一次请求拿全，不必逐个账号轮询。
+
+---
+
+## 12. 界面状态 `ui_state`
+
+```
+GET /api/script/ui_state?account=UID:xxx
+```
+
+判断当前在哪个界面，**按键前必须查**（同一手柄键在不同界面含义不同）。
+
+```json
+{
+  "account": "UID:436266821",
+  "state": "world",
+  "reason": "",
+  "heartbeatMs": 1204,
+  "ageMs": 120,
+  "signals": { "hasPos": true, "moving": true, "inBattle": false }
+}
+```
+
+**`state` 取值**：
+
+| 值 | 含义 | 判据 |
+|---|---|---|
+| `world` | 大世界 | 有心跳 + 有位置 + 在动 |
+| `menu` | 菜单/地图 | 有心跳但长时间无位置包 |
+| `battle` | 战斗中 | `inBattle == true` |
+| `unknown` | 无法判定 | 服务刚启动或客户端未连接 |
+
+---
+
+## 13. 体力 `stamina`
+
+```
+GET /api/script/stamina?account=UID:xxx
+```
+
+```json
+{
+  "ok": true,
+  "cur": 2100,
+  "max": 2100,
+  "ratio": 1.0,
+  "low": false,
+  "critical": false,
+  "draining": false,
+  "ageMs": 350
+}
+```
+
+**注意**：体力是**请求驱动**的（客户端按需询问服务器），不是持续推送。
+`ok: false` 表示还没抓到体力包，此时 `cur/max/ratio` 全部无效。
+
+---
+
+## 14. 采集点 `gather_points`（服务端维护状态）
+
+```
+GET /api/script/gather_points?account=&res=10003&near=1&state=1&limit=50
+```
+
+| 参数 | 说明 |
+|---|---|
+| `res` | 场景 res ID（10003 = 卡洛西亚大陆） |
+| `near=1` | 只返回角色附近的点 |
+| `state` | 过滤状态：`1`=未采集，`2`=已采集 |
+| `limit` | 返回条数上限 |
+
+```json
+{
+  "total": 3932,
+  "unpicked": 3201,
+  "collected": 731,
+  "unknown": 0,
+  "returned": 50,
+  "groups": [
+    { "name": "黄石榴石", "icon": "gather_100675.webp", "total": 320, "unpicked": 280 }
+  ],
+  "points": [
+    { "x": 442100, "y": 668200, "z": 1200,
+      "u": 0.3341, "v": 0.6373,
+      "name": "黄石榴石", "icon": "gather_100675.webp",
+      "state": 1, "distMeters": 42.5, "priority": 100 }
+  ]
+}
+```
+
+**`state` 语义**：
+
+| 值 | 含义 | 依据 |
+|---|---|---|
+| 0 | 未知 | AOI 未下发过该点，无法判断 |
+| 1 | 未采集 | 该点当前活跃 |
+| 2 | 已采集 | 该点从 AOI 消失或发过采集包 |
+
+---
+
+## 15. 采集事件流 `gather_events`
+
+```
+GET /api/script/gather_events?account=UID:xxx
+```
+
+最近 20 条采集事件（环形缓冲），用于「刚采了什么」的即时反馈。
+
+```json
+[
+  { "ts": 1796497068694, "opcode": "0x15b8", "name": "黄石榴石",
+    "x": 442100, "y": 668200, "hex": "0a03..." }
+]
+```
+
+---
+
+## 16. 附近采集实体 `entities`
+
+```
+GET /api/script/entities?account=&radius=50&x=&y=
+```
+
+与 `gather_points` 的区别：
+
+| 接口 | 数据来源 | 含义 |
+|---|---|---|
+| `gather_points` | **静态配置** `wiki_poi.json` | 所有已知采集点（3932 个） |
+| `entities` | **实时抓包 AOI** | 当前场景真实存在的采集实体 |
+
+---
+
+## 17. 地图标记分组 `mark_groups`
+
+```
+GET /api/script/mark_groups?account=UID:xxx&scene=10003
+```
+
+玩家在地图上自定义的标记，按类型分组（任务标记/头目标记/自定义标记）。
+
+```json
+[
+  { "type": 0, "label": "任务", "total": 12, "track": true },
+  { "type": 1, "label": "头目", "total": 5,  "track": false }
+]
+```
+
+---
+
+## 18. 地图标记点 `marks`
+
+```
+GET /api/script/marks?account=UID:xxx&near=1
+```
+
+比 `mark_groups` 更细，返回具体坐标。
+
+---
+
+## 19. 传送点 `teleports`
+
+```
+GET /api/script/teleports?account=UID:xxx
+```
+
+已解锁的魔力之源/庇护所等传送点。
+
+---
+
+## 20. 魔力之源解锁 `mana_unlocked`
+
+```
+GET /api/script/mana_unlocked?account=UID:xxx&res=10003
+```
+
+与服务端内存一致；服务刚重启时会从库恢复。
+
+---
+
+## 21. 传送结果 `teleport_result`
+
+```
+GET /api/script/teleport_result?account=UID:xxx
+```
+
+最近一次传送的结果（`ret_code == 0` 表示成功）。
+
+---
+
+## 22. 地图分块 `mapblocks`
+
+```
+GET /api/script/mapblocks?account=UID:xxx
+```
+
+已解锁的地图区块（用于判断哪些区域可去）。
+
+---
+
+## 23. 探索进度 `progress`
+
+```
+GET /api/script/progress?account=UID:xxx
+GET /api/script/progress/check?account=&kind=gather&name=黑晶琉璃
+```
+
+`progress` 返回各区域收集进度；`progress/check` 查单一项是否已收集。
+
+---
+
+## 接口完整清单（20 个）
+
+| # | 路径 | 用途 | 响应大小 |
+|---|---|---|---|
+| 1 | `/api/script/position` | 当前位置 | ~1 KB |
+| 2 | `/api/script/wildpets` | 附近野生宠物 | ~2 KB |
+| 3 | `/api/script/snapshot` | 一次拿全 | ~3 KB |
+| 4 | `/api/script/route` | 跑图路线 | ~2 KB |
+| 5 | `/api/script/battle` | 战斗实时状态 | ~1 KB |
+| 6 | `/api/script/gathers` | 采集点（静态） | ~2 KB |
+| 7 | `/api/script/gather_points` | 采集点（含状态） | ~3 KB |
+| 8 | `/api/script/gather_events` | 采集事件流 | ~2 KB |
+| 9 | `/api/script/entities` | 附近采集实体 | ~1 KB |
+| 10 | `/api/script/player_state` | **角色完整状态** | ~2 KB |
+| 11 | `/api/script/characters` | 多账号列表 | ~2 KB/账号 |
+| 12 | `/api/script/ui_state` | 界面状态 | ~0.5 KB |
+| 13 | `/api/script/stamina` | 体力 | ~0.3 KB |
+| 14 | `/api/script/mark_groups` | 标记分组 | ~0.5 KB |
+| 15 | `/api/script/marks` | 标记点 | ~1 KB |
+| 16 | `/api/script/teleports` | 传送点 | ~1 KB |
+| 17 | `/api/script/mana_unlocked` | 魔力之源解锁 | ~0.5 KB |
+| 18 | `/api/script/teleport_result` | 传送结果 | ~0.3 KB |
+| 19 | `/api/script/mapblocks` | 地图分块 | ~0.5 KB |
+| 20 | `/api/script/progress` | 探索进度 | ~1 KB |
+

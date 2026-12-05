@@ -75,6 +75,16 @@ func (p *Pipeline) observeGathers(m capture.Message, acc string, body []byte, sn
 	if len(added) == 0 {
 		return
 	}
+	// 收到实体 => 该静态点未采集(见 gather_track.go 的状态推断)
+	if ct := p.gatherTrack(m.Session); ct != nil {
+		px, py := int32(0), int32(0)
+		if cs := p.conn(m.Session); cs != nil {
+			px, py = cs.pos.X, cs.pos.Y
+		}
+		for _, g := range added {
+			ct.markSeen(g.X, g.Y, px, py)
+		}
+	}
 	// 落库:采集点坐标累积成表,供自动采矿脚本查询(见 docs/SCRIPT_API.md)。
 	pts := make([]store.GatherPoint, 0, len(added))
 	for _, g := range added {

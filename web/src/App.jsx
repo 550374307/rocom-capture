@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { getAccounts, getCurrentAccount, setCurrentAccount, getIcons } from './api'
-import { AccountContext, IconsContext } from './context'
+import { AccountContext, AccountSwitchContext, IconsContext } from './context'
 import { BattleProvider } from './battle'
 import { useStoredFlag } from './hooks/useStoredState'
 import { Dropdown } from './components/dropdown'
@@ -9,6 +9,7 @@ import { dropBoxFilter } from './pages/pet-list/filters'
 
 const NAV = [
   { to: '/pets', label: '宠物列表', icon: '🐾' },
+  { to: '/char', label: '角色', icon: '🧭' },
   { to: '/events', label: '捕获事件', icon: '🔔' },
   { to: '/eggs', label: '精灵蛋', icon: '🥚' },
   { to: '/map', label: '实时地图', icon: '🗺️' },
@@ -87,6 +88,7 @@ export default function App() {
   ))
 
   return (
+    <AccountSwitchContext.Provider value={switchAccount}>
     <AccountContext.Provider value={account}>
       <BattleProvider account={account}>
       <IconsContext.Provider value={icons}>
@@ -119,5 +121,6 @@ export default function App() {
       </IconsContext.Provider>
       </BattleProvider>
     </AccountContext.Provider>
+    </AccountSwitchContext.Provider>
   )
 }

@@ -26,6 +26,15 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		p.observeStaminaChange(acc, m.AppBody)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpMapMarkOperateRsp:
 		p.observeMapMark(m, acc)
+	case m.Opcode == 0x15b7:
+		p.ge.note(acc, m, "c2s")
+		p.pushGatherEvents(acc)
+	case m.Opcode == 0x15b8:
+		p.ge.note(acc, m, "s2c")
+		p.pushGatherEvents(acc)
+	case m.Direction == gcp.S2C && m.Opcode == scene.OpWorldMapTeleportRsp:
+		code, ok := scene.ParseWorldMapTeleportRsp(m.AppBody)
+		p.tp.note(acc, uint32(m.Opcode), code, ok, len(m.AppBody))
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpTeleportNotify:
 		p.onTeleport(m, acc)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpPlayActsBatchNotify:
@@ -42,6 +51,9 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpPlayActsNotify:
 		p.onPlayActs(m, acc)
 		p.observeHome(m.Session, acc, m.AppBody)
+		// 采集物主通道: 0x0414 实测 6546 次/会话, 采集物实体全在这里下发。
+		// 早前只挂在 0x0413(OpPlayActsBatchNotify, 仅 146 次)上, 导致 gather_point 永不更新。
+		p.observeGathers(m, acc, m.AppBody, false)
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpNpcNextActReq:
 		p.onNpcInteract(m.Session, m.AppBody, m.Time)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpBattleFinishNotify:
@@ -181,6 +193,7 @@ func (p *Pipeline) onMove(m capture.Message, acc string) {
 	p.pushPos(acc, pos)
 	// 玩家走到哪,就把周围的星星判一遍(走近了却没实体 ⇒ 已收集;z 供洞穴层守卫)。
 	p.sweepStars(m.Session, acc, res, mr.Pos.X, mr.Pos.Y, mr.Pos.Z, m.Time)
+	p.sweepGathers(m.Session, acc, res, mr.Pos.X, mr.Pos.Y, mr.Pos.Z)
 	// 涂地:贴身安全带沿这一段路涂,再把「玩家 ↔ 此刻视野里每只野生宠」的走廊涂上
 	// (见 docs/map.md 7)。人一动,同样几只宠的走廊也会扫过新的一片,故每包都涂一次。
 	p.paintSeen(m.Session, acc, res, p.movePath(prev, mr))
@@ -277,16 +290,29 @@ func (p *Pipeline) buildPos(acc string, res, room int32, mr scene.MoveReq, t tim
 		// 前端要反过来把点击位置换算成世界坐标（路线编辑落点），
 		// 早前没有下发，前端只能拿 pos.x/pos.u 反解，那只在 ox=0 时才成立 ——
 		// 10003 实测 ox=306000 side=408000，反解出的 side 大 2.5 倍，落点偏 600 多米。
-		"ox":        p.db.MapOX(uint32(res)),
-		"oy":        p.db.MapOY(uint32(res)),
-		"side":      p.db.MapSide(uint32(res)),
-		"x":         mr.Pos.X,
-		"y":         mr.Pos.Y,
-		"z":         mr.Pos.Z,
-		"heading":   float64(mr.Yaw) / 10,
-		"moveMode":  mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
-		"speedX":    mr.Speed.X,
-		"speedY":    mr.Speed.Y, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
+		"ox":       p.db.MapOX(uint32(res)),
+		"oy":       p.db.MapOY(uint32(res)),
+		"side":     p.db.MapSide(uint32(res)),
+		"x":        mr.Pos.X,
+		"y":        mr.Pos.Y,
+		"z":        mr.Pos.Z,
+		"heading":  float64(mr.Yaw) / 10,
+		"moveMode": mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
+		// ride_move(field 18): 1=乘骑。实测乘骑巡航 750~1300cm/s, 与步行(120)不是一个量级,
+		// 故用它而不是速度来判「骑着坐骑」。
+		// 窗口判定: 骑乘期间 ride_move 会高频翻转, 单帧采样会误判(实测 1-2ms 翻一次)。
+		// 记下最近一次 true 的时刻, 2 秒内出现过即视为骑乘中。
+		"riding":   p.ridingActive(acc, mr.RideMove == 1, t),
+		"mateMode": mr.MateMoveMode,
+		// custom_mode(field 7): 飞行子模式。实测 f7=8 缓慢滑翔(z中位+40, 总速90),
+		// f7=6 高速下坠(体力耗尽后, z中位-125 可到-1407, 总速576)。
+		"customMode": mr.CustomMode,
+
+		"speedX": mr.Speed.X,
+		"speedY": mr.Speed.Y, // 朝向角(度),UE Yaw:0=世界+X(地图东/右),顺时针增
+		// speedZ: 垂直速度。飞行升降/坠落判定必需 —— 实测飞行时 z 在 +90/-90 间摆动,
+		// 体力耗尽下坠可到 -1407; 地面冲刺起跳时 +600。只看水平分量分不出这些。
+		"speedZ":    mr.Speed.Z,
 		"stop":      mr.StopMove,
 		"paintable": p.srv.Paintable(res), // 该场景能否涂地(见 docs/map.md 7),前端据此显示图层开关
 		"ts":        t.Unix(),
@@ -456,6 +482,13 @@ func (p *Pipeline) settleLayer(conn, acc string, t time.Time) {
 			cfg, _ = lastPos["sceneCfgId"].(int32)
 		}
 		upd["layer"], upd["sceneName"] = nil, p.sceneDisplayName(cs.res, cfg)
+	}
+	// 落库: 客户端静止时不再发 0x0133, 重启后靠这条快照回显位置/乘骑/朝向。
+	// 只存最新一条(按 account 覆盖), 写入失败不影响实时推送。
+	if p.st != nil && acc != "" {
+		if err := p.st.SavePosition(acc, lastPos); err != nil {
+			log.Printf("[position] 保存快照失败 %s: %v", acc, err)
+		}
 	}
 	if lastPos != nil { // 同步进缓存,页面加载(GET /api/position)也能带上分层
 		lastPos["layer"], lastPos["sceneName"] = upd["layer"], upd["sceneName"]

@@ -7,6 +7,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
@@ -35,12 +36,19 @@ type Pipeline struct {
 	// LOGIN_RSP 时解析 user_id 建映射。登录回包自身也带背包/队伍/奖牌快照,须先登记再归属。
 	// 从库中预热已知映射:配合会话密钥缓存,抓包服务重启后无需再等登录回包即可归属消息。
 	connAccount map[string]string
+	// ops: opcode 最后到达时间, 供脚本判定界面状态(背包/精灵编队/地图)
+	ops          *opSeen
+	tp           *teleportSeen
+	ge           *gatherSeen
+	gatherTracks map[string]*gatherTrack // 连接 -> 静态采集点扫描状态(见 gather_track.go)
+	gatherMu     sync.Mutex
+	lastOpFlush  int64 // 上次注入 opSeen 快照的时间(限频用)
 	// forceAcc 非空时,所有消息都归到这个账号(离线回放: pcap 常从会话中途开始,
 	// 没有登录包就无从归属,全靠它)。
-	forceAcc string
+	forceAcc   string
 	warnedSole bool // 是否已提示过「回退到唯一已知账号」
-	conns    map[string]*connState
-	accts    map[string]*acctState
+	conns      map[string]*connState
+	accts      map[string]*acctState
 }
 
 // connState 是单条 GCP 连接的实时地图状态。场景 res 与区域只在切场景/跨触发体时下发、
@@ -83,7 +91,11 @@ type acctState struct {
 	// wildOwnedSig: 上次推送野生宠物标记时「已收集的满声音进化链」摘要(见 voiceOwned),
 	// 宠物增减后对比它决定要不要重推。
 	wildOwnedSig string
-	lastPos      map[string]any // 最近推送的位置载荷(layerOnly 更新时合并回缓存)
+	// rideSeenAt: 最近一次收到 ride_move=true 的时刻(UnixMilli)。
+	// 实测 ride_move 会在骑乘期间高频 true/false 翻转(1-2ms 一次), 只取最后一帧
+	// 会随机落在 false 上, 导致 riding 误判。故用「最近 2 秒内出现过 true」作窗口判定。
+	rideSeenAt int64
+	lastPos    map[string]any // 最近推送的位置载荷(layerOnly 更新时合并回缓存)
 }
 
 // New 创建消费管线并从库中预热连接归属/场景状态(抓包服务重启后无缝续接)。
@@ -92,11 +104,22 @@ func New(st *store.Store, db *gamedata.DB, srv *server.Server) *Pipeline {
 		st: st, db: db, srv: srv,
 		startTS:     time.Now().Unix() - grace,
 		connAccount: map[string]string{},
+		ops:         newOpSeen(),
+		tp:          newTeleportSeen(),
+		ge:          newGatherSeen(),
 		conns:       map[string]*connState{},
 		accts:       map[string]*acctState{},
 	}
 	if saved, err := st.LoadSessionAccounts(); err == nil {
 		p.connAccount = saved
+	}
+	// 启动时预热位置快照: 客户端静止时不发 0x0133(实测站立 41 秒 0 个移动包),
+	// 只靠内存缓存会导致重启后 hasPosition 长期 false, 前端拿不到坐标/乘骑/朝向。
+	// 时限 7 天: 太久远的位置回显反而误导。
+	if saved := st.LoadPositions(7 * 24 * time.Hour); saved != nil {
+		for acc, pl := range saved {
+			p.acct(acc).lastPos = pl
+		}
 	}
 	if saved, err := st.LoadSessionScenes(); err == nil {
 		for id, s := range saved {
@@ -228,6 +251,11 @@ func (p *Pipeline) handle(m capture.Message) {
 	// 故不参与「消费即返回」的分发,单独过一遍。
 	p.handleEgg(m, acc)
 	// 背包整包下发(0x1344),只写库不消费其他分发。
+	// 记录所有消息的到达时间, 供界面状态判定
+	p.ops.note(uint32(m.Opcode))
+	// 每 500ms 最多注入一次快照, 避免每条消息都分配 map
+	p.flushOpSeenLocked()
+
 	if p.handleBag(m, acc) {
 		return
 	}
@@ -313,3 +341,49 @@ func uidFromAcc(acc string) (uint32, bool) {
 
 // SetForceAccount 设置强制归属账号(离线回放用)。
 func (p *Pipeline) SetForceAccount(acc string) { p.forceAcc = acc }
+
+// flushOpSeenLocked 把 opcode 到达时间快照注入 server(限频 500ms)。
+//
+// 每条消息都分配 map 太浪费, 界面判定只要 500ms 精度足够。
+func (p *Pipeline) flushOpSeenLocked() {
+	now := time.Now().UnixMilli()
+	if now-p.lastOpFlush < 500 {
+		return
+	}
+	p.lastOpFlush = now
+	if p.srv != nil && p.ops != nil {
+		p.srv.SetOpSeen(&server.OpSeen{Age: p.ops.snapshot()})
+	}
+}
+
+// TeleportResult 返回某账号最近一次世界地图传送请求的结果。
+func (p *Pipeline) TeleportResult(acc string) *TeleportResult {
+	if p == nil || p.tp == nil {
+		return nil
+	}
+	return p.tp.get(acc)
+}
+
+// GatherEvents 返回某账号最近的采集动作记录。
+func (p *Pipeline) GatherEvents(acc string) []GatherEvent {
+	if p == nil || p.ge == nil {
+		return nil
+	}
+	return p.ge.get(acc)
+}
+
+// gatherTrack 返回某连接的采集点扫描状态(懒建)。
+func (p *Pipeline) gatherTrack(conn string) *gatherTrack {
+	if p == nil || conn == "" {
+		return nil
+	}
+	p.gatherMu.Lock()
+	defer p.gatherMu.Unlock()
+	if p.gatherTracks == nil {
+		p.gatherTracks = map[string]*gatherTrack{}
+	}
+	if p.gatherTracks[conn] == nil {
+		p.gatherTracks[conn] = newGatherTrack()
+	}
+	return p.gatherTracks[conn]
+}

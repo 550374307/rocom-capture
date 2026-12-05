@@ -86,17 +86,45 @@ export default function LayerPanel({ pois, wilds, flowers, paint, gathers, colla
         </div>
         {/* 采集物(矿物/果树/魔法石):与野生宠同属「实时刷出的实体」,不是固定 POI。
             只有走过的地方才会出现在列表里(服务器按 AOI 下发,见 useGathers.js)。 */}
-        {gathers && (
+        {gathers && gathers.groups.length > 0 && (
           <div className="filter-group">
             <label>采集物</label>
             <div className="map-layer-row">
               <button className={'map-layer-btn' + (gathers.on ? ' on' : '')}
                 onClick={gathers.toggle}
-                title="野外可采集的矿物/果树/魔法石(仅显示你走过的区域)">
+                title="静态采集点全集(wiki wt_gather 3932 个), 状态由后端按 AOI 实测推断">
                 <span className="map-wild-swatch" style={{ borderColor: '#f59e0b' }} />
-                <span className="map-layer-name">矿物 / 果树</span>
-                <span className="muted">{gathers.marks.length}</span>
+                <span className="map-layer-name">采集物</span>
+                <span className="muted">{gathers.marks.length}/{gathers.stats.total}</span>
               </button>
+            </div>
+            {/* 采集模式: 只显示还没采的(与眠枭之星收集模式同一口径) */}
+            <div className="map-layer-row">
+              <button className={'map-layer-btn' + (gathers.collectOn ? ' on' : '')}
+                onClick={gathers.toggleCollect}
+                title="开启后隐藏已采集的点, 只留还能采的">
+                <span className="map-layer-name">只显示未采集</span>
+                <span className="muted">{gathers.stats.unpicked}</span>
+              </button>
+            </div>
+            {/* 按种类: 每种矿物/花单独开关, 图标用游戏内原图 */}
+            <div className="map-gather-kinds">
+              {gathers.groups.map((g) => {
+                const off = gathers.kindOff.has(g.name)
+                const left = g.unpicked
+                return (
+                  <button key={g.name}
+                    className={'map-gather-kind' + (off ? ' off' : '')}
+                    onClick={() => gathers.toggleKind(g.name)}
+                    title={g.name + ' · 共' + g.total + ' 未采集' + left + ' 已采集' + g.collected}>
+                    {g.icon
+                      ? <img src={imgURL(g.icon)} alt="" draggable={false} />
+                      : <span className="map-gather-dot" />}
+                    <em>{g.name}</em>
+                    <b>{left > 0 ? left : ''}</b>
+                  </button>
+                )
+              })}
             </div>
           </div>
         )}

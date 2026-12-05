@@ -664,3 +664,47 @@ html, body { scrollbar-width: none; }
 .poi-detail-row { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; padding: 2px 0; }
 .poi-detail-row span { color: var(--muted); }
 .poi-detail-hint { margin-top: 6px; font-size: 11px; color: var(--muted); }
+
+/* 采集点状态渲染:与眠枭之星同一口径(.map-poi.got 那套),保持观感一致。 */
+.map-gather.got { opacity: .35; filter: grayscale(.7); }
+.map-gather.unk { opacity: .55; }
+
+/* 采集点专属图标:31 种矿物/花各用游戏内原图(gather_<iconId>.webp, 256×256)。
+   比 emoji 更准 —— 一眼能分出可可果树和魔力果树。 */
+.map-gather-img {
+  width: 22px; height: 22px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.55));
+}
+.map-gather.got .map-gather-img { filter: grayscale(1) drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+
+/* 采集物按种类开关: 每格一个图标 + 名字 + 剩余数。 */
+.map-gather-kinds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.map-gather-kind {
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 6px; border-radius: 6px;
+  background: rgba(255,255,255,.06); border: 1px solid transparent;
+  cursor: pointer; font-size: 11px; color: inherit; text-align: left;
+}
+.map-gather-kind:hover { background: rgba(255,255,255,.12); }
+.map-gather-kind img { width: 16px; height: 16px; object-fit: contain; }
+.map-gather-kind em { font-style: normal; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-gather-kind b { font-weight: 600; color: #fbbf24; }
+.map-gather-kind.off { opacity: .4; }
+.map-gather-kind.off em { text-decoration: line-through; }
+.map-gather-dot { width: 10px; height: 10px; border-radius: 50%; background: #eab308; }
+
+/* 玩家自定义标记: 小旗, 正在追踪的高亮。 */
+.map-mark {
+  position: absolute; transform: translate(-50%, -100%);
+  font-size: 15px; color: #f472b6;
+  text-shadow: 0 1px 2px rgba(0,0,0,.6);
+  cursor: default; pointer-events: none;
+}
+.map-mark.track { color: #fbbf24; filter: drop-shadow(0 0 4px #fbbf24); }

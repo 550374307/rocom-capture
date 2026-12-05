@@ -14,6 +14,8 @@ import LayerPanel from './LayerPanel'
 import ExplorePanel from './ExplorePanel'
 import { useWorldMap } from './useWorldMap'
 import { useGathers } from './useGathers'
+import { useMarks } from './useMarks'
+import GatherCanvas from './GatherCanvas'
 import { useRoutes } from './useRoutes'
 import RoutePanel, { RouteDrawBar } from './RoutePanel'
 import { useGatherLib } from './useGatherLib'
@@ -110,6 +112,7 @@ export default function MapPage() {
   const flowers = useFlowers(account, pos && pos.sceneResId)
   const world = useWorldMap(account)
   const gathers = useGathers(account, pos && pos.sceneResId)
+  const marks = useMarks(account, pos && pos.sceneResId)
   const routes = useRoutes(account, pos && pos.sceneResId)
   const gatherLib = useGatherLib(account)
   // "我的数据"：把抓包得到的采集点按类别分组，供点位库第二数据源使用
@@ -293,7 +296,7 @@ export default function MapPage() {
                 <span className="ico">3D</span><span>三维地形</span>
               </button>
             </div>
-            <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} collapsed={collapsed} onClose={() => setCollapsed(true)} />
+            <LayerPanel pois={pois} wilds={wilds} flowers={flowers} paint={paint} gathers={gathers} marks={marks} collapsed={collapsed} onClose={() => setCollapsed(true)} />
           </div>
         </aside>
 
@@ -480,12 +483,25 @@ export default function MapPage() {
                 平移。与 POI 同样尺寸恒定,故用 left/top + translate(-50%,-50%) 钉在锚点上。
                 描边色按命中类别算(见 wildRing),不用 CSS 类组合——组合数太多。
                 收集模式下已收集的加 .collected(头像上一道斜线,见 useWildPets 的 collected)。 */}
-            {/* 采集物(矿物/果树):后端按实体下发,画成小图标;品质越高描边越亮。 */}
-            {gathers.marks.map((g) => (
-              <div key={g.actorId} title={g.item + (g.quality ? ' · 品质' + g.quality : '')}
-                className={'map-gather q' + (g.quality || 2)}
-                style={{ left: g.u * mapPx, top: g.v * mapPx }}>
-                <span className="map-gather-badge">{GATHER_ICON(g)}</span>
+            {/* 采集点:Canvas 渲染(3932 个点若用 DOM + filter 会各自形成合成层, 直接卡死)。
+                视口裁剪 + 图标缓存见 GatherCanvas.jsx。 */}
+            {gathers.marks.length > 0 && (
+              <GatherCanvas
+                marks={gathers.marks}
+                mapPx={mapPx}
+                focusRef={focusRef}
+                zoom={view.zoom || 1}
+                vp={vp}
+                onPick={setPickedPoi}
+              />
+            )}
+            {/* 玩家自定义标记(0x0277):画成小旗, 正在追踪的高亮。 */}
+            {marks.marks.map((m) => (
+              <div key={'mk' + m.markId}
+                className={'map-mark' + (m.isTrack ? ' track' : '')}
+                title={m.name || ('标记 ' + (m.type || ''))}
+                style={{ left: m.u * mapPx, top: m.v * mapPx }}>
+                {m.isTrack ? '◎' : '◇'}
               </div>
             ))}
             {wilds.marks.map((p) => {

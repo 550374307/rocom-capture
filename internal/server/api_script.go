@@ -1,11 +1,11 @@
 package server
 
 import (
+	"github.com/whoisnian/rocom-capture/internal/store"
 	"math"
 	"net/http"
 	"strconv"
 	"time"
-	"github.com/whoisnian/rocom-capture/internal/store"
 )
 
 // 本文件是给**外部脚本/自动化程序**用的接口(二开新增)。
@@ -19,26 +19,35 @@ import (
 
 // scriptPosition 是 /api/script/position 的响应:玩家当前位置(世界坐标 + 地图投影)。
 type scriptPosition struct {
-	Online    bool    `json:"online"` // 最近 posStale 内有过位置包
-	Account   string  `json:"account,omitempty"`
-	SceneRes  int32   `json:"sceneResId,omitempty"` // 场景资源 id(底图按它索引)
-	SceneName string  `json:"sceneName,omitempty"`
-	LayerID   int32   `json:"layerId"` // 分层地图 id(0=地表,>0=洞穴/室内)
-	X         int32   `json:"x"`
-	Y         int32   `json:"y"`
-	Z         int32   `json:"z"`
-	U         float64 `json:"u,omitempty"` // 底图归一化坐标(0-1),脚本可直接当像素比例用
-	V         float64 `json:"v,omitempty"`
-	Heading   float64 `json:"heading"` // 朝向(度)
-	Stop      bool    `json:"stop"`    // 是否静止
-	AgeMs     int64   `json:"ageMs"`   // 距最后一次位置包多少毫秒
-	HeartbeatMs int64  `json:"heartbeatMs"` // 距最后一次心跳包多少毫秒（静止时用它判在线）
+	Online      bool    `json:"online"` // 最近 posStale 内有过位置包
+	Account     string  `json:"account,omitempty"`
+	SceneRes    int32   `json:"sceneResId,omitempty"` // 场景资源 id(底图按它索引)
+	SceneName   string  `json:"sceneName,omitempty"`
+	LayerID     int32   `json:"layerId"` // 分层地图 id(0=地表,>0=洞穴/室内)
+	X           int32   `json:"x"`
+	Y           int32   `json:"y"`
+	Z           int32   `json:"z"`
+	U           float64 `json:"u,omitempty"` // 底图归一化坐标(0-1),脚本可直接当像素比例用
+	V           float64 `json:"v,omitempty"`
+	Heading     float64 `json:"heading"`     // 朝向(度)
+	Stop        bool    `json:"stop"`        // 是否静止
+	AgeMs       int64   `json:"ageMs"`       // 距最后一次位置包多少毫秒
+	HeartbeatMs int64   `json:"heartbeatMs"` // 距最后一次心跳包多少毫秒（静止时用它判在线）
 	// 以下为脚本判定角色状态所需（2026-12-04 补）
-	MoveMode int32   `json:"moveMode"`
-	SpeedX   float64 `json:"speedX"`
-	SpeedY   float64 `json:"speedY"`
-	Speed    float64 `json:"speed"`
-	Riding   bool    `json:"riding"`
+	MoveMode   int32   `json:"moveMode"`
+	SpeedX     float64 `json:"speedX"`
+	SpeedY     float64 `json:"speedY"`
+	SpeedZ     float64 `json:"speedZ"`
+	CustomMode int32   `json:"customMode"`
+	Speed      float64 `json:"speed"`
+	Riding     bool    `json:"riding"`
+	// HasPos 表示这次是否真的拿到了位置包。
+	// AgeMs 为 0 既可能是「刚刚收到包」也可能是「从未收到过包」,
+	// 只看数值分不开, 故用独立标记, 免得把无数据误判成「位置新鲜」。
+	HasPos bool `json:"hasPosition"`
+	// SceneSource 说明场景名从哪来: position=本次抓到的位置包;
+	// session=上次会话落盘(本次还没收到位置包, 场景可能已变); 空=无场景。
+	SceneSource string `json:"sceneSource,omitempty"`
 }
 
 // posStale 是脚本侧判定「在线」的阈值:超过则认为玩家已停止上报(离线/停服)。
@@ -80,36 +89,38 @@ func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := scriptPosition{
-		Account:   acc,
-		SceneRes:  toI32(pos["sceneResId"]),
-		SceneName: toStr(pos["sceneName"]),
-		X:         toI32(pos["x"]),
-		Y:         toI32(pos["y"]),
-		Z:         toI32(pos["z"]),
-		U:         toF64(pos["u"]),
-		V:         toF64(pos["v"]),
-		Heading:   toF64(pos["heading"]),
-		Stop:      toBool(pos["stop"]),
-		MoveMode:  toI32(pos["moveMode"]),
-		SpeedX:    toF64(pos["speedX"]),
-		SpeedY:    toF64(pos["speedY"]),
-		Riding:    toBool(pos["riding"]),
+		Account:    acc,
+		SceneRes:   toI32(pos["sceneResId"]),
+		SceneName:  toStr(pos["sceneName"]),
+		X:          toI32(pos["x"]),
+		Y:          toI32(pos["y"]),
+		Z:          toI32(pos["z"]),
+		U:          toF64(pos["u"]),
+		V:          toF64(pos["v"]),
+		Heading:    toF64(pos["heading"]),
+		Stop:       toBool(pos["stop"]),
+		MoveMode:   toI32(pos["moveMode"]),
+		SpeedX:     toF64(pos["speedX"]),
+		SpeedY:     toF64(pos["speedY"]),
+		SpeedZ:     toF64(pos["speedZ"]),
+		CustomMode: toI32(pos["customMode"]),
+		Riding:     toBool(pos["riding"]),
+		HasPos:     true, // 能走到这里说明 lastPos 有快照
 	}
+	// 合速度必须算: 早前只有 player_state 算, 这个接口的 speed 恒为 0
+	out.Speed = math.Hypot(out.SpeedX, out.SpeedY)
 	if lp, ok := pos["layer"].(map[string]any); ok {
 		out.LayerID = toI32(lp["id"])
 	}
+	// 心跳与在线判定**不能**包在 tsMs 里: 位置快照缺 tsMs(迁移数据/手工写入)时
+	// 会把「心跳正常在线」误判成离线, 且 ageMs/heartbeatMs 全给 0(前端显示 —)。
 	if ts, ok := pos["tsMs"].(int64); ok {
 		out.AgeMs = time.Since(time.UnixMilli(ts)).Milliseconds()
-		// 在线判据（2026-12-04 修正）：
-		// 早期只看位置包，导致「站着不动」被误判为离线 —— 客户端在静止时
-		// 根本不发 ZONE_SCENE_MOVE_REQ，但心跳包（op 425/426）一直在跑。
-		// 实测：静止 237s 无位置包，425/426 仍以 0.4/s 周期收发。
-		// 所以 Online = 位置新鲜 或 心跳新鲜。
-		out.HeartbeatMs = store.HeartbeatAge(acc).Milliseconds()
-		out.Online = out.AgeMs <= posStale.Milliseconds() ||
-			(out.HeartbeatMs > 0 && out.HeartbeatMs <= hbStale.Milliseconds())
 	}
-	out.Speed = math.Hypot(out.SpeedX, out.SpeedY)
+	out.HeartbeatMs = store.HeartbeatAge(acc).Milliseconds()
+	// Online = 位置新鲜 或 心跳新鲜(静止时客户端不发位置包, 心跳照常)。
+	out.Online = (out.HasPos && out.AgeMs <= posStale.Milliseconds()) ||
+		(out.HeartbeatMs > 0 && out.HeartbeatMs <= hbStale.Milliseconds())
 	writeJSON(w, out)
 }
 

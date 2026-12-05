@@ -30,17 +30,19 @@ type Server struct {
 	icons    iconMeta
 
 	// libMu 保护点位库/地形数据的懒加载（失败不缓存，见 loadWorldLib）。
-	libMu         sync.Mutex
-	posMu         sync.Mutex                // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
-	lastPos       map[string]map[string]any // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
-	lastHeartbeat map[string]time.Time     // 心跳包(425/426)最后到达时间，用于静止时的在线判定
-	lastHbMu      sync.Mutex
-	lastWild      map[string]any            // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
-	lastHome      map[string]any            // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastBattle    map[string]*battleLive
-	lastStamina   map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
-	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
-	lastMapBlocks map[string][]int32               // 账号 -> 已解锁地图区块
+	libMu            sync.Mutex
+	posMu            sync.Mutex                   // 保护下列全部内存快照字段：lastPos/lastWild/lastHome/lastBattle/lastStamina/lastTeleports/lastMapBlocks/visitFlowers
+	lastGatherEvents map[string][]GatherEventView // 账号 -> 最近采集动作(0x15b7/0x15b8)
+	lastPos          map[string]map[string]any    // 账号 -> 最近一次位置(实时地图页加载时即时回显,不必等下一次移动)
+	lastHeartbeat    map[string]time.Time         // 心跳包(425/426)最后到达时间，用于静止时的在线判定
+	lastHbMu         sync.Mutex
+	lastWild         map[string]any // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
+	lastHome         map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
+	lastBattle       map[string]*battleLive
+	lastStamina      map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
+	lastTeleports    map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
+	lastMapBlocks    map[string][]int32               // 账号 -> 已解锁地图区块
+	lastTeleportRsp  map[string]*teleportRspRec       // 账号 -> 最近一次传送响应(区分被拒/点歪)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -48,6 +50,15 @@ type Server struct {
 	paint paintState // 涂地覆盖位图(自带锁,见 paint.go)
 
 	opts Options
+
+	// ops: 全局 opcode 最后到达时间快照(由 pipeline 注入)。
+	// 用于脚本判定界面状态: 背包/精灵编队等界面一打开就有专属响应包。
+	// fallbackScene: 账号 -> 上次会话落盘的场景 res。启动时从 sessions 表读一次,
+	// 之后只读。用于服务刚重启、客户端还没发位置包时补上场景名(见
+	// api_script_session_scene.go)。读多写零, 不需要锁。
+	fallbackScene map[string]int32
+
+	ops *OpSeen
 }
 
 // Options 是经启动参数交给前端的页面配置(GET /api/config)。
@@ -101,6 +112,7 @@ func New(st *store.Store, hub *Hub, db *gamedata.DB, opts Options) *Server {
 		Pollution:     db.StaticIcon("pollution"),
 		PartnerFrame:  db.StaticIcon("partner_frame"),
 	}
+	s.loadSessionSceneFallback() // 场景兜底: 重启后不必干等玩家动一下
 	s.routes()
 	return s
 }
@@ -138,6 +150,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/position", s.handlePosition)
 	// 脚本/自动化对接(只读、精简、高频轮询友好)
 	s.mux.HandleFunc("GET /api/script/position", s.handleScriptPosition)
+	s.mux.HandleFunc("GET /api/script/ui_state", s.handleScriptUIState)
+	s.mux.HandleFunc("GET /api/script/player_state", s.handleScriptPlayerState)
+	s.mux.HandleFunc("GET /api/script/characters", s.handleScriptCharacters)
+	s.mux.HandleFunc("GET /api/script/teleport_result", s.handleScriptTeleportResult)
 	s.mux.HandleFunc("GET /api/script/wildpets", s.handleScriptWildPets)
 	s.mux.HandleFunc("GET /api/script/snapshot", s.handleScriptSnapshot)
 	// 跑图路线(二开):存/取/分享/脚本逐点导航
@@ -155,6 +171,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/skill/{id}", s.handleSkillDetail)
 	// 采集点(自动采矿脚本用;数据来自抓包累积)
 	s.mux.HandleFunc("GET /api/script/gathers", s.handleScriptGathers)
+	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
+	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
+	s.mux.HandleFunc("GET /api/script/gather_events", s.handleScriptGatherEvents)
 	s.mux.HandleFunc("GET /api/script/entities", s.handleScriptEntities)
 	s.mux.HandleFunc("GET /api/gather/stats", s.handleGatherStats)
 	// 三维地形(区域多边形,带高度)
@@ -167,10 +186,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/scene3d", s.handleScene3D)
 	// 地图自定义标记
 	s.mux.HandleFunc("GET /api/marks", s.handleMapMarks)
+	s.mux.HandleFunc("GET /api/script/mark_groups", s.handleScriptMarkGroups)
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)
 	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
 	s.mux.HandleFunc("GET /api/script/progress", s.handleProgress)
 	s.mux.HandleFunc("GET /api/script/teleports", s.handleScriptTeleports)
+	s.mux.HandleFunc("GET /api/script/mana_unlocked", s.handleScriptManaUnlocked)
 	s.mux.HandleFunc("GET /api/script/mapblocks", s.handleScriptMapBlocks)
 	s.mux.HandleFunc("GET /api/debug/opcodes", s.handleDebugOpcodes)
 	s.mux.HandleFunc("GET /api/debug/explore-raw", s.handleDebugExploreRaw)
@@ -239,4 +260,17 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	// SPA fallback
 	http.ServeFileFS(w, r, sub, "index.html")
+}
+
+// SetGatherEvents 更新某账号的采集动作记录(由 pipeline 调用)。
+func (s *Server) SetGatherEvents(acc string, evs []GatherEventView) {
+	if acc == "" || len(evs) == 0 {
+		return
+	}
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	if s.lastGatherEvents == nil {
+		s.lastGatherEvents = map[string][]GatherEventView{}
+	}
+	s.lastGatherEvents[acc] = evs
 }

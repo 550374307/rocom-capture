@@ -46,16 +46,18 @@ func (s *Server) handleScriptGathers(w http.ResponseWriter, r *http.Request) {
 
 	// 按 cfg + 邻近坐标归并(同一采集点重进场景会换 actorId)
 	type agg struct {
-		SceneResID int32  `json:"sceneResId"`
-		CfgID      int32  `json:"cfgId"`
-		Name       string `json:"name"`
-		Item       string `json:"item"`
-		Quality    int32  `json:"quality"`
-		Kind       string `json:"kind,omitempty"`
-		X          int32  `json:"x"`
-		Y          int32  `json:"y"`
-		Z          int32  `json:"z,omitempty"`
-		Dist       int64  `json:"dist,omitempty"`
+		SceneResID int32   `json:"sceneResId"`
+		CfgID      int32   `json:"cfgId"`
+		Name       string  `json:"name"`
+		Item       string  `json:"item"`
+		Quality    int32   `json:"quality"`
+		Kind       string  `json:"kind,omitempty"`
+		X          int32   `json:"x"`
+		Y          int32   `json:"y"`
+		Z          int32   `json:"z,omitempty"`
+		U          float64 `json:"u"`
+		V          float64 `json:"v"`
+		Dist       int64   `json:"dist,omitempty"`
 	}
 	kindFilter := r.URL.Query().Get("kind")
 	const mergeRadius int64 = 300 // 世界单位;同 cfg 且距离小于此视为同一点
@@ -79,10 +81,15 @@ func (s *Server) handleScriptGathers(w http.ResponseWriter, r *http.Request) {
 		if dup {
 			continue
 		}
-		merged = append(merged, agg{
+		pt := agg{
 			SceneResID: p.SceneResID, CfgID: p.CfgID, Name: p.Name,
 			Item: p.Item, Quality: p.Quality, Kind: p.Kind, X: p.X, Y: p.Y, Z: p.Z,
-		})
+		}
+		// 补底图归一化坐标: 前端画点直接用, 不必自己知道 ox/oy/side
+		if u, v, ok := s.db.Project(uint32(p.SceneResID), p.X, p.Y); ok {
+			pt.U, pt.V = u, v
+		}
+		merged = append(merged, pt)
 	}
 
 	if near && pos != nil {
