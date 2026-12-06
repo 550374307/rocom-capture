@@ -11,6 +11,7 @@ package pipeline
 //   没实际捕获时不会出现 0x0206 PROCESS_THROW_REQ
 
 import (
+"os"
 	"log"
 	"strconv"
 	"time"
@@ -22,11 +23,14 @@ import (
 )
 
 // handleThrow 处理投掷相关 opcode。返回 true 表示已消费该消息。
+var dbgThrow = os.Getenv("ROCOM_DBG_THROW") != ""
 func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 	switch m.Opcode {
 	case scene.OpBeginThrowReq:
+		if dbgThrow { log.Printf("[THROW-DBG] 收到 0x0200 acc=%s", acc) }
 		req, ok := scene.ParseBeginThrowReq(m.AppBody)
 		if !ok {
+			if dbgThrow { log.Printf("[THROW-DBG] 0x0200 解析失败 acc=%s", acc) }
 			return true // 解析不出 item_conf_id 就忽略，不污染统计
 		}
 		sc := p.st.For(acc)
@@ -49,6 +53,11 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 			RetCode: -1, Ok: false,
 			AtMs: m.Time.UnixMilli(),
 		}
+		// 投掷瞬间的相机朝向: 从最近移动包快照取(弹道研究的关键输入)
+		if cs := p.conns[m.Session]; cs != nil {
+			rec.CamYaw = float64(cs.lastMr.CtrlYaw) / 10
+			rec.CamPitch = float64(cs.lastMr.CtrlPitch) / 10
+		}
 		// 丢精灵时补上它在编队里的位置(数据来自 pet_team 表,
 		// 由 ParseTeams 在登录/换队时刷入, 无需额外抓包)。
 		if req.ItemConfID == 0 && req.Gid > 0 {
@@ -63,6 +72,7 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		if err := sc.AppendThrow(rec); err != nil {
 			log.Printf("投掷落库失败: %v", err)
 		} else {
+			if dbgThrow { log.Printf("[THROW-DBG] 落库成功 id=%d item=%s", req.ThrowID, name) }
 			// 前端角色页据此刷新
 			p.srv.Hub().Broadcast("throw", acc, map[string]any{
 				"throwId": req.ThrowID, "itemConfId": req.ItemConfID,
@@ -108,14 +118,21 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		}
 		sc := p.st.For(acc)
 		if len(req.Targets) == 0 {
-			// 空投也记录飞行距离, 便于统计「丢空」的比例。
+			// 空投也落 fly_distance 与落点: 球种射程研究靠这些数据,
+			// 之前只回填有目标的发, 导致丢空的 fly_distance 全丢(实测 480 发全是 0)。
+			_ = sc.SetThrowFly(req.ThrowID, req.FlyDistance,
+				int32(req.EndThrowPos[0]), int32(req.EndThrowPos[1]), int32(req.EndThrowPos[2]))
 			return true
 		}
 		tg := req.Targets[0] // 一发球只锁一个主目标
 		info := store.TargetInfo{
-			NpcID:      int64(tg.NpcID),
-			ConfID:     tg.NpcConfID,
-			IsBackStab: tg.IsBackStab,
+			NpcID:       int64(tg.NpcID),
+			ConfID:      tg.NpcConfID,
+			IsBackStab:  tg.IsBackStab,
+			FlyDistance: req.FlyDistance,
+			EndX:        int32(req.EndThrowPos[0]),
+			EndY:        int32(req.EndThrowPos[1]),
+			EndZ:        int32(req.EndThrowPos[2]),
 		}
 		// 落点坐标（field 6）：这是「球停在哪」，与目标自身位置不同。
 		// 单位是世界坐标 cm，不除 100 —— 实测与 fly_distance 量级吻合。

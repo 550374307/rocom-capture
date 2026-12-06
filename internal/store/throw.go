@@ -50,6 +50,9 @@ type ThrowLog struct {
 	PetTeamPos int32 `json:"petTeamPos"`
 	// CaughtNpcID 是 0x1982 里带的被捕捉精灵实体 id(不是 gid)。
 	CaughtNpcID int64 `json:"caughtNpcId"`
+	// CamYaw/CamPitch: camera heading at throw moment (from last ctrl_rot snapshot).
+	CamYaw   float64 `json:"camYaw"`
+	CamPitch float64 `json:"camPitch"`
 }
 
 // AppendThrow 落一行投掷记录，并算出与上一发的间隔。
@@ -67,10 +70,10 @@ func (sc *Scoped) AppendThrow(t *ThrowLog) error {
 	}
 	_, err = sc.db.Exec(`INSERT INTO throw_log
 (account, throw_id, item_conf_id, item_name, gid, throw_type, ret_code, ok, gap_ms, at_ms,
- pet_team_idx, pet_team_pos)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+ pet_team_idx, pet_team_pos, cam_yaw, cam_pitch)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		sc.account, t.ThrowID, t.ItemConfID, t.ItemName, t.Gid, t.ThrowType,
-		t.RetCode, b2i(t.Ok), t.GapMs, t.AtMs, t.PetTeamIdx, t.PetTeamPos)
+		t.RetCode, b2i(t.Ok), t.GapMs, t.AtMs, t.PetTeamIdx, t.PetTeamPos, t.CamYaw, t.CamPitch)
 	return err
 }
 
@@ -93,7 +96,7 @@ func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
 ret_code, ok, gap_ms, at_ms,
 target_npc_id, target_conf_id, target_species, target_level,
 target_x, target_y, target_z, has_target, is_back_stab, caught,
-pet_team_idx, pet_team_pos, caught_npc_id
+pet_team_idx, pet_team_pos, caught_npc_id, cam_yaw, cam_pitch
 FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		sc.account, limit)
 	if err != nil {
@@ -280,6 +283,12 @@ func (s *Store) ensureThrowColumns() {
 		"pet_team_idx INTEGER DEFAULT -1",
 		"pet_team_pos INTEGER DEFAULT -1",
 		"caught_npc_id INTEGER DEFAULT 0",
+		"fly_distance INTEGER DEFAULT 0",
+		"end_x INTEGER DEFAULT 0",
+		"end_y INTEGER DEFAULT 0",
+		"end_z INTEGER DEFAULT 0",
+		"cam_yaw REAL DEFAULT 0",
+		"cam_pitch REAL DEFAULT 0",
 	}
 	for _, c := range cols {
 		// 已存在时报 duplicate column name, 忽略即可
@@ -294,10 +303,21 @@ func (s *Store) ensureThrowColumns() {
 func (sc *Scoped) SetThrowTarget(throwID int64, t TargetInfo) error {
 	_, err := sc.db.Exec(`UPDATE throw_log SET
 		target_npc_id=?, target_conf_id=?, target_species=?, target_level=?,
-		target_x=?, target_y=?, target_z=?, has_target=1, is_back_stab=?
+		target_x=?, target_y=?, target_z=?, has_target=1, is_back_stab=?,
+		fly_distance=?, end_x=?, end_y=?, end_z=?
 		WHERE account=? AND throw_id=?`,
 		t.NpcID, t.ConfID, t.Species, t.Level,
-		t.X, t.Y, t.Z, boolInt(t.IsBackStab), sc.account, throwID)
+		t.X, t.Y, t.Z, boolInt(t.IsBackStab),
+		t.FlyDistance, t.EndX, t.EndY, t.EndZ, sc.account, throwID)
+	return err
+}
+
+// SetThrowFly 回填某发球的飞行距离与落点(空投也调用)。
+//
+// 0x0202 的 fly_distance 是球种射程的实测数据源, 不依赖是否命中目标。
+func (sc *Scoped) SetThrowFly(throwID int64, fly int32, ex, ey, ez int32) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET fly_distance=?, end_x=?, end_y=?, end_z=?
+		WHERE account=? AND throw_id=?`, fly, ex, ey, ez, sc.account, throwID)
 	return err
 }
 
@@ -318,6 +338,10 @@ type TargetInfo struct {
 	Level      int32
 	X, Y, Z    int32
 	IsBackStab bool
+	// FlyDistance 是 0x0202 的 fly_distance(场7): 球的实际飞行距离,
+	// 实测 = 角色到落点的直线距离(差一个球出手点)。球种射程研究的关键数据。
+	FlyDistance      int32
+	EndX, EndY, EndZ int32
 }
 
 // BackfillCaught 把一次成功捕捉的目标信息写到最近一发的投掷记录上。
