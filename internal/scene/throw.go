@@ -139,7 +139,10 @@ func ParseBeginThrowReq(body []byte) (ThrowReq, bool) {
 
 // ThrowItemChange 是「切换选中投掷物」的请求（0x0204）。
 type ThrowItemChange struct {
-	ItemConfID int32 // field1 内层的 field2
+	// 0x0204 的 field1 内层: field1=类型(1=球), field2=物品实例 gid(不是配置ID)
+	ItemType  int32 // field1 内层的 field1
+	ItemGID   int32 // field1 内层的 field2 —— bag_item.gid
+	ItemConfID int32 // 兼容旧字段名(=ItemGID)
 	Count      int32 // field2，剩余数量
 }
 
@@ -187,8 +190,13 @@ func ParseChangeThrowItemReq(body []byte) (ThrowItemChange, bool) {
 				if m2 < 0 {
 					break
 				}
+				if fn == 1 {
+					c.ItemType = int32(v)
+					got = true
+				}
 				if fn == 2 {
-					c.ItemConfID = int32(v)
+					c.ItemGID = int32(v)
+					c.ItemConfID = c.ItemGID
 					got = true
 				}
 				inner = inner[m2:]

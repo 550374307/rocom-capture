@@ -81,6 +81,25 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		}
 		return true
 
+	case scene.OpChangeThrowItemReq:
+		// 0x0204 CHANGE_SELECTED_THROW_ITEM_REQ: 客户端切换当前选中的投掷物(球种)。
+		// 结构: field1{field1=2(类型=球), field2=item_conf_id}, field2=剩余数量。
+		ch, ok := scene.ParseChangeThrowItemReq(m.AppBody)
+		if !ok {
+			return true
+		}
+		sc := p.st.For(acc)
+		confID := sc.BagItemConfID(acc, ch.ItemGID)
+		if confID == 0 {
+			confID = ch.ItemGID
+		}
+		_ = sc.SetSelectedBall(acc, confID, ch.Count, m.Time.UnixMilli())
+		if dbgThrow {
+			log.Printf("[THROW-DBG] 0x0204 切换球种 gid=%d type=%d 剩余=%d", ch.ItemGID, ch.ItemType, ch.Count)
+			log.Printf("[THROW-DBG] 0x0204 RAW %x", m.AppBody)
+		}
+		return true
+
 	case scene.OpProcessThrowReq:
 		// 0x0206 PROCESS_THROW_REQ **不属于丢球流程**。
 		//

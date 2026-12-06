@@ -572,3 +572,50 @@ func (sc *Scoped) MarkThrowCaughtByID(throwID int64, t TargetInfo) error {
 	_, err := sc.db.Exec(q, args...)
 	return err
 }
+
+// selected_ball 表: 记录客户端当前选中的投掷物(球种)。
+// 数据来源: 0x0204 CHANGE_SELECTED_THROW_ITEM_REQ (客户端主动切球时上报)。
+func (sc *Scoped) SetSelectedBall(account string, itemConfID int32, count int32, atMs int64) error {
+	if sc == nil {
+		return nil
+	}
+	if sc.db == nil {
+		return nil
+	}
+	_, err := sc.db.Exec(`
+		INSERT INTO selected_ball (account, item_conf_id, count, at_ms) VALUES (?, ?, ?, ?)
+		ON CONFLICT(account) DO UPDATE SET item_conf_id=excluded.item_conf_id,
+		  count=excluded.count, at_ms=excluded.at_ms`,
+		account, itemConfID, count, atMs)
+	return err
+}
+
+// SelectedBall 返回账号当前选中的球种(无记录返回 0)。
+func (sc *Scoped) SelectedBall(account string) (int32, int32, int64, error) {
+	if sc == nil || sc.db == nil {
+		return 0, 0, 0, nil
+	}
+	var id, cnt int32
+	var at int64
+	err := sc.db.QueryRow(`
+		SELECT item_conf_id, count, at_ms FROM selected_ball WHERE account = ?`,
+		account).Scan(&id, &cnt, &at)
+	if err != nil {
+		return 0, 0, 0, nil
+	}
+	return id, cnt, at, nil
+}
+
+// BagItemConfID 按物品实例 gid 查配置ID(0x0204 选球包里的 field1.field2 是 gid)。
+func (sc *Scoped) BagItemConfID(account string, gid int32) int32 {
+	if sc == nil || sc.db == nil || gid <= 0 {
+		return 0
+	}
+	var conf int32
+	err := sc.db.QueryRow(`SELECT item_id FROM bag_item WHERE account = ? AND gid = ? LIMIT 1`,
+		account, gid).Scan(&conf)
+	if err != nil {
+		return 0
+	}
+	return conf
+}

@@ -294,6 +294,13 @@ CREATE INDEX IF NOT EXISTS idx_bag_item_type ON bag_item(account, type, item_id)
 -- item_conf_id 是 BAG_ITEM_CONF 的 id(如 100274=调温球);选球包(0x0204)里是另一套
 -- 投掷物 id(如 16946),两者不同命名空间,不要混用。
 -- gap_ms 由**服务器时刻**算出,不用本机时钟(后者会被落库延迟污染)。
+CREATE TABLE IF NOT EXISTS selected_ball (
+	account TEXT PRIMARY KEY,
+	item_conf_id INTEGER NOT NULL DEFAULT 0,
+	count INTEGER NOT NULL DEFAULT 0,
+	at_ms INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS throw_log(
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   account TEXT NOT NULL,
