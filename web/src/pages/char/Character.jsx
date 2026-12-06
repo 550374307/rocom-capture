@@ -315,11 +315,12 @@ function ThrowCard({ account }) {
           {resetting ? '清空中…' : (confirmReset ? '确认清空?' : '重置统计')}
         </button>
       )}>
-      <KV k="成功 / 失败" v={st.okCount + ' / ' + st.failCount}
-        hint={'成功率 ' + okRate + '%；ret_code=0 记为成功，-1 表示没等到 0x0201 响应'} />
-      <KV k="捕获" v={String(st.caughtCount || 0)}
-        hint={'丢球后真的抓到精灵的次数（来自「获得宠物」事件，不重复计数）' +
+      <KV k="捕获 / 未捕获" v={String(st.caughtCount || 0) + ' / ' + String(st.missCount || 0)}
+        hint={'抓到精灵的次数 / 发了但没抓到的次数（来自 0x1983 捕捉完成响应）' +
+          (st.hitCount ? ' · 命中 ' + st.hitCount + ' 次' : '') +
           (st.backStabCount ? ' · 背刺 ' + st.backStabCount + ' 次' : '')} />
+      <KV k="命中率" v={st.total ? Math.round((st.caughtCount || 0) * 100 / st.total) + '%' : '—'}
+        hint={'捕获数 ÷ 总发数'} />
       <KV k="节奏" v={g.median ? g.median + ' ms/发' : '—'}
         hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
           '区间 ' + (g.min || 0) + '~' + (g.max || 0) + ' ms（用服务器时刻算，不含首发的 0）'} />

@@ -137,6 +137,8 @@ type ThrowStats struct {
 	// 命中/捕获(2026-12-06 补): HasTarget 来自 0x0206 ProcessThrowReq,
 	// Caught 来自 0x1982 ThrowCatchFinish。空投时两者都不计。
 	HitCount    int          `json:"hitCount"`
+	// MissCount 未捕获数(发了但没抓到)。与 CaughtCount 互补, 合计等于 Total。
+	MissCount   int          `json:"missCount"`
 	CaughtCount int          `json:"caughtCount"`
 	BackStabN   int          `json:"backStabCount"`
 	Gaps        ThrowGapStat `json:"gaps"` // 间隔分布
@@ -203,6 +205,9 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		}
 		if gap > 0 {
 			gaps = append(gaps, gap)
+		}
+		if ca == 0 {
+			st.MissCount++
 		}
 		if ht != 0 {
 			st.HitCount++
@@ -416,4 +421,73 @@ func (sc *Scoped) CountThrows() (int64, error) {
 	var n int64
 	err := sc.rdb.QueryRow(`SELECT COUNT(*) FROM throw_log WHERE account=?`, sc.account).Scan(&n)
 	return n, err
+}
+
+// ArchiveThrows 把当前投掷记录存档到 throw_log_history 后清空当前表。
+//
+// 用途: 角色页「重置统计」是清空当前统计, 但历史战绩不该跟着消失 ——
+// 存档后前端仍能看到「累计投了多少发 / 累计捕获多少只」。
+// 返回存档的条数与合计价值。
+func (sc *Scoped) ArchiveThrows(nowMs int64) (rows int64, coins int64, err error) {
+	tx, err := sc.db.Begin()
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+
+	q := "SELECT count(*), COALESCE(sum(total_coin),0) FROM throw_log WHERE account=?"
+	if err := tx.QueryRow(q, sc.account).Scan(&rows, &coins); err != nil {
+		return 0, 0, err
+	}
+	if rows == 0 {
+		return 0, 0, nil
+	}
+
+	// json_group 把该账号的所有行聚成一个 JSON 数组, 存进 payload。
+	// 字段名用单引号拼在 SQL 里(SQLite 的字符串字面量用单引号)。
+	// 用 Go 原始字符串(反引号)避免转义地狱; SQL 里的字符串字面量用单引号。
+	ins := `INSERT INTO throw_log_history(account, at_ms, rows, coins, payload) 		SELECT account, ?, count(*), COALESCE(sum(total_coin),0), 		json_group(json_object('throw_id', throw_id, 'item_conf_id', item_conf_id, 		'item_name', item_name, 'caught', caught, 'target_species', target_species, 		'total_coin', total_coin, 'at_ms', at_ms)) 		FROM throw_log WHERE account=? GROUP BY account`
+	if _, err := tx.Exec(ins, nowMs, sc.account); err != nil {
+		return 0, 0, err
+	}
+	if _, err := tx.Exec("DELETE FROM throw_log WHERE account=?", sc.account); err != nil {
+		return 0, 0, err
+	}
+	return rows, coins, tx.Commit()
+}
+
+// ThrowHistory 返回历史存档汇总(倒序)。
+func (sc *Scoped) ThrowHistory(limit int) ([]ThrowHistoryRow, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	q := "SELECT at_ms, rows, coins FROM throw_log_history WHERE account=? ORDER BY at_ms DESC LIMIT ?"
+	rows, err := sc.rdb.Query(q, sc.account, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ThrowHistoryRow
+	for rows.Next() {
+		var r ThrowHistoryRow
+		if err := rows.Scan(&r.AtMs, &r.Rows, &r.Coins); err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// ThrowHistoryRow 是一次重置前的存档汇总。
+type ThrowHistoryRow struct {
+	AtMs  int64 `json:"atMs"`
+	Rows  int64 `json:"rows"`
+	Coins int64 `json:"coins"`
+}
+
+// ThrowArchiveTotal 返回历史存档的累计条数与价值。
+func (sc *Scoped) ThrowArchiveTotal() (rows int64, coins int64, err error) {
+	q := "SELECT COALESCE(sum(rows),0), COALESCE(sum(coins),0) FROM throw_log_history WHERE account=?"
+	err = sc.rdb.QueryRow(q, sc.account).Scan(&rows, &coins)
+	return
 }

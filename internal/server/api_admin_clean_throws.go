@@ -12,7 +12,9 @@ package server
 // 必须由服务自己执行 DELETE: 库开着 WAL, 外部只读连接看不到。
 
 import (
+	"log"
 	"net/http"
+	"time"
 )
 
 func (s *Server) handleAdminCleanThrows(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +41,12 @@ func (s *Server) handleAdminCleanThrows(w http.ResponseWriter, r *http.Request) 
 		// 既没有名字也占用了一发, 留着只会让统计更乱。
 		n, err = sc.DeleteThrowsWhere("caught=1 AND (target_species IS NULL OR target_species='')")
 	default:
-		n, err = sc.DeleteThrowsWhere("1=1")
+		// 全部清: 先存档再清空, 历史战绩不丢(前端仍能看累计)。
+		var archived int64
+		archived, _, err = sc.ArchiveThrows(time.Now().UnixMilli())
+		if err == nil {
+			log.Printf("清空投掷统计: 存档 %d 条", archived)
+		}
 	}
 	if err != nil {
 		writeJSON(w, map[string]any{"error": err.Error()})

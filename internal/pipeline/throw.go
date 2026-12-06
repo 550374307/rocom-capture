@@ -163,6 +163,31 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 			log.Printf("[CATCH-FINISH] throw_id=%d npc=%d", cf.ThrowID, cf.NpcID)
 		}
 		return true
+	case scene.OpThrowCatchFinishRsp:
+		// 0x1983: 捕捉完成响应 —— 真正的捕获成功判定依据。
+		// 带被捕获精灵(conf_id/实体 id)与新获得精灵(gid/conf_id/等级)。
+		// 0x1982 里没有可靠的 npc_id(实测它在 field 20 而不是 field 3, 解析恒为 0),
+		// 所以捕获成功与否一直判不出来 —— 靠这个响应里的新精灵 gid。
+		rsp, ok := scene.ParseCatchFinishRsp(m.AppBody)
+		if !ok {
+			return true
+		}
+		sc := p.st.For(acc)
+		info := store.TargetInfo{
+			NpcID:  rsp.TargetEntityID,
+			ConfID: rsp.TargetConfID,
+			Level:  rsp.NewLevel,
+		}
+		if rsp.NewConfID != 0 {
+			info.Species = p.db.Species(uint32(rsp.NewConfID))
+		}
+		if err := sc.BackfillCaught(info); err != nil {
+			log.Printf("捕捉回填失败: %v", err)
+		} else if dbgThrow {
+			log.Printf("[THROW-DBG] 捕获成功 gid=%d conf=%d 精灵=%s",
+				rsp.NewGid, rsp.NewConfID, info.Species)
+		}
+		return true
 
 	case scene.OpBeginThrowRsp:
 		code, ok := scene.ParseBeginThrowRspRetCode(m.AppBody)

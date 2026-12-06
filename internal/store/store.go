@@ -303,6 +303,16 @@ CREATE TABLE IF NOT EXISTS throw_log(
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_throw_account_seq ON throw_log(account, seq DESC);
+-- === 投掷历史存档(二开新增) ===
+-- 角色页「重置统计」把当前统计清空, 但历史战绩存档到这里,
+-- 前端仍能看到累计投了多少发/累计价值。payload 存该次全部记录的 JSON。
+CREATE TABLE IF NOT EXISTS throw_log_history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL,
+  at_ms INTEGER, rows INTEGER, coins INTEGER,
+  payload TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_throw_hist_acc ON throw_log_history(account, at_ms DESC);
 -- === 回顾(精灵报告)记录(二开新增) ===
 -- 0x0253 全量下发,服务器权威。total_coin 就是回顾价值(洛克贝)。
 -- reports 是 JSON 数组:[{id,rcr,param,ratio}],倍率构成供前端展示。

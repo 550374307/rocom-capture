@@ -726,3 +726,136 @@ func parsePositionR(b []byte) ([3]int64, bool) {
 	}
 	return pos, got >= 2 // 至少解出两个轴才算有效
 }
+
+// ParseCatchFinishRsp 解析 0x1983 捕捉完成响应，取出被捕获的精灵与新获得的精灵。
+//
+// 实测结构(2026-12-06 len=102):
+//   f1 = {
+//     f1 = 0                     ret_code
+//     f3 = {f1 = {f1:1, f2:100122, f3:2, f9:114, f17:<实体id>, f21:...}},
+//         被捕获的精灵: f2=conf_id, f17=实体 id, f21=等级
+//     f4 = {
+//       f1 = {f1:1, f2:2, f3:19347, f5:100122, f11:114, f15:...},  新精灵 PetData
+//       f2 = 363529,    新精灵 gid
+//       f3 = 1439343}}  新精灵 conf_id
+//
+// 之前只解析 0x1982(捕捉完成的请求)，但它的 npc_id 在实测包里是 field 20
+// 而不是 field 3，所以 NpcID 恒为 0 —— 捕获成功与否一直判不出来。
+// 真正的判定依据在这个响应里。
+type CatchFinishRsp struct {
+	RetCode        int32 `json:"retCode"`
+	TargetConfID   int32 `json:"targetConfId"`
+	TargetEntityID int64 `json:"targetEntityId"`
+	TargetLevel    int32 `json:"targetLevel"`
+	NewGid         int64 `json:"newGid"`
+	NewConfID      int32 `json:"newConfId"`
+	NewLevel       int32 `json:"newLevel"`
+}
+
+// ParseCatchFinishRsp 解析 0x1983。
+func ParseCatchFinishRsp(body []byte) (CatchFinishRsp, bool) {
+	var r CatchFinishRsp
+	// 顶层: f1 是嵌套
+	for _, f := range pwFields(body) {
+		if f.num != 1 || f.typ != protowire.BytesType {
+			continue
+		}
+		for _, f2 := range pwFields(f.val) {
+			switch {
+			case f2.num == 1 && f2.typ == protowire.VarintType:
+				r.RetCode = int32(f2.num2)
+			case f2.num == 3 && f2.typ == protowire.BytesType:
+				// f3.f1 = 被捕获精灵
+				for _, f3 := range pwFields(f2.val) {
+					if f3.num != 1 || f3.typ != protowire.BytesType {
+						continue
+					}
+					for _, f4 := range pwFields(f3.val) {
+						if f4.typ != protowire.VarintType {
+							continue
+						}
+						switch f4.num {
+						case 2:
+							r.TargetConfID = int32(f4.num2)
+						case 17:
+							r.TargetEntityID = int64(f4.num2)
+						case 21:
+							r.TargetLevel = int32(f4.num2)
+						}
+					}
+				}
+			case f2.num == 4 && f2.typ == protowire.BytesType:
+				for _, f3 := range pwFields(f2.val) {
+					switch {
+					case f3.typ == protowire.VarintType && f3.num == 2:
+						r.NewGid = int64(f3.num2)
+					case f3.typ == protowire.VarintType && f3.num == 3:
+						r.NewConfID = int32(f3.num2)
+					case f3.num == 1 && f3.typ == protowire.BytesType:
+						// 新精灵的 PetData: f3=id, f11=等级
+						for _, f4 := range pwFields(f3.val) {
+							if f4.typ != protowire.VarintType {
+								continue
+							}
+							switch f4.num {
+							case 3:
+								if r.NewConfID == 0 {
+									r.NewConfID = int32(f4.num2)
+								}
+							case 11:
+								r.NewLevel = int32(f4.num2)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	got := r.NewGid != 0 || r.TargetConfID != 0
+	return r, got
+}
+
+// pwField 是 protowire 解析出的一个字段。
+type pwField struct {
+	num  protowire.Number
+	typ  protowire.Type
+	num2 uint64        // varint 值
+	val  []byte        // bytes 内容
+}
+
+// pwFields 把一段 protobuf 拆成字段列表。
+func pwFields(b []byte) []pwField {
+	var out []pwField
+	for len(b) > 0 {
+		num, typ, n := protowire.ConsumeTag(b)
+		if n < 0 {
+			break
+		}
+		b = b[n:]
+		f := pwField{num: num, typ: typ}
+		switch typ {
+		case protowire.VarintType:
+			v, m := protowire.ConsumeVarint(b)
+			if m < 0 {
+				return out
+			}
+			f.num2 = v
+			b = b[m:]
+		case protowire.BytesType:
+			sub, m := protowire.ConsumeBytes(b)
+			if m < 0 {
+				return out
+			}
+			f.val = sub
+			b = b[m:]
+		default:
+			m := protowire.ConsumeFieldValue(num, typ, b)
+			if m < 0 {
+				return out
+			}
+			b = b[m:]
+		}
+		out = append(out, f)
+	}
+	return out
+}
