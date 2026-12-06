@@ -154,3 +154,59 @@ catch_ball 要求 kind=球(否则会直接进战斗), mining 要求 kind=精灵�
 | NODE_TYPES / PICK_RADIUS | teleport | 传送点 |
 
 **规则**: 上表每一行只被自己那一行的模块使用, 不跨模块复用。
+
+
+## 七、输入映射全表（源码逆向 2026-12-06）
+
+### UE 侧绑定（IMC_MainUIDefault）
+
+| InputAction | 键 |
+|---|---|
+| IA_Turn | MouseX（水平转视角） |
+| IA_LookUp | MouseY（俯仰） |
+| IA_LookAt | Gamepad_Right2D（右摇杆） |
+| IA_MouseMove | Mouse2D |
+
+### WeGame 大世界场景映射
+
+```
+left_stick  = WASD（走角色）
+right_stick = Mouse (sens=0.2)（移光标）
+方向键 left/right = A/D（侧移，不是转视角）
+DPadRight = E    DPadLeft = Q
+RT = LButton     LT = radial_menu(长按)   Start = M/Tab(长按)
+```
+
+### 实测结论（当日多次对照）
+
+| 项 | 结论 |
+|---|---|
+| 前进 | 摇杆**上推 ly=+28000**（W） |
+| 位移方向 | **= camYaw 读数**，无 180 度偏差 |
+| camYaw 上报时机 | 只随 0x0133 移动包；静止时读数是旧值 |
+| 判断输入是否生效 | 看 **ageMs 是否刷新**，不能只看 camYaw |
+| 方向键 | A/D = **侧移**，不转视角 |
+| 右摇杆 | 映射为 Mouse（移光标），**不改变 camYaw** |
+| 转视角通道 | 大世界只能靠**鼠标X**，但游戏独占光标 → **手柄无可靠转向通道** |
+
+**阻塞点**：自动跑图的「边走边转」依赖转向能力。三条候选路径待验证：
+1. WeGame 映射配置能否让某键直发 MouseX（改 WeGame 映射文件）
+2. 鼠标注入能否被游戏接受（此前 SetCursorPos 被拒，需确认是否独占导致）
+3. 移动时角色朝向是否自动跟随位移方向（若是，可放弃转向）
+
+### 焦点与输入
+
+| 项 | 结论 |
+|---|---|
+| 失焦 | 输入全部被吞；必须 SetForegroundWindow |
+| Alt 技巧 | **会让游戏卡死**（用户实测），禁止使用 |
+| 黑屏 | 抓屏全黑 = 窗口被挂起（游戏在后台/过剧情），此时输入无效 |
+
+### 投掷槽类型码（权威枚举）
+
+```lua
+MainUIModuleEnum.MainUIChooseType = { ITEM = 0, PET = 1, MAGIC = 2 }
+```
+
+0x0204 切包 `field1.field1` 就是这个值；`field1.field2` 是物品实例 gid
+（球与精灵混用同一条包，需用 gid 查 bag_item/pet_team 区分）。
