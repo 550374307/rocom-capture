@@ -55,11 +55,16 @@ export default function GatherCanvas({ marks, mapPx, focusRef, zoom, vp, onPick 
     const MAX_TEX = 8192
     const tex = Math.min(MAX_TEX, Math.round(w * dpr))
     const scale = tex / w
+    // CSS 尺寸必须**每帧**更新,不能只在 backing store 变化时更新:
+    // 封顶后 tex 恒为 8192,继续放大时 cv.width 不再变,若把 CSS 尺寸也放在
+    // 这个 if 里就会卡在旧值 —— 画布实际显示尺寸与底图(mapPx)不一致,
+    // 表现为「滚轮缩放时采集物不跟随、越放大越偏」。
+    cv.style.width = w + 'px'
+    cv.style.height = w + 'px'
     if (cv.width !== tex) {
+      // backing store 尺寸变化会清空内容,故只在真变时赋值(后面照常重画)。
       cv.width = tex
       cv.height = tex
-      cv.style.width = w + 'px'
-      cv.style.height = w + 'px'
     }
     const g = cv.getContext('2d')
     g.setTransform(scale, 0, 0, scale, 0, 0)

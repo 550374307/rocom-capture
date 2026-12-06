@@ -737,3 +737,8 @@ html, body { scrollbar-width: none; }
 .map-gather-cat-head .map-layer-name { flex: 1; font-weight: 600; }
 .map-gather-cat.open > .map-gather-cat-head .chev { color: var(--accent); }
 .map-gather-cat .map-gather-kinds { padding-left: 10px; }
+
+/* wiki 图层的 emoji 图标:与 .map-poi 同定位,按文本渲染(无贴图文件) */
+.map-poi-emoji { font-size: 18px; line-height: 26px; height: 26px; text-align: center;
+  cursor: pointer; white-space: nowrap; }
+.map-poi-emoji.got { opacity: .35; }

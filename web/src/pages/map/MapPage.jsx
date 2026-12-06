@@ -378,13 +378,19 @@ export default function MapPage() {
                 <span>{Math.round((r.pct || 0) * 100)}%</span>
               </div>
             ))}
-            {pois.marks.map((p, i) => (
-                <img key={'np' + p.k + i} alt="" draggable={false}
-                  className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
-                  src={imgURL(pois.iconOf[p.k])} title={p.n}
-                  onClick={() => setPickedPoi(p)}
-                  style={{ left: p.u * staticPx, top: p.v * staticPx }} />
-              ))}
+              {pois.marks.map((p, i) => {
+                const ic = pois.iconOf[p.k] || ''
+                const cls = 'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')
+                const st = { left: p.u * staticPx, top: p.v * staticPx }
+                return isEmojiIcon(ic) ? (
+                  <span key={'np' + p.k + i} className={cls + ' map-poi-emoji'} title={p.n}
+                    onClick={() => setPickedPoi(p)} style={st}>{ic}</span>
+                ) : (
+                  <img key={'np' + p.k + i} alt="" draggable={false} className={cls}
+                    src={imgURL(ic)} title={p.n}
+                    onClick={() => setPickedPoi(p)} style={st} />
+                )
+              })}
               {/* 静态视图同样画采集物(wiki 3932 点 + 采集状态):这些是固定坐标,
                   不依赖实时位置,静态视图也该能看到并据此规划路线。 */}
               {gathers.marks.length > 0 && (
@@ -503,13 +509,19 @@ export default function MapPage() {
                 </svg>
               )
             })()}
-            {pois.marks.map((p, i) => (
-              <img key={i} alt="" draggable={false}
-                className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
-                src={imgURL(pois.iconOf[p.k])} title={p.n}
-                onClick={() => setPickedPoi(p)}
-                style={{ left: p.u * mapPx, top: p.v * mapPx }} />
-            ))}
+            {pois.marks.map((p, i) => {
+              const ic = pois.iconOf[p.k] || ''
+              const cls = 'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')
+              const st = { left: p.u * mapPx, top: p.v * mapPx }
+              return isEmojiIcon(ic) ? (
+                <span key={i} className={cls + ' map-poi-emoji'} title={p.n}
+                  onClick={() => setPickedPoi(p)} style={st}>{ic}</span>
+              ) : (
+                <img key={i} alt="" draggable={false} className={cls}
+                  src={imgURL(ic)} title={p.n}
+                  onClick={() => setPickedPoi(p)} style={st} />
+              )
+            })}
             {/* 大龙棋士:数据来自 wildpets(不是 POI 清单),但按地图图标的样式直接画游戏贴纸,
                 无圆环,高度与其它地图图标一致;离开视野的最后所见压暗。 */}
             {wilds.chessMarks.map((p) => (
