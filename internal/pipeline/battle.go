@@ -44,6 +44,13 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 		return
 	}
 	cs := p.conn(m.Session)
+	// 战斗相关包(进战/回合/表现/结算)到达时记一次活性:
+	// 有些玩法(周挑战等)结束时不下发 0x132c,只靠「多久没有战斗流量」兜底。
+	switch m.Opcode {
+	case scene.OpBattleEnterNotify, scene.OpBattleRoundStartNotify,
+		scene.OpBattleCmdSyncNotify, scene.OpBattlePerformStart, scene.OpBattleFinishNotify:
+		p.srv.TouchBattleActivity(acc)
+	}
 	switch m.Opcode {
 	case scene.OpBattleEnterNotify:
 		be, ok := scene.ParseBattleEnter(m.AppBody)

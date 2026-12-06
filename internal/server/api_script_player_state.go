@@ -20,8 +20,11 @@ import (
 )
 // battleOpenMaxAgeSec 是「库里未结束的战斗行」的有效期上限。
 // 超过这么久还没收到结算的,一律当残留行(异常断线留下的)处理,不当成当前战斗。
-// 真实战斗 20~60 秒;挂机能到几分钟,故给 30 分钟。
-const battleOpenMaxAgeSec = 30 * 60
+//
+// 实测 163 场已结束的战斗:时长中位数 29s、P90 108s、最大 8466s(挂机);
+// 而异常断线留下的残留行实测都在 49 分钟以上。故取 5 分钟:
+// 足够覆盖正常战斗与挂机,又能把全部残留行排除掉。
+const battleOpenMaxAgeSec = 5 * 60
 
 
 // scriptPlayerState 是 /api/script/player_state 的响应,也是
@@ -369,10 +372,10 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 	// 战斗状态:内存优先(毫秒级),内存没有就查库兜底。
 	// 库兜底是必须的:服务重启后内存清空,而 battle_log 里那场没结束的战斗行还在
 	// —— 没有兜底时,重启后一律显示「空闲」,哪怕战斗正在进行(用户实测挂机时显示空闲)。
-	s.posMu.Lock()
-	bl := s.lastBattle[pos.Account]
-	s.posMu.Unlock()
-	if bl != nil && bl.inBattle {
+	// battleActive 会顺带把「长时间没有战斗流量」的陈旧状态判为已结束:
+	// 有些玩法(周挑战等)结束时不发 0x132c,没有这层兜底会一直显示「战斗中」。
+	active, bl := s.battleActive(pos.Account)
+	if active && bl != nil {
 		out.InBattle = true
 		out.BattleID = bl.rowID
 		out.BattleCfg = bl.cfgID
