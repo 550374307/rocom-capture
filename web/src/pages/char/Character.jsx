@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { getAccounts, getPlayerState, getThrows, getReports, getEvents } from '../../api'
+import { getAccounts, getPlayerState, getThrows, getReports, getEvents, cleanThrows } from '../../api'
 import { AccountContext, AccountSwitchContext } from '../../context'
 
 // 角色页(二开新增)。
