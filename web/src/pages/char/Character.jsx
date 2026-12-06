@@ -291,6 +291,21 @@ function ThrowCard({ account }) {
     .map((e) => ({ ...e, ms: (e.time || 0) * 1000 }))
     .sort((a, b) => a.ms - b.ms)
 
+  // 重置投掷统计: 清掉 throw_log 全部记录。后端接口只认 POST,
+  // 必须由服务自己执行 DELETE(库开 WAL, 外部只读连接看不到)。
+  const doReset = async () => {
+    if (!confirmReset) { setConfirmReset(true); return }
+    setResetting(true)
+    try {
+      await cleanThrows(account, '')
+      setData({ stats: null, throws: [] })
+      setEvents([])
+      setConfirmReset(false)
+    } catch (e) {
+      setErr(String(e))
+    } finally { setResetting(false) }
+  }
+
   return (
     <Card title="投掷" extra={'共 ' + st.total + ' 发'}
       action={(
@@ -418,20 +433,6 @@ function ReportCard({ account }) {
     )
   }
 
-  // 重置投掷统计: 清掉 throw_log 全部记录。后端接口只认 POST,
-  // 必须由服务自己执行 DELETE(库开 WAL, 外部只读连接看不到)。
-  const doReset = async () => {
-    if (!confirmReset) { setConfirmReset(true); return }
-    setResetting(true)
-    try {
-      const r = await cleanThrows(account, '')
-      setData({ stats: null, throws: [] })
-      setEvents([])
-      setConfirmReset(false)
-    } catch (e) {
-      setErr(String(e))
-    } finally { setResetting(false) }
-  }
   const top = rows.slice(0, 6)
 
   return (
