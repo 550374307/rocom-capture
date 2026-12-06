@@ -715,3 +715,8 @@ html, body { scrollbar-width: none; }
   background: #0d1424dd; border: 1px solid #263048; color: #c9d4e8; font-size: 12px; }
 .map-view-btn:hover { background: #ffffff12; color: #fff; }
 .map-view-btn.on { border-color: var(--accent); color: var(--accent); }
+
+/* 视图切换按钮并入缩放条:同宽同风格,顶部是「看哪套地图」的总开关 */
+.map-zoombar button.view { font-size: 12px; letter-spacing: 1px; }
+.map-zoombar button.view.on { color: var(--accent); }
+.map-zoombar .sep { width: 22px; height: 1px; background: #263048; margin: 2px 0; }

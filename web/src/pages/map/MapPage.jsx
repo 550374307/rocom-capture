@@ -108,7 +108,10 @@ export default function MapPage() {
     try { localStorage.setItem('map.viewMode', m) } catch {}
   }
   // isLive:实际该渲染哪一套。auto 时跟随是否有位置。
-  const isLive = viewMode === 'live' ? true : viewMode === 'static' ? false : !!pos
+  // 强制实时但当前没有位置时,仍回退到静态 —— 实时分支的渲染直接读 pos.sceneName /
+  // pos.img / pos.x,pos 为 null 会 TypeError(线上崩过)。想要"等实时"的话由
+  // 那个模式自己的等待提示承担,不是把空 pos 塞进实时渲染。
+  const isLive = viewMode === 'static' ? false : !!pos
   const staticPx = 1000
   // 静态视图专用:地图层是 1000px 固定方块且用 CSS 居中(不经 applyFrame 平移),
   // 故给 GatherCanvas 一个自洽的假视口与固定居中的焦点,让它算出 0..1 的全幅裁剪窗口。
@@ -591,15 +594,15 @@ export default function MapPage() {
         </div>
 
         {/* 视图切换:自动(有位置用实时) / 静态全图 / 强制实时 —— 同一时刻只渲染一套地图。 */}
-        <div className="map-viewbar">
-          <button className={"map-view-btn" + (viewMode !== 'auto' ? " on" : "")}
-            onClick={() => setMode(viewMode === 'auto' ? 'static' : viewMode === 'static' ? 'live' : 'auto')}
-            title={'当前:' + (viewMode === 'auto' ? '自动(有实时位置就用实时)' : viewMode === 'static' ? '强制静态全图' : '强制实时') + ' · 点击切换'}>
-            {viewMode === 'auto' ? '视图:自动' : viewMode === 'static' ? '视图:静态' : '视图:实时'}
-          </button>
-        </div>
-        {/* 右下角竖向缩放条 */}
+        {/* 右下角控件组:视图切换 + 缩放 + 回到当前位置,同一容器同一套样式。
+            视图切换放最上面:它是「看哪套地图」的总开关,其余是地图内的操作。 */}
         <div className="map-zoombar">
+          <button className={"view" + (viewMode !== 'auto' ? " on" : "")}
+            onClick={() => setMode(viewMode === 'auto' ? 'static' : viewMode === 'static' ? 'live' : 'auto')}
+            title={'视图:' + (viewMode === 'auto' ? '自动(有实时位置就用实时)' : viewMode === 'static' ? '强制静态全图' : '强制实时') + ' · 点击切换'}>
+            {viewMode === 'auto' ? '自动' : viewMode === 'static' ? '静态' : '实时'}
+          </button>
+          <span className="sep" />
           <button title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>+</button>
           <span className="lvl">{Math.round((view.zoom || 1) * 100)}%</span>
           <button title="缩小" onClick={() => view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)}>-</button>
