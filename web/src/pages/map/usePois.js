@@ -77,15 +77,27 @@ export function usePois(account, res) {
   }
 
   // 本场景有点位的图层才给开关(如魔法学院只有魔力之源);标记只画开启的图层。
-  const kinds = poi.kinds.filter((k) => k.num > 0)
-  const iconOf = Object.fromEntries(poi.kinds.map((k) => [k.k, k.icon]))
+  // wiki 图层(wt_*)在 wiki_poi.json 里只有 {k,n,on},没有 icon 字段,
+  // 后端透传成空串 -> imgURL('') 变成 "/img/" 破图。这里按类补一个 emoji。
+  const WIKI_ICON = {
+    wt_boss: '⚔️', wt_play: '🎮', wt_reward: '🎁', wt_shop: '🏪',
+    wt_pet: '🐾', wt_gather: '⛏️', wt_npc: '🧑',
+  }
+  // wt_gather 从「地图图标」组里隐藏:它与下方专门的「采集物」组功能重复
+  // (同一批 wiki 点位,那边有搜索/分类折叠/收集模式),两个入口只会让人困惑。
+  const kinds = poi.kinds.filter((k) => k.num > 0 && k.k !== 'wt_gather').map((k) => (
+    k.icon ? k : { ...k, icon: WIKI_ICON[k.k] || '' }
+  ))
+  const iconOf = Object.fromEntries(kinds.map((k) => [k.k, k.icon]))
   // 已收满的区域(服务器口径 got>=tot)。
   const doneZones = new Set((poi.zones || []).filter((z) => z.tot > 0 && z.got >= z.tot).map((z) => z.camp))
   // 收集模式下隐藏「已收集」的点:逐点确认过的,或候选区域(p.zone 列表)全部收满的。其余一律显示。
   const collected = (p) => starSt[p.r] === ST_COLLECTED || (p.zone?.length > 0 && p.zone.every((c) => doneZones.has(c)))
   // 收集模式开启后**不再隐藏**已收集的点,改为半透明确认(用户要求:可看全部,
   // 已收集的淡化)。collected(p) 的判定不变,只是拿去做视觉区分而不是过滤。
-  const marks = poi.pois.filter((p) => poiOn.has(p.k))
+  // wt_gather 交给 GatherCanvas(canvas 渲染 + 视口裁剪 + 图标缓存),
+  // 这里排除掉:否则 3932 个点会额外生成 3932 个 DOM <img>,重复绘制且掉帧。
+  const marks = poi.pois.filter((p) => poiOn.has(p.k) && p.k !== 'wt_gather')
   // 开着收集模式的图层里「已确认还在」的点(高亮一圈;其余是尚未走到过的候选点)。
   const isSure = (p) => collectOn.has(p.k) && starSt[p.r] === ST_UNCOLLECTED
   // isGot:该点已收集(仅在开着收集模式的图层上标记,否则不动画)。
