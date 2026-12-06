@@ -3,7 +3,6 @@ package server
 import (
 	"net/http"
 	"strconv"
-
 )
 
 // handleScriptThrows 返回最近的投掷记录 + 统计汇总。
@@ -27,7 +26,13 @@ func (s *Server) handleScriptThrows(w http.ResponseWriter, r *http.Request) {
 			window = n
 		}
 	}
-	sc := s.store.For(s.acct(r))
+	// account 必填: 投掷记录归属到具体账号, 兜底猜账号会静默返回空数据(见 acctStrict 注释)。
+	acc := s.acctStrict(r)
+	if acc == "" {
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
+		return
+	}
+	sc := s.store.For(acc)
 	list, err := sc.ListThrows(limit)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

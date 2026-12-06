@@ -48,7 +48,11 @@ type gatherPointView struct {
 //
 //	GET /api/script/gather_points?account=UID:xxx&res=10003&near=1&limit=50&state=1
 func (s *Server) handleScriptGatherPoints(w http.ResponseWriter, r *http.Request) {
-	acc := s.acct(r)
+	acc := s.acctStrict(r)
+	if acc == "" {
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
+		return
+	}
 	resStr := r.URL.Query().Get("res")
 	if resStr == "" {
 		resStr = "10003"

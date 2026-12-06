@@ -30,6 +30,8 @@ type scriptPosition struct {
 	U           float64 `json:"u,omitempty"` // 底图归一化坐标(0-1),脚本可直接当像素比例用
 	V           float64 `json:"v,omitempty"`
 	Heading     float64 `json:"heading"`     // 朝向(度)
+	CamYaw      float64 `json:"camYaw"`      // camera heading, decides throw direction
+	CamPitch    float64 `json:"camPitch"`    // camera pitch
 	Stop        bool    `json:"stop"`        // 是否静止
 	AgeMs       int64   `json:"ageMs"`       // 距最后一次位置包多少毫秒
 	HeartbeatMs int64   `json:"heartbeatMs"` // 距最后一次心跳包多少毫秒（静止时用它判在线）
@@ -64,7 +66,11 @@ const hbStale = 30 * time.Second
 //
 // 不传 account 时取最近一次有位置上报的账号,单账号玩家可省略。
 func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
-	acc := s.acct(r)
+	acc := s.acctStrict(r)
+	if acc == "" {
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
+		return
+	}
 	s.posMu.Lock()
 	pos := s.lastPos[acc]
 	if pos == nil && acc == "" {
@@ -98,6 +104,8 @@ func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
 		U:          toF64(pos["u"]),
 		V:          toF64(pos["v"]),
 		Heading:    toF64(pos["heading"]),
+		CamYaw:     toF64(pos["camYaw"]),
+		CamPitch:   toF64(pos["camPitch"]),
 		Stop:       toBool(pos["stop"]),
 		MoveMode:   toI32(pos["moveMode"]),
 		SpeedX:     toF64(pos["speedX"]),
@@ -143,7 +151,11 @@ type scriptWildPet struct {
 //
 // 自动战斗脚本用它挑最近的目标。
 func (s *Server) handleScriptWildPets(w http.ResponseWriter, r *http.Request) {
-	acc := s.acct(r)
+	acc := s.acctStrict(r)
+	if acc == "" {
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
+		return
+	}
 	s.posMu.Lock()
 	raw := s.lastWild[acc]
 	pos := s.lastPos[acc]
@@ -209,7 +221,7 @@ type scriptSnapshot struct {
 //
 // 自动跑图/战斗脚本每个决策周期调一次即可,比分别轮询两个接口省一半请求。
 func (s *Server) handleScriptSnapshot(w http.ResponseWriter, r *http.Request) {
-	snap := scriptSnapshot{Ts: time.Now().UnixMilli(), Account: s.acct(r)}
+	snap := scriptSnapshot{Ts: time.Now().UnixMilli(), Account: s.acctStrict(r)}
 
 	// 复用上面两个 handler 的取数逻辑(直接读缓存,不再走 HTTP)
 	s.posMu.Lock()

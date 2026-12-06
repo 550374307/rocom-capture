@@ -32,9 +32,9 @@ type markView struct {
 //
 //	GET /api/script/mark_groups?account=UID:xxx&scene=10003
 func (s *Server) handleScriptMarkGroups(w http.ResponseWriter, r *http.Request) {
-	acc := s.acct(r)
+	acc := s.acctStrict(r)
 	if acc == "" {
-		writeJSON(w, map[string]any{"error": "account required"})
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
 		return
 	}
 	scene := int32(0)

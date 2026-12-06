@@ -109,7 +109,7 @@ func moveModeName(m int32) string {
 	case 3:
 		return "SPURT"
 	case 4:
-		return "FLY_UP"
+		return "SWIM"
 	case 5:
 		return "FLY_DOWN"
 	case 6:
@@ -138,7 +138,7 @@ func moveModeLabel(m int32, riding bool) string {
 	case 3:
 		return "冲刺"
 	case 4:
-		return "飞行·上升"
+		return "游泳"
 	case 5:
 		return "飞行·下降"
 	case 6:
@@ -255,7 +255,7 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		}
 	case mm == 3:
 		effMode = 3 // 客户端明确说冲刺
-	case mm == 6 || mm == 4 || mm == 5 || mm == 7:
+	case mm == 6 || mm == 5 || mm == 7:
 		// 飞行族。1012 个实测移动包(爬墙+飞行+体力耗尽坠落)给出:
 		//   f6=6 f7=8  461包  z中位 +40  总速 90   288升/117平/56降  => 缓慢滑翔
 		//   f6=6 f7=6  250包  z中位 -125 总速 576  99升/15平/136降   => 体力耗尽高速下坠
@@ -287,7 +287,7 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		}
 	case mm >= 11 && mm <= 14:
 		effMode = mm // 攀爬族(实测未出现, 保留以备)
-	case mm >= 8 && mm <= 10:
+	case mm == 4 || (mm >= 8 && mm <= 10):
 		effMode = mm // 游泳族
 	default:
 		// 地面(mode=1)或未知: 按速度分步行/跑步/冲刺三档
@@ -302,8 +302,8 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 			effMode = 3 // 冲刺 ~610
 		}
 	}
-	out.Flying = effMode == 4 || effMode == 5 || effMode == 6 || effMode == 7
-	out.Swimming = effMode >= 8 && effMode <= 10
+	out.Flying = effMode == 5 || effMode == 6 || effMode == 7
+	out.Swimming = effMode == 4 || (effMode >= 8 && effMode <= 10)
 	out.Climbing = effMode >= 11 && effMode <= 14
 	out.Spurting = effMode == 3 && !riding // 乘骑不算冲刺
 	out.StaminaDrain = staminaDrains(effMode)
@@ -394,10 +394,10 @@ func moveModeNameEx(m int32) string {
 func moveModeLabelEx(m int32, riding bool) string {
 	if riding {
 		switch m {
-		case 4, 5, 6, 7:
+		case 5, 6, 7:
 			switch m {
 			case 4:
-				return "乘骑·飞行上升"
+				return "乘骑·游泳"
 			case 5:
 				return "乘骑·飞行下降"
 			case 6:

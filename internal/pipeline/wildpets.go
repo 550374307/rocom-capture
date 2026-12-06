@@ -153,12 +153,31 @@ func (p *Pipeline) resetWilds(conn, acc string, res int32, now time.Time) {
 // snapshot=true 表示来自进场景快照(0x014a),否则是 AOI 动作通知(0x0413/0x0414)。
 func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, snapshot bool) {
 	cs := p.conns[conn]
-	if cs == nil || cs.wilds == nil {
+	if cs == nil {
 		return
+	}
+	// 同场景内首次收到 AOI 通知时就建 tracker, 不必等切场景。
+	// 原实现只在 resetWilds(onEnterScene/onTeleport) 里创建, 导致
+	// 同一个场景里走动时 cs.wilds 一直是 nil, 所有 AOI 实体被丢弃 ——
+	// 实测 2026-12-06: 刷怪区一只野怪都进不了列表。
+	if cs.wilds == nil {
+		cs.wilds = newWildTracker(cs.res)
 	}
 	ts := cs.wilds
 	changed := false
 
+	// 服务器下发的移动路径(server_move/turn_to): 直接拿到野怪的下一步目标,
+	// 不用客户端自己猜方向。存进 recentActors 的 movePath/moveTarget。
+	for _, mp := range scene.ParseNpcMovePaths(body) {
+		if ra, ok := cs.recentActors[mp.ActorID]; ok {
+			ra.movePath = mp
+		}
+	}
+	for _, tt := range scene.ParseNpcTurnTos(body) {
+		if ra, ok := cs.recentActors[tt.ActorID]; ok {
+			ra.moveTarget = tt.Target
+		}
+	}
 	actors := scene.ParseActorEnter(body)
 	if snapshot {
 		actors = scene.ParseSceneActors(body)
@@ -239,6 +258,8 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 
 	// 新看到的宠物 = 新的方向,当场涂一次(玩家可能站着不动,等不到下一个移动包)。
 	p.paintSeen(conn, acc, cs.res, nil)
+	// 同步推送「全部可捕捉野怪」给 /api/script/wilds(自动捕捉用)
+	p.PushWildsAll(conn, acc, now)
 
 	if changed {
 		p.pushWilds(conn, acc, now)

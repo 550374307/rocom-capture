@@ -267,6 +267,10 @@ func (p *Pipeline) handle(m capture.Message) {
 	if p.handleThrow(m, acc) {
 		return
 	}
+	// 回顾(精灵报告)统计(二开新增): 0x0253/0x0255, 独立 opcode。
+	if p.handleReport(m, acc) {
+		return
+	}
 	// 战斗信息只广播、不消费消息,放在场景/宠物分发之前(0x132c 两处都要看)。
 	p.handleBattleInfo(m, acc)
 
@@ -402,4 +406,21 @@ type recentActor struct {
 	lv     int32
 	pos    scene.Position
 	seenAt time.Time
+	// trace 是最近几次位置快照, 用于估算移动方向/速度(预测下一位置)。
+	// 实测(2026-12-06): 移动中的野怪会在移动后重新下发 actor_enter,
+	// 每次坐标都有变化(噼啪鸟静止不动, 但普通野怪如 9275247476029259941
+	// 3 秒内从 (433401,709096) 走到 (433547,708786))。
+	trace []tracePoint
+	// movePath 是服务器下发的移动路径(server_move act), Points 为路径点序列;
+	// moveTarget 是转身目标(turn_to act)。两者都是「下一步去哪」的权威来源。
+	movePath   scene.NpcMovePath
+	moveTarget scene.Position
+}
+
+// tracePoint 是实体轨迹里的一个采样点。
+type tracePoint struct {
+	x int32
+	y int32
+	z int32
+	t time.Time
 }

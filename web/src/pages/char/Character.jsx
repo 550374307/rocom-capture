@@ -117,6 +117,7 @@ function CharDetail({ st }) {
         <KV k="U / V" v={hasUV ? pct(st.u) + ' / ' + pct(st.v) : '—'}
           hint={hasUV ? '底图归一化坐标(0-1),脚本可直接当像素比例用' : '该场景没有底图,或还没抓到底图标定'} />
         <KV k="朝向" v={show(num(st.heading, 1) + '°')} hint="朝向(度)" />
+        <KV k=准星 v={show(num(st.camYaw, 1) +  /  + num(st.camPitch, 1))} hint=相机朝向 camYaw/camPitch 度, 丢球方向由准星决定 />
       </Card>
 
       <Card title="移动" extra={'协议 moveMode ' + (st.moveMode || 0)}>

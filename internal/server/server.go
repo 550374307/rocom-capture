@@ -37,12 +37,14 @@ type Server struct {
 	lastHeartbeat    map[string]time.Time         // 心跳包(425/426)最后到达时间，用于静止时的在线判定
 	lastHbMu         sync.Mutex
 	lastWild         map[string]any // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
-	lastHome         map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastBattle       map[string]*battleLive
-	lastStamina      map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
-	lastTeleports    map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
-	lastMapBlocks    map[string][]int32               // 账号 -> 已解锁地图区块
-	lastTeleportRsp  map[string]*teleportRspRec       // 账号 -> 最近一次传送响应(区分被拒/点歪)
+	// lastWildsAll 缓存「AOI 内全部可捕捉野怪」(不受 wildMatch 过滤), 供 /api/script/wilds
+	lastWildsAll    map[string][]map[string]any
+	lastHome        map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
+	lastBattle      map[string]*battleLive
+	lastStamina     map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
+	lastTeleports   map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
+	lastMapBlocks   map[string][]int32               // 账号 -> 已解锁地图区块
+	lastTeleportRsp map[string]*teleportRspRec       // 账号 -> 最近一次传送响应(区分被拒/点歪)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -89,6 +91,7 @@ func New(st *store.Store, hub *Hub, db *gamedata.DB, opts Options) *Server {
 	s := &Server{store: st, hub: hub, mux: http.NewServeMux(), db: db, medals: db.AllMedals(), opts: opts}
 	s.lastPos = map[string]map[string]any{}
 	s.lastWild = map[string]any{}
+	s.lastWildsAll = map[string][]map[string]any{}
 	s.lastHome = map[string]any{}
 	s.visitFlowers = map[string]visitFlowerSet{}
 	s.medalIDs = map[string][]uint32{}
@@ -155,6 +158,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/characters", s.handleScriptCharacters)
 	s.mux.HandleFunc("GET /api/script/teleport_result", s.handleScriptTeleportResult)
 	s.mux.HandleFunc("GET /api/script/wildpets", s.handleScriptWildPets)
+	s.mux.HandleFunc("GET /api/script/wilds", s.handleScriptWildsAll)
 	s.mux.HandleFunc("GET /api/script/snapshot", s.handleScriptSnapshot)
 	// 跑图路线(二开):存/取/分享/脚本逐点导航
 	s.mux.HandleFunc("GET /api/routes", s.handleRoutes)
@@ -176,6 +180,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)
 	s.mux.HandleFunc("GET /api/script/gather_events", s.handleScriptGatherEvents)
 	s.mux.HandleFunc("GET /api/script/throws", s.handleScriptThrows)
+	s.mux.HandleFunc("GET /api/script/reports", s.handleScriptReports)
 	s.mux.HandleFunc("GET /api/script/entities", s.handleScriptEntities)
 	s.mux.HandleFunc("GET /api/gather/stats", s.handleGatherStats)
 	// 三维地形(区域多边形,带高度)
@@ -229,6 +234,19 @@ func (s *Server) acct(r *http.Request) string {
 		return accs[0].Account // ListAccounts 按 updated_at 倒序,取最近
 	}
 	return ""
+}
+
+// acctStrict 与 acct 的区别: **不猜兜底账号**, 拿不到就返回空串, 由调用方报错。
+//
+// 为什么需要: acct 在缺省时会退到 ListAccounts 里「最近更新」的那个账号,
+// 而 /api/script/* 的数据都是 WHERE account=? 的, 兜底账号对不上就静默返回空 ——
+// 脚本忘了传 account 会看到 {total:0} 而不是错误, 极难排查。
+// 实测 2026-12-06: /api/script/throws 不带 account 返回 0, 带 Pal 的 id 返回 153。
+//
+// 只给 /api/script/* 这类「数据必须归属于某个账号」的接口用;
+// 页面类接口继续用 acct(它会自动挑最近活跃账号, 那是期望行为)。
+func (s *Server) acctStrict(r *http.Request) string {
+	return r.URL.Query().Get("account")
 }
 
 // writeJSONError 以指定 HTTP 状态码返回 JSON 格式的错误体。

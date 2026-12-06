@@ -297,6 +297,8 @@ func (p *Pipeline) buildPos(acc string, res, room int32, mr scene.MoveReq, t tim
 		"y":        mr.Pos.Y,
 		"z":        mr.Pos.Z,
 		"heading":  float64(mr.Yaw) / 10,
+		"camYaw":   float64(mr.CtrlYaw) / 10,
+		"camPitch": float64(mr.CtrlPitch) / 10,
 		"moveMode": mr.MoveMode, // SceneMoveType: 1静止 2走 3跑 6/7/8/9飞行 11/12/13游泳
 		// ride_move(field 18): 1=乘骑。实测乘骑巡航 750~1300cm/s, 与步行(120)不是一个量级,
 		// 故用它而不是速度来判「骑着坐骑」。

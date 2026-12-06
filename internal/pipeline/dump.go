@@ -16,7 +16,10 @@ import (
 // 目的是确认「地图入口协议到底有没有到达服务」以及它的真实字段布局。
 
 var (
-	dumpOps  map[int32]bool
+	dumpOps map[int32]bool
+	// dumpAll 为 true 时转储全部 opcode(ROCOM_DUMP_OPS=all)。
+	// 用于探索未知协议: 不知道目标包是哪个 opcode 时全抓下来事后 grep。
+	dumpAll  bool
 	dumpOnce sync.Once
 	dumpMu   sync.Mutex
 	dumpFile *os.File
@@ -27,6 +30,10 @@ func initDump() {
 	spec := os.Getenv("ROCOM_DUMP_OPS")
 	if spec == "" {
 		return
+	}
+	// all 表示不限 opcode, 全部转储
+	if spec == "all" || spec == "ALL" {
+		dumpAll = true
 	}
 	var cur int32
 	have := false
@@ -68,7 +75,7 @@ func initDump() {
 // DumpOp 在命中时转储原始字节。
 func (p *Pipeline) DumpOp(m capture.Message) {
 	dumpOnce.Do(initDump)
-	if dumpFile == nil || !dumpOps[int32(m.Opcode)] {
+	if dumpFile == nil || (!dumpAll && !dumpOps[int32(m.Opcode)]) {
 		return
 	}
 	dir := "c2s"

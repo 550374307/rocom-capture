@@ -66,8 +66,13 @@ type MoveReq struct {
 	MoveMode   int32    // move_mode(field 6),SceneMoveType 枚举(1/2/3 地面,6-9 飞行…)
 	SceneCfgID int32    // scene_cfg_id(field 17);一个 cfg 可对应多个 res,故仅作校验,定位用当前 res
 	StopMove   bool     // stop_move(field 8),停下时上报
-	TimeStamp  uint64   // time_stamp(field 1),服务器时钟(毫秒)
-	Segs       []Seg    // move_seg_list(field 12),本次上报覆盖时段内的真实轨迹点
+	// CtrlYaw: camera heading (ctrl_rot field15 z, x10). CtrlPitch: camera pitch (x10).
+	// Throw direction follows camera crosshair, not actor Yaw.
+	// Idle actors send no ctrl_rot; readable only while moving.
+	CtrlYaw   int32
+	CtrlPitch int32
+	TimeStamp uint64 // time_stamp(field 1),服务器时钟(毫秒)
+	Segs      []Seg  // move_seg_list(field 12),本次上报覆盖时段内的真实轨迹点
 	// RideMove(field 18): 1=乘骑。回放实测 2094 个移动包里 ride=1 有 1643 个, 且乘骑时
 	// 速度中位 939cm/s(步行 120 / 跑步 420 / 冲刺 610), 是两个速度量级。
 	// **2026-12-06 修复**: 此前该字段在 moveReqWire 里登记了 wire type, 但 switch 没有
@@ -184,6 +189,16 @@ loop:
 			}
 			if p, ok := parsePosition(sub); ok {
 				mr.Yaw = p.Z
+			}
+			next = next[m:]
+		case 15: // ctrl_rot (camera: x=Roll y=Pitch z=Yaw, each x10)
+			sub, m := protowire.ConsumeBytes(next)
+			if m < 0 {
+				return mr, consumed, gotPos
+			}
+			if p, ok := parsePosition(sub); ok {
+				mr.CtrlPitch = p.Y
+				mr.CtrlYaw = p.Z
 			}
 			next = next[m:]
 		case 4: // speed(速度向量,Position 形状);移动中非零,停下为零/缺省

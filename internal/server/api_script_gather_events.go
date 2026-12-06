@@ -25,9 +25,9 @@ type GatherEventView struct {
 }
 
 func (s *Server) handleScriptGatherEvents(w http.ResponseWriter, r *http.Request) {
-	acc := s.acct(r)
+	acc := s.acctStrict(r)
 	if acc == "" {
-		writeJSON(w, map[string]any{"error": "account required"})
+		writeJSONError(w, http.StatusBadRequest, "缺少 account 参数, 例如 ?account=UID:436266821")
 		return
 	}
 	s.posMu.Lock()
