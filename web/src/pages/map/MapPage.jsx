@@ -585,6 +585,14 @@ export default function MapPage() {
           </button>
         </div>
 
+        {/* 视图切换:自动(有位置用实时) / 静态全图 / 强制实时 —— 同一时刻只渲染一套地图。 */}
+        <div className="map-viewbar">
+          <button className={"map-view-btn" + (viewMode !== 'auto' ? " on" : "")}
+            onClick={() => setMode(viewMode === 'auto' ? 'static' : viewMode === 'static' ? 'live' : 'auto')}
+            title={'当前:' + (viewMode === 'auto' ? '自动(有实时位置就用实时)' : viewMode === 'static' ? '强制静态全图' : '强制实时') + ' · 点击切换'}>
+            {viewMode === 'auto' ? '视图:自动' : viewMode === 'static' ? '视图:静态' : '视图:实时'}
+          </button>
+        </div>
         {/* 右下角竖向缩放条 */}
         <div className="map-zoombar">
           <button title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>+</button>

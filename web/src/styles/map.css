@@ -708,3 +708,10 @@ html, body { scrollbar-width: none; }
   cursor: default; pointer-events: none;
 }
 .map-mark.track { color: #fbbf24; filter: drop-shadow(0 0 4px #fbbf24); }
+
+/* 视图切换按钮:自动/静态/实时,紧贴缩放条左侧 */
+.map-viewbar { position: absolute; right: 62px; bottom: 90px; z-index: 40; }
+.map-view-btn { height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  background: #0d1424dd; border: 1px solid #263048; color: #c9d4e8; font-size: 12px; }
+.map-view-btn:hover { background: #ffffff12; color: #fff; }
+.map-view-btn.on { border-color: var(--accent); color: var(--accent); }
