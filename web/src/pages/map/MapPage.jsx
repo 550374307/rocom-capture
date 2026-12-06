@@ -491,7 +491,7 @@ export default function MapPage() {
                 mapPx={mapPx}
                 focusRef={focusRef}
                 zoom={view.zoom || 1}
-                vp={vp}
+                vp={view.vp}
                 onPick={setPickedPoi}
               />
             )}
