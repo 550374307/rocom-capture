@@ -10,12 +10,12 @@ import "time"
 
 // PetReportRow 是一只精灵的回顾记录。
 type PetReportRow struct {
-	Gid       uint32
-	ConfID    uint32
-	Reports   string // JSON 数组(ReportItem)
-	Ratio     uint32
-	BaseCoin  uint32
-	TotalCoin uint32
+	Gid       uint32 `json:"gid"`
+	ConfID    uint32 `json:"confId"`
+	Reports   string `json:"reports"` // JSON 数组(ReportItem)
+	Ratio     uint32 `json:"ratio"`
+	BaseCoin  uint32 `json:"baseCoin"`
+	TotalCoin uint32 `json:"totalCoin"`
 }
 
 // SetPetReports 整页 upsert 报告。
