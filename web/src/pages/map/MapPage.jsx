@@ -110,6 +110,11 @@ export default function MapPage() {
   // isLive:实际该渲染哪一套。auto 时跟随是否有位置。
   const isLive = viewMode === 'live' ? true : viewMode === 'static' ? false : !!pos
   const staticPx = 1000
+  // 静态视图专用:地图层是 1000px 固定方块且用 CSS 居中(不经 applyFrame 平移),
+  // 故给 GatherCanvas 一个自洽的假视口与固定居中的焦点,让它算出 0..1 的全幅裁剪窗口。
+  const STATIC_VP = { w: staticPx, h: staticPx }
+  const staticFocusRef = useRef({ u: 0.5, v: 0.5 })
+  const staticWorldRef = useRef(null) // 静态层专用:不与实时分支共用 worldRef(基准不同会漂)
   const [staticPois, setStaticPois] = useState(null)
   useEffect(() => {
     let alive = true
@@ -335,11 +340,11 @@ export default function MapPage() {
 		)}
 {!isLive && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
-            <div className="map-world map-world-static" ref={worldRef}
+            <div className="map-world map-world-static" ref={staticWorldRef}
               style={{ width: staticPx, height: staticPx,
                 left: "50%", top: "50%",
                 position: "absolute",
-                transform: "translate(-50%, -50%)" }}>
+                transform: "translate(-50%, -50%) scale(" + (view.zoom || 1) + ")" }}>
               <img className="map-base" src={imgURL("bigmap/10003.webp")} alt=""
                 draggable={false} style={{ width: "100%", height: "100%" }} />
               {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果。
@@ -362,9 +367,9 @@ export default function MapPage() {
                 <GatherCanvas
                   marks={gathers.marks}
                   mapPx={staticPx}
-                  focusRef={focusRef}
+                  focusRef={staticFocusRef}
                   zoom={1}
-                  vp={view.vp}
+                  vp={STATIC_VP}
                   onPick={setPickedPoi}
                 />
               )}
