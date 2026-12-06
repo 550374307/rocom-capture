@@ -95,7 +95,7 @@ func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
 	rows, err := sc.rdb.Query(`SELECT throw_id, item_conf_id, item_name, gid, throw_type,
 ret_code, ok, gap_ms, at_ms,
 target_npc_id, target_conf_id, target_species, target_level,
-target_x, target_y, target_z, has_target, is_back_stab, caught,
+target_x, target_y, target_z, has_target, is_back_stab, caught, broken,
 pet_team_idx, pet_team_pos, caught_npc_id, cam_yaw, cam_pitch
 FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		sc.account, limit)
@@ -140,6 +140,8 @@ type ThrowStats struct {
 	// MissCount 未捕获数(发了但没抓到)。与 CaughtCount 互补, 合计等于 Total。
 	MissCount   int          `json:"missCount"`
 	CaughtCount int          `json:"caughtCount"`
+	// BrokenCount 碎球数: 命中精灵但捕获失败, 球破碎消失。
+	BrokenCount int          `json:"brokenCount"`
 	BackStabN   int          `json:"backStabCount"`
 	Gaps        ThrowGapStat `json:"gaps"` // 间隔分布
 	FirstAtMs   int64        `json:"firstAtMs"`
@@ -150,7 +152,10 @@ type ThrowStats struct {
 type ThrowItemStat struct {
 	ItemConfID int32  `json:"itemConfId"`
 	ItemName   string `json:"itemName"`
-	Count      int    `json:"count"`
+	Count      int    `json:"count"`      // 投掷总次数
+	Hit        int    `json:"hit"`        // 命中精灵次数
+	Caught     int    `json:"caught"`     // 捕获成功次数
+	Broken     int    `json:"broken"`     // 命中但捕获失败(碎球)次数
 }
 
 // ThrowGapStat 是间隔分布（毫秒）。
@@ -173,7 +178,7 @@ func (sc *Scoped) StatsThrows(window int) (*ThrowStats, error) {
 		args = append(args, window, sc.account)
 	}
 	rows, err := sc.rdb.Query(`SELECT item_conf_id, item_name, ret_code, ok, gap_ms, at_ms,
-has_target, is_back_stab, caught
+has_target, is_back_stab, caught, broken
 FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		return nil, err
@@ -188,8 +193,8 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		var name sql.NullString
 		var retCode, okInt int
 		var gap, at int64
-		var ht, bs, ca int
-		if err := rows.Scan(&item, &name, &retCode, &okInt, &gap, &at, &ht, &bs, &ca); err != nil {
+		var ht, bs, ca, bk int
+		if err := rows.Scan(&item, &name, &retCode, &okInt, &gap, &at, &ht, &bs, &ca, &bk); err != nil {
 			continue
 		}
 		st.Total++
@@ -198,15 +203,30 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		} else {
 			st.FailCount++
 		}
-		if b := byItem[item]; b != nil {
-			b.Count++
-		} else {
-			byItem[item] = &ThrowItemStat{ItemConfID: item, ItemName: name.String, Count: 1}
+		b := byItem[item]
+		if b == nil {
+			b = &ThrowItemStat{ItemConfID: item, ItemName: name.String}
+			byItem[item] = b
+		}
+		b.Count++
+		// 命中 = 抓到了 或 碎了(两者都说明打到了精灵)。
+		// has_target 来自 0x0206, 实测几乎不出现, 不能当命中的判据。
+		if ca != 0 || bk != 0 {
+			b.Hit++
+		}
+		if ca != 0 {
+			b.Caught++
+		}
+		if bk != 0 {
+			b.Broken++
 		}
 		if gap > 0 {
 			gaps = append(gaps, gap)
 		}
-		if ca == 0 {
+		if bk != 0 {
+			st.BrokenCount++
+		}
+		if ca == 0 && bk == 0 {
 			st.MissCount++
 		}
 		if ht != 0 {
@@ -490,4 +510,22 @@ func (sc *Scoped) ThrowArchiveTotal() (rows int64, coins int64, err error) {
 	q := "SELECT COALESCE(sum(rows),0), COALESCE(sum(coins),0) FROM throw_log_history WHERE account=?"
 	err = sc.rdb.QueryRow(q, sc.account).Scan(&rows, &coins)
 	return
+}
+
+// MarkThrowBroken 标记某一发「命中了但没抓到」(碎球)。
+//
+// 依据: 0x1983 捕捉完成响应里没有 f4(新精灵)时, 说明球撞到精灵但捕获失败,
+// 球就此破碎消失; 有 f4 才是真的抓到。
+//
+// 0x1983 不带 throw_id, 所以按「最近一发未捕获」匹配, 与 BackfillCaught 同理。
+func (sc *Scoped) MarkThrowBroken() error {
+	var seq int64
+	if err := sc.rdb.QueryRow(`SELECT seq FROM throw_log
+		WHERE account=? AND caught=0 AND broken=0 ORDER BY seq DESC LIMIT 1`,
+		sc.account).Scan(&seq); err != nil {
+		return err
+	}
+	_, err := sc.db.Exec(`UPDATE throw_log SET broken=1 WHERE account=? AND seq=?`,
+		sc.account, seq)
+	return err
 }

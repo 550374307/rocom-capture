@@ -321,6 +321,33 @@ function ThrowCard({ account }) {
           (st.backStabCount ? ' · 背刺 ' + st.backStabCount + ' 次' : '')} />
       <KV k="命中率" v={st.total ? Math.round((st.caughtCount || 0) * 100 / st.total) + '%' : '—'}
         hint={'捕获数 ÷ 总发数'} />
+
+      {/* 碎球率表: 按球种列出投掷/命中/捕获/碎球。
+          未命中的球会回到背包, 命中但没抓到的球才会破碎消失,
+          所以碎球率是「这只球有多容易碎」的关键指标。 */}
+      {st.byItem && st.byItem.length ? (
+        <div className="char-break-table">
+          <div className="char-break-h">
+            <span>球种</span><span>投</span><span>命中</span>
+            <span>捕获</span><span>碎球</span><span>碎球率</span>
+          </div>
+          {st.byItem.map((b) => {
+            const br = b.hit ? Math.round(b.broken * 1000 / b.hit) / 10 : 0
+            return (
+              <div key={b.itemConfId} className="char-break-r">
+                <span className="char-break-name">{b.itemName || ('ID ' + b.itemConfId)}</span>
+                <span>{b.count}</span>
+                <span>{b.hit}</span>
+                <span className="char-break-ok">{b.caught}</span>
+                <span className="char-break-bad">{b.broken}</span>
+                <span className={b.hit && br >= 50 ? 'char-break-warn' : ''}>
+                  {b.hit ? br + '%' : '—'}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
       <KV k="节奏" v={g.median ? g.median + ' ms/发' : '—'}
         hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
           '区间 ' + (g.min || 0) + '~' + (g.max || 0) + ' ms（用服务器时刻算，不含首发的 0）'} />
@@ -363,6 +390,11 @@ function ThrowCard({ account }) {
                     捕捉 {sp || '未知精灵'}
                     <b className="char-caught">成功</b>
                     {t.isBackStab ? <b className="char-stab">背刺</b> : null}
+                  </span>
+                ) : t.broken ? (
+                  <span className="char-throw-broken" title={CHAR_THROW_TIP(t, lv)}>
+                    命中 {sp || '精灵'}
+                    <b className="char-break">碎球</b>
                   </span>
                 ) : t.itemConfId === 0 ? (
                   <span className="muted char-throw-miss">丢出精灵</span>

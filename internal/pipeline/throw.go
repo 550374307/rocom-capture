@@ -173,6 +173,16 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 			return true
 		}
 		sc := p.st.For(acc)
+		// 有 f4(新精灵) = 真的抓到了; 没有 f4 = 撞上了但没抓到, 球碎了。
+		if rsp.NewGid == 0 {
+			// 碎球: 命中但捕获失败。
+			if err := sc.MarkThrowBroken(); err != nil {
+				log.Printf("碎球标记失败: %v", err)
+			} else if dbgThrow {
+				log.Printf("[THROW-DBG] 碎球 conf=%d", rsp.TargetConfID)
+			}
+			return true
+		}
 		info := store.TargetInfo{
 			NpcID:  rsp.TargetEntityID,
 			ConfID: rsp.TargetConfID,

@@ -95,6 +95,7 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 // ——版本对不上就删掉 rocom.db 重启,数据在下次登录的全量快照里重建。
 func (s *Store) initSchema() error {
 	migrateBattleLogTeam(s.db)
+	migrateThrowBroken(s.db)
 	ensureGatherKind(s.db) // 旧库补 owner/team 列
 	_, err := s.db.Exec(`
 -- 宠物当前状态。列大多是 data(整只宠物的 JSON)里挑出来供筛选/排序用的冗余投影。
@@ -303,6 +304,7 @@ CREATE TABLE IF NOT EXISTS throw_log(
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_throw_account_seq ON throw_log(account, seq DESC);
+
 -- === 投掷历史存档(二开新增) ===
 -- 角色页「重置统计」把当前统计清空, 但历史战绩存档到这里,
 -- 前端仍能看到累计投了多少发/累计价值。payload 存该次全部记录的 JSON。
@@ -492,4 +494,10 @@ WHERE type='index' AND name='idx_bround_uniq'`).Scan(&n); err == nil && n > 0 {
 
 func ensureGatherKind(db *sql.DB) {
 	_, _ = db.Exec(`ALTER TABLE gather_point ADD COLUMN kind TEXT`)
+}
+
+// migrateThrowBroken 旧库补 broken 列(幂等,已存在时报错忽略)。
+// broken = 命中精灵但捕获失败(碎球): 由 0x1983 响应没有 f4(新精灵)时标记。
+func migrateThrowBroken(db *sql.DB) {
+	_, _ = db.Exec(`ALTER TABLE throw_log ADD COLUMN broken INTEGER DEFAULT 0`)
 }
