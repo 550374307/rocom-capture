@@ -114,3 +114,254 @@
   background: color-mix(in oklab, #f87171 22%, transparent);
   color: #f87171;
 }
+/* ── 角色页视觉升级 (2026-12-06) ─────────────────────
+   目标: 卡片有层次、标题带图标位、关键数值突出、按钮可点。
+   配色全部沿用 base.css 变量(--bg-1/--bg-2/--line/--accent…)。 */
+
+/* 卡片本体: 加一层极淡的渐变与阴影, 网格里不再是一块块死板的方框 */
+.char-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.028), rgba(255,255,255,0) 120px),
+    var(--bg-1);
+  padding: 14px 16px 15px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 6px 18px rgba(0,0,0,.18);
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.char-card:hover {
+  border-color: color-mix(in oklab, var(--accent) 34%, var(--line));
+  box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 10px 26px rgba(0,0,0,.26);
+}
+
+/* 标题条: 左侧一道竖色条做视觉锚点, 标题/副信息/操作区三段分布 */
+.char-card-t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  margin: -2px 0 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.char-card-t::before {
+  content: "";
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--accent), color-mix(in oklab, var(--accent) 30%, transparent));
+  flex: none;
+}
+.char-card-h { letter-spacing: .2px; }
+.char-card-x {
+  font-size: 11px;
+  color: var(--fg-dim);
+  font-weight: 400;
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+/* 操作区靠右, 与副信息之间留白 */
+.char-card-a { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+
+/* 卡片内的小按钮: 平时低调, 悬停浮起; 危险态(确认清空)转红 */
+.char-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  border-radius: 7px;
+  padding: 2px 9px;
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+  transition: border-color .16s ease, color .16s ease, background .16s ease;
+}
+.char-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--fg);
+  background: var(--bg-3);
+}
+.char-btn:disabled { opacity: .5; cursor: default; }
+.char-btn.danger {
+  border-color: color-mix(in oklab, var(--red) 55%, transparent);
+  color: var(--red);
+  background: color-mix(in oklab, var(--red) 12%, transparent);
+}
+.char-btn.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  color: #fff;
+  background: color-mix(in oklab, var(--red) 55%, transparent);
+}
+
+/* 键值行: 键名用等宽小字, 值右对齐成表格感 */
+.char-kv {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  padding: 1px 0;
+}
+.char-k {
+  flex: none;
+  width: 68px;
+  color: var(--fg-dim);
+  font-size: 11.5px;
+  letter-spacing: .3px;
+}
+.char-v {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+/* 数值型的主指标(成功率/洛克贝合计)加一点强调 */
+.char-v b, .char-v strong { color: var(--gold); font-weight: 700; }
+
+/* 卡片内容区的行距稍微放松, 避免信息密集时糊成一片 */
+.char-card-b { display: flex; flex-direction: column; gap: 7px; }
+
+/* 账号选择条: 当前账号更醒目 */
+.char-acct {
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.char-acct.on {
+  background: color-mix(in oklab, var(--accent) 16%, var(--bg-3));
+  border-color: var(--accent);
+  color: var(--fg);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 30%, transparent);
+}
+
+/* 体力条: 加内阴影与圆角高光, 读起来像仪表 */
+.char-bar {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.35);
+}
+.char-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--green), #56d364);
+  transition: width .3s ease;
+}
+.char-bar-fill.low { background: linear-gradient(90deg, var(--gold), #ffc866); }
+.char-bar-fill.crit { background: linear-gradient(90deg, var(--red), #ff7b72); }
+
+/* 统计小方块(球种/倍率分组): 更紧凑也更有层次 */
+.char-throw-item {
+  background: var(--bg-2);
+  border-color: var(--line);
+  border-radius: 999px;
+  padding: 2px 10px;
+  transition: border-color .16s ease;
+}
+.char-throw-item:hover { border-color: var(--accent); }
+.char-throw-name { color: var(--fg); font-size: 12px; }
+.char-throw-cnt { color: var(--accent); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* 明细列表: 交替行底色, 扫读更容易 */
+.char-throw-list {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.char-throw-row {
+  display: grid;
+  grid-template-columns: 10px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.char-throw-row:nth-child(odd) { background: rgba(255,255,255,.022); }
+.char-throw-row:hover { background: rgba(255,255,255,.05); }
+.char-throw-row-gap, .char-throw-row-id {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+.char-throw-row-id { min-width: 42px; text-align: right; }
+
+/* 捕获成功/背刺的强调色 */
+.char-caught { color: var(--green); font-weight: 700; margin-left: 4px; }
+.char-stab {
+  color: var(--gold);
+  font-weight: 700;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--gold) 18%, transparent);
+  font-size: 11px;
+}
+.char-throw-miss { font-size: 11px; opacity: .75; }
+.char-throw-target { font-size: 11.5px; color: var(--fg-dim); white-space: nowrap; }
+
+/* 编队位标记 */
+.char-throw-team {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: color-mix(in oklab, #60a5fa 20%, transparent);
+  color: #7cb3ff;
+}
+
+/* 失败标记 */
+.char-fail {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in oklab, #f87171 20%, transparent);
+  color: #ff8b83;
+}
+
+/* 标签: 圆角胶囊 + 轻微内发光 */
+.char-tag {
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 17px;
+  background: var(--bg-3);
+  color: var(--fg-dim);
+  border: 1px solid transparent;
+}
+.char-tag.on {
+  background: color-mix(in oklab, #60a5fa 15%, transparent);
+  border-color: color-mix(in oklab, #60a5fa 30%, transparent);
+  color: #7cb3ff;
+}
+.char-tag.ok {
+  background: color-mix(in oklab, var(--green) 14%, transparent);
+  border-color: color-mix(in oklab, var(--green) 28%, transparent);
+  color: var(--green);
+}
+.char-tag.warn {
+  background: color-mix(in oklab, var(--gold) 15%, transparent);
+  border-color: color-mix(in oklab, var(--gold) 28%, transparent);
+  color: var(--gold);
+}
+.char-tag.bad {
+  background: color-mix(in oklab, var(--red) 14%, transparent);
+  border-color: color-mix(in oklab, var(--red) 28%, transparent);
+  color: #ff8b83;
+}
+
+/* 页面头部: 标题更醒目, 加一点字重层次 */
+.char-title { font-weight: 700; font-size: 17px; letter-spacing: .3px; }
+.char-head { padding: 2px 2px 0; }
+
+@media (max-width: 760px) {
+  .char-page { padding: 0; }
+  .char-grid { grid-template-columns: 1fr; }
+  .char-k { width: 58px; }
+  .char-card { padding: 12px 13px 13px; }
+}

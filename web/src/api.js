@@ -210,3 +210,20 @@ export const getThrows = (acc, limit = 100, window = 0) => {
 export const getReports = (acc) => getJSON("/api/script/reports" + (acc
   ? "?account=" + encodeURIComponent(acc)
   : "?" + buildQuery()), { stats: null, reports: [] })
+
+
+// postJSON 发 POST 请求(管理类操作用)。
+export const postJSON = (path, body) => fetch(path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: body ? JSON.stringify(body) : undefined,
+}).then((r) => r.json())
+
+// cleanThrows 清空投掷统计(角色页「重置统计」按钮)。
+// mode: "" 全部清 / "dirty" 只清 captured 但无精灵名的脏数据 / "petthrow" 只清丢精灵的误标。
+export const cleanThrows = (acc, mode = "") => {
+  const q = new URLSearchParams()
+  if (acc) q.set("account", acc)
+  if (mode) q.set("mode", mode)
+  return postJSON("/api/admin/clean_throws?" + q.toString())
+}

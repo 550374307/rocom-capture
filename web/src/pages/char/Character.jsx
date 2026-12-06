@@ -73,10 +73,14 @@ function KV({ k, v, hint }) {
 }
 
 // Card 一块分组卡片;extra 是标题右侧的灰字补充。
-function Card({ title, extra, children }) {
+function Card({ title, extra, action, children }) {
   return (
     <section className="char-card">
-      <div className="char-card-t">{title}{extra ? <span className="char-card-x">{extra}</span> : null}</div>
+      <div className="char-card-t">
+        <span className="char-card-h">{title}</span>
+        {extra ? <span className="char-card-x">{extra}</span> : null}
+        {action ? <span className="char-card-a">{action}</span> : null}
+      </div>
       <div className="char-card-b">{children}</div>
     </section>
   )
@@ -240,6 +244,9 @@ function ThrowCard({ account }) {
   const [data, setData] = useState({ stats: null, throws: [] })
   const [events, setEvents] = useState([])
   const [err, setErr] = useState('')
+  // 重置统计: 两段式确认, 防止误触丢数据
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   useEffect(() => {
     if (!account) return
@@ -285,7 +292,14 @@ function ThrowCard({ account }) {
     .sort((a, b) => a.ms - b.ms)
 
   return (
-    <Card title="投掷" extra={'共 ' + st.total + ' 发'}>
+    <Card title="投掷" extra={'共 ' + st.total + ' 发'}
+      action={(
+        <button className={'char-btn' + (confirmReset ? ' danger' : '')}
+          onClick={doReset} disabled={resetting}
+          title={'清空全部投掷记录(不可恢复)'}>
+          {resetting ? '清空中…' : (confirmReset ? '确认清空?' : '重置统计')}
+        </button>
+      )}>
       <KV k="成功 / 失败" v={st.okCount + ' / ' + st.failCount}
         hint={'成功率 ' + okRate + '%；ret_code=0 记为成功，-1 表示没等到 0x0201 响应'} />
       <KV k="捕获" v={String(st.caughtCount || 0)}
@@ -404,6 +418,20 @@ function ReportCard({ account }) {
     )
   }
 
+  // 重置投掷统计: 清掉 throw_log 全部记录。后端接口只认 POST,
+  // 必须由服务自己执行 DELETE(库开 WAL, 外部只读连接看不到)。
+  const doReset = async () => {
+    if (!confirmReset) { setConfirmReset(true); return }
+    setResetting(true)
+    try {
+      const r = await cleanThrows(account, '')
+      setData({ stats: null, throws: [] })
+      setEvents([])
+      setConfirmReset(false)
+    } catch (e) {
+      setErr(String(e))
+    } finally { setResetting(false) }
+  }
   const top = rows.slice(0, 6)
 
   return (
