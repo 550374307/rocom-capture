@@ -191,7 +191,43 @@ function CharDetail({ st }) {
 // ── 投掷（丢球）统计 ──────────────────────────────────────────
 // 数据来自 /api/script/throws：每发球一行（0x0200 BEGIN_THROW_REQ），
 // ret_code 由 0x0201 回填。gapMs 用**服务器时刻**算，拿不到时本机时钟会污染频率。
+// 投掷时刻:优先显示绝对时间(HH:MM:SS),鼠标悬停显示「多久以前」。
+// 不用纯相对时间 —— 上一版在 atMs 异常时会算出「57 年」这种荒谬值。
+function fmtTime(ms) {
+  if (!ms || ms < 1e12) return '—'
+  const d = new Date(ms)
+  const pad = (n) => String(n).padStart(2, '0')
+  return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds())
+}
+
+// 悬停提示:距现在多久
+function fmtAgoTip(ms) {
+  if (!ms || ms < 1e12) return ''
+  const s = Math.floor((Date.now() - ms) / 1000)
+  if (s < 0) return ''
+  if (s < 60) return s + '秒前'
+  const m = Math.floor(s / 60)
+  if (m < 60) return m + '分前'
+  const h = Math.floor(m / 60)
+  if (h < 24) return h + '时前'
+  return Math.floor(h / 24) + '天前'
+}
 const THROW_POLL_MS = 3000
+
+
+// 投掷行的编队位与提示文案（放外面避免每次 map 都建对象）
+const CHAR_THROW_TEAM_LABEL = (t) => '队' + (t.petTeamIdx + 1) + '-' + (t.petTeamPos + 1)
+const CHAR_THROW_TEAM_TITLE = (t) =>
+  '大世界队伍 第' + (t.petTeamIdx + 1) + '队 第' + (t.petTeamPos + 1) + '位'
+const CHAR_THROW_TIP = (t) =>
+  [
+    '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ,
+    t.targetLevel ? '等级 ' + t.targetLevel : '',
+    t.isBackStab ? '背刺' : '',
+    t.caughtNpcId ? '实体 ' + t.caughtNpcId : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 function ThrowCard({ account }) {
   const [data, setData] = useState({ stats: null, throws: [] })
@@ -252,28 +288,32 @@ function ThrowCard({ account }) {
         <div className="char-throw-list">
           {rows.map((t) => (
             <div key={t.seq ?? t.throwId} className="char-throw-row">
-              <Dot on={t.ok} />
+              <Dot on={t.caught ? true : (t.ok ? null : false)} />
               <span className="char-throw-row-name">
-                {t.itemName || ('ID ' + t.itemConfId)}
+                {t.itemName || (t.itemConfId ? 'ID ' + t.itemConfId : '精灵')}
                 {t.petTeamIdx >= 0 ? (
-                  <span className="char-throw-team" title={'大世界队伍 第' + (t.petTeamIdx + 1) + '队 第' + (t.petTeamPos + 1) + '位'}>
-                    {'队' + (t.petTeamIdx + 1) + '-' + (t.petTeamPos + 1)}
+                  <span className="char-throw-team" title={CHAR_THROW_TEAM_TITLE(t)}>
+                    {CHAR_THROW_TEAM_LABEL(t)}
                   </span>
                 ) : null}
               </span>
-              {t.hasTarget ? (
-                <span className="char-throw-target" title={
-                  '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ +
-                  (t.isBackStab ? ' · 背刺' : '')}>
-                  {t.targetSpecies || ('NPC ' + t.targetConfId)}
+              {t.caught ? (
+                <span className="char-throw-target" title={CHAR_THROW_TIP(t)}>
+                  捕捉 {t.targetSpecies || (t.targetConfId ? 'NPC ' + t.targetConfId : '未知精灵')}
+                  <b className="char-caught">成功</b>
                   {t.isBackStab ? <b className="char-stab">背刺</b> : null}
-                  {t.caught ? <b className="char-caught">捕获</b> : null}
+                </span>
+              ) : t.itemConfId === 0 ? (
+                <span className="muted char-throw-miss">丢出精灵</span>
+              ) : t.hasTarget || t.targetSpecies ? (
+                <span className="char-throw-target" title={CHAR_THROW_TIP(t)}>
+                  捕捉 {t.targetSpecies || (t.targetConfId ? 'NPC ' + t.targetConfId : '精灵')}
+                  <b className="char-fail">失败</b>
                 </span>
               ) : (
-                <span className="muted char-throw-miss">空投</span>
+                <span className="muted char-throw-miss">未命中</span>
               )}
-              <span className="muted char-throw-row-gap">{t.gapMs ? t.gapMs + 'ms' : '—'}</span>
-              <span className="muted char-throw-row-id">#{t.throwId}</span>
+              <span className="muted char-throw-row-gap" title={fmtAgoTip(t.atMs) + ' · 间隔 ' + (t.gapMs || 0) + 'ms'}>{fmtTime(t.atMs)}</span>
             </div>
           ))}
         </div>

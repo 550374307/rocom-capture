@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/whoisnian/rocom-capture/internal/pet"
 	"github.com/whoisnian/rocom-capture/internal/scene"
 	"github.com/whoisnian/rocom-capture/internal/store"
 	"github.com/whoisnian/rocom-parse/capture"
@@ -132,18 +133,38 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 // 为什么靠「最近一发」而不是 id: throw_catch_notify 里没有 throw_id,
 // 只有实体 actor_id。但同一时刻天上只有一发球在飞, 抓包时序上「最近的未捕获发」
 // 就是这一发。若该发已被更早的 0x1982 标记过 caught, 这里只补目标信息不重复计数。
-func (p *Pipeline) backfillThrowCatch(acc string, npcID uint64, w *wildPet) {
+func (p *Pipeline) backfillThrowCatch(acc string, npcID uint64, cfgID, lv int32, pos scene.Position) {
 	sc := p.st.For(acc)
 	info := store.TargetInfo{
 		NpcID:   int64(npcID),
-		ConfID:  w.cfgID,
-		Level:   w.lv,
-		X:       w.pos.X,
-		Y:       w.pos.Y,
-		Z:       w.pos.Z,
-		Species: p.db.Species(uint32(w.cfgID)),
+		ConfID:  cfgID,
+		Level:   lv,
+		X:       pos.X,
+		Y:       pos.Y,
+		Z:       pos.Z,
+		Species: p.db.Species(uint32(cfgID)),
 	}
 	if err := sc.BackfillCaught(info); err != nil {
 		log.Printf("捕捉目标回填失败: %v", err)
+	}
+}
+
+// fillThrowCaughtPet 把一次「获得宠物(捕捉)」回填到最近一发投掷记录。
+//
+// 为什么用这个而不是 throw_catch_notify: 后者只有实体 actor_id, 没有精灵名;
+// 而「获得宠物」事件(0x0243/0x030c/0x132c/0x0160 等通道)带完整 PetData,
+// 有 Species、gid、等级、性格, 是「抓到了什么」最权威的来源。
+//
+// 关联方式: 捕捉成功后服务器才下发新宠物, 且前后会有十几秒空档,
+// 取「最近一发未标记 caught 的投掷」即可。若已被 0x1982 标记, 仍补 species。
+func (p *Pipeline) fillThrowCaughtPet(acc string, pp *pet.Pet) {
+	sc := p.st.For(acc)
+	info := store.TargetInfo{
+		Species: pp.Species,
+		ConfID:  int32(pp.ConfID),
+		Level:   int32(pp.Level),
+	}
+	if err := sc.BackfillCaught(info); err != nil {
+		log.Printf("捕捉宠物回填失败: %v", err)
 	}
 }

@@ -207,6 +207,11 @@ func (p *Pipeline) applyNewPet(m capture.Message, sc *store.Scoped, acc string) 
 		if sc.AddEvent(ev) == nil {
 			logEvent(acc, ev)
 			p.srv.Hub().Broadcast("event", acc, ev)
+			// 捕捉类事件回填到最近一发投掷记录 —— 这是「抓到了什么」唯一可靠的来源:
+			// throw_catch_notify 只有 actor_id 没有名字, 而这里既有 Species 又有 gid。
+			if ev.SubKind == "捕捉" {
+				p.fillThrowCaughtPet(acc, pp)
+			}
 		}
 	}
 }

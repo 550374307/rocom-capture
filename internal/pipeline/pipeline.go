@@ -61,14 +61,17 @@ type connState struct {
 	// (见 scene.ParseAreaActs),是「玩家当前在洞穴/几楼」的权威依据。一个 func 可含多个
 	// area(如信仰者村落一层同时进入 541030265/541030499),故按 func 存 area 集合:
 	// 离开其中一个仍在该层,集合空了才算离开。
-	areas      map[uint32]map[uint32]bool
-	layer      *layerState               // 分层地图去抖状态(见 layerDebounce)
-	stars      *starTracker              // 眠枭之星观测态(换场景/传送即重置)
-	wilds      *wildTracker              // 野生宠物图层观测态(同上,见 wildpets.go)
-	pos        scene.Position            // 最近一次移动包/传送落点的玩家世界坐标(涂地要从这儿画到宠物那儿)
-	wildSeen   map[uint64]scene.Position // 当前 AOI 里**全部**野生宠实体的位置(涂地用,不只稀有那几只)
-	pendantRid int32                     // 最近一次挂件交互(0x0272)的刷新行 id,等回包(0x0273)确认
-	home       *homeState                // 家园小窝图层状态(仅在家园场景内非空,见 home.go)
+	areas    map[uint32]map[uint32]bool
+	layer    *layerState               // 分层地图去抖状态(见 layerDebounce)
+	stars    *starTracker              // 眠枭之星观测态(换场景/传送即重置)
+	wilds    *wildTracker              // 野生宠物图层观测态(同上,见 wildpets.go)
+	pos      scene.Position            // 最近一次移动包/传送落点的玩家世界坐标(涂地要从这儿画到宠物那儿)
+	wildSeen map[uint64]scene.Position // 当前 AOI 里**全部**野生宠实体的位置(涂地用,不只稀有那几只)
+	// recentActors 是近期见过的野生实体缓存: npc_id -> {cfgID,lv,pos}。
+	// 捕捉通知(throw_catch_notify)只带 actor_id, 要显示抓到什么只能回查这里。
+	recentActors map[uint64]recentActor
+	pendantRid   int32      // 最近一次挂件交互(0x0272)的刷新行 id,等回包(0x0273)确认
+	home         *homeState // 家园小窝图层状态(仅在家园场景内非空,见 home.go)
 	// 参观好友世界时看到的是**好友的**花种(见 flowers.go):visitOwner 是那个世界的主人 uin
 	// (0x039d 给出,0=在自己的世界),visitFlowers 是那套花(只在内存里,离开即弃,绝不入库)。
 	visitOwner   uint32
@@ -390,4 +393,12 @@ func (p *Pipeline) gatherTrack(conn string) *gatherTrack {
 		p.gatherTracks[conn] = newGatherTrack()
 	}
 	return p.gatherTracks[conn]
+}
+
+// recentActor 是近期见过的野生实体快照, 用于捕捉后回填目标信息。
+type recentActor struct {
+	cfgID  int32
+	lv     int32
+	pos    scene.Position
+	seenAt time.Time
 }

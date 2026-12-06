@@ -103,3 +103,14 @@
   background: color-mix(in oklab, #60a5fa 22%, transparent);
   color: #60a5fa;
 }
+
+/* 投掷失败标记: 有目标但没捉到(ret_code=0 但 caught=false) */
+.char-fail {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in oklab, #f87171 22%, transparent);
+  color: #f87171;
+}

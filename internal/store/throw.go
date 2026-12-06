@@ -1,6 +1,9 @@
 package store
 
-import "database/sql"
+import (
+	"database/sql"
+	"strings"
+)
 
 // 投掷（丢球）统计。
 //
@@ -276,6 +279,7 @@ func (s *Store) ensureThrowColumns() {
 		"caught INTEGER DEFAULT 0",
 		"pet_team_idx INTEGER DEFAULT -1",
 		"pet_team_pos INTEGER DEFAULT -1",
+		"caught_npc_id INTEGER DEFAULT 0",
 	}
 	for _, c := range cols {
 		// 已存在时报 duplicate column name, 忽略即可
@@ -326,18 +330,48 @@ type TargetInfo struct {
 //	① 填 target_* 字段(精灵 id/配置/名字/等级/坐标), 让前端能显示「捉到了什么」
 //	② 置 caught=1(即使 0x1982 没来也能标记成功 —— 实测 0x1982 因为前导填充曾长期失效)
 func (sc *Scoped) BackfillCaught(t TargetInfo) error {
-	// 先取最近一发的 seq
+	// 只挑「还没标记 caught」的最近一发 —— 否则连续丢多球时,
+	// 每次捕捉都会覆盖到最新那一发, 前面的真实捕捉记录永远拿不到名字。
+	// 实测(2026-12-06): 连丢 6 球抓 3 只, 不加这个条件时 9 发 caught 里只有 3 发有名字。
 	var seq int64
-	if err := sc.rdb.QueryRow(`SELECT seq FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT 1`,
+	if err := sc.rdb.QueryRow(`SELECT seq FROM throw_log
+		WHERE account=? AND caught=0 ORDER BY seq DESC LIMIT 1`,
 		sc.account).Scan(&seq); err != nil {
-		return err // 没有投掷记录, 无事可做
+		// 都标记过了, 退回到最近一发(可能同一发被反复补字段, 如先有坐标后补名字)
+		if err2 := sc.rdb.QueryRow(`SELECT seq FROM throw_log
+			WHERE account=? ORDER BY seq DESC LIMIT 1`,
+			sc.account).Scan(&seq); err2 != nil {
+			return err2
+		}
 	}
-	_, err := sc.db.Exec(`UPDATE throw_log SET
-		caught=1, caught_npc_id=?,
-		target_npc_id=?, target_conf_id=?, target_species=?, target_level=?,
-		target_x=?, target_y=?, target_z=?, has_target=1
-		WHERE account=? AND seq=?`,
-		t.NpcID, t.NpcID, t.ConfID, t.Species, t.Level,
-		t.X, t.Y, t.Z, sc.account, seq)
+	// 只覆盖有值的字段: 两次回填来源不同(0x0414 给坐标、获得宠物给名字),
+	// 后到的不应把先到的清空, 故用 COALESCE 式的条件更新。
+	sets := []string{"caught=1"}
+	args := []any{}
+	if t.NpcID != 0 {
+		sets = append(sets, "caught_npc_id=?", "target_npc_id=?")
+		args = append(args, t.NpcID, t.NpcID)
+	}
+	if t.ConfID != 0 {
+		sets = append(sets, "target_conf_id=?")
+		args = append(args, t.ConfID)
+	}
+	if t.Species != "" {
+		sets = append(sets, "target_species=?")
+		args = append(args, t.Species)
+	}
+	if t.Level != 0 {
+		sets = append(sets, "target_level=?")
+		args = append(args, t.Level)
+	}
+	if t.X != 0 || t.Y != 0 || t.Z != 0 {
+		sets = append(sets, "target_x=?", "target_y=?", "target_z=?", "has_target=1")
+		args = append(args, t.X, t.Y, t.Z)
+	}
+	if t.Species != "" || t.ConfID != 0 {
+		sets = append(sets, "has_target=1")
+	}
+	args = append(args, sc.account, seq)
+	_, err := sc.db.Exec("UPDATE throw_log SET "+strings.Join(sets, ", ")+" WHERE account=? AND seq=?", args...)
 	return err
 }

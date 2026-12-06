@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,7 +163,19 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	if snapshot {
 		actors = scene.ParseSceneActors(body)
 	}
+	log.Printf("[OBS] snapshot=%v actors=%d wilds=%v", snapshot, len(actors), ts != nil)
 	for _, a := range actors {
+		// 每个野生实体都记一份近期缓存: 捕捉通知是独立包, 只有 actor_id,
+		// 要显示「抓到了什么」只能回头查这里(不能依赖 ts.pets, 那是 wildMatch 筛过的)。
+		if a.IsWildPet() {
+			if cs.recentActors == nil {
+				cs.recentActors = map[uint64]recentActor{}
+			}
+			cs.recentActors[a.ActorID] = recentActor{cfgID: a.CfgID, lv: a.Lv, pos: a.Pos, seenAt: now}
+			if len(cs.recentActors) <= 3 || a.IsWildPet() {
+				log.Printf("[ACT] actor=%d cfg=%d lv=%d cache=%d", a.ActorID, a.CfgID, a.Lv, len(cs.recentActors))
+			}
+		}
 		// 涂地跟的是**全部**野生宠实体(见 paintSeen):任何一只下发,都证明玩家到它之间
 		// 这条线上的东西已经到手了,与它稀不稀有无关。下面的 wildMatch 才是地图标记那一套。
 		// **首领除外**:它的下发距离是 150/200m 那两档(普通野生宠 80m,见 docs/map.md 6),
@@ -214,8 +227,11 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	for _, id := range scene.ParseCaughtByThrow(body) {
 		// 必须在 delete 之前把这只精灵的信息取出来 —— 回填给刚投出的那一发,
 		// 否则 throw_log 只知道「捕捉成功了」,不知道捉到的是什么。
-		if w, ok := ts.pets[id]; ok {
-			p.backfillThrowCatch(acc, id, w)
+		log.Printf("[CATCH] npc=%d inCache=%v cacheN=%d", id, func() bool { _, o := cs.recentActors[id]; return o }(), len(cs.recentActors))
+		if ra, ok := cs.recentActors[id]; ok {
+			p.backfillThrowCatch(acc, id, ra.cfgID, ra.lv, ra.pos)
+		} else if w, ok := ts.pets[id]; ok {
+			p.backfillThrowCatch(acc, id, w.cfgID, w.lv, w.pos)
 		}
 		delete(cs.wildSeen, id)
 		if _, ok := ts.pets[id]; ok {
