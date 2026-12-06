@@ -231,6 +231,8 @@ function ThrowCard({ account }) {
     <Card title="投掷" extra={'共 ' + st.total + ' 发'}>
       <KV k="成功 / 失败" v={st.okCount + ' / ' + st.failCount}
         hint={'成功率 ' + okRate + '%；ret_code=0 记为成功，-1 表示没等到 0x0201 响应'} />
+      <KV k="命中 / 捕获"        v={(st.hitCount || 0) + ' / ' + (st.caughtCount || 0)}        hint={'命中来自 0x0206（带目标坐标），捕获来自 0x1982' +
+          (st.backStabCount ? ' · 背刺 ' + st.backStabCount + ' 次' : '')} />
       <KV k="节奏" v={g.median ? g.median + ' ms/发' : '—'}
         hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
           '区间 ' + (g.min || 0) + '~' + (g.max || 0) + ' ms（用服务器时刻算，不含首发的 0）'} />
@@ -252,6 +254,17 @@ function ThrowCard({ account }) {
             <div key={t.seq ?? t.throwId} className="char-throw-row">
               <Dot on={t.ok} />
               <span className="char-throw-row-name">{t.itemName || ('ID ' + t.itemConfId)}</span>
+              {t.hasTarget ? (
+                <span className="char-throw-target" title={
+                  '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ +
+                  (t.isBackStab ? ' · 背刺' : '')}>
+                  {t.targetSpecies || ('NPC ' + t.targetConfId)}
+                  {t.isBackStab ? <b className="char-stab">背刺</b> : null}
+                  {t.caught ? <b className="char-caught">捕获</b> : null}
+                </span>
+              ) : (
+                <span className="muted char-throw-miss">空投</span>
+              )}
               <span className="muted char-throw-row-gap">{t.gapMs ? t.gapMs + 'ms' : '—'}</span>
               <span className="muted char-throw-row-id">#{t.throwId}</span>
             </div>

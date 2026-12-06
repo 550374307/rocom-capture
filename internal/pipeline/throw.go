@@ -53,6 +53,40 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		}
 		return true
 
+	case scene.OpProcessThrowReq:
+		// 0x0206: 球命中精灵时才有。带目标坐标/配置 id/背刺标志,
+		// 按 throw_id 回填到 0x0200 那行, 不新插行(同一发球的两个阶段)。
+		req, ok := scene.ParseProcessThrowReq(m.AppBody)
+		if !ok || len(req.Targets) == 0 {
+			return true
+		}
+		tg := req.Targets[0] // 一发球只锁一个目标
+		info := store.TargetInfo{
+			NpcID: tg.NpcID, ConfID: tg.NpcConfID, IsBackStab: tg.IsBackStab,
+		}
+		if tg.HasPos {
+			info.X, info.Y, info.Z = tg.Pos.X, tg.Pos.Y, tg.Pos.Z
+		}
+		info.Species = p.db.Species(uint32(tg.NpcConfID))
+		if _, pb, ok := p.db.PetBaseOf(uint32(tg.NpcConfID)); ok {
+			_ = pb // 等级不在 PetBaseInfo 里, 留空由前端显示"—"
+		}
+		sc := p.st.For(acc)
+		if err := sc.SetThrowTarget(req.ThrowID, info); err != nil {
+			log.Printf("投掷命中回填失败: %v", err)
+		}
+		return true
+
+	case scene.OpThrowCatchFinishReq:
+		// 0x1982: 捕捉完成。标记该 throw_id 为已捕捉。
+		if tid, ok := scene.ParseCatchFinishReq(m.AppBody); ok {
+			sc := p.st.For(acc)
+			if err := sc.MarkThrowCaught(tid); err != nil {
+				log.Printf("捕捉标记失败: %v", err)
+			}
+		}
+		return true
+
 	case scene.OpBeginThrowRsp:
 		code, ok := scene.ParseBeginThrowRspRetCode(m.AppBody)
 		if !ok {

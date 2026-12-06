@@ -16,16 +16,29 @@ import "database/sql"
 // ThrowLog 是一发球的记录。
 type ThrowLog struct {
 	Account    string `json:"account"`
-	Seq        int64  `json:"seq"`        // 自增，客户端不需要
-	ThrowID    int32  `json:"throwId"`    // 协议里的 throw_id（同会话单调递增）
+	Seq        int64  `json:"seq"`     // 自增，客户端不需要
+	ThrowID    int32  `json:"throwId"` // 协议里的 throw_id（同会话单调递增）
 	ItemConfID int32  `json:"itemConfId"`
-	ItemName   string `json:"itemName"`   // BAG_ITEM_CONF 查出来的名字，运行时补
+	ItemName   string `json:"itemName"` // BAG_ITEM_CONF 查出来的名字，运行时补
 	Gid        int32  `json:"gid"`
 	ThrowType  int32  `json:"throwType"`
-	RetCode    int32  `json:"retCode"`    // -1 = 没等到响应
+	RetCode    int32  `json:"retCode"` // -1 = 没等到响应
 	Ok         bool   `json:"ok"`
-	GapMs      int64  `json:"gapMs"`      // 距上一发的间隔；0 = 本会话第一发
-	AtMs       int64  `json:"atMs"`       // 服务器时刻
+	GapMs      int64  `json:"gapMs"` // 距上一发的间隔；0 = 本会话第一发
+	AtMs       int64  `json:"atMs"`  // 服务器时刻
+
+	// 命中信息: 只有真正命中精灵的球才有(来自 0x0206 ProcessThrowReq)。
+	// 空投时这些字段保持零值, 前端据此区分「空投」与「命中」。
+	TargetNpcID   int64  `json:"targetNpcId"`
+	TargetConfID  int32  `json:"targetConfId"`  // 精灵配置 id
+	TargetSpecies string `json:"targetSpecies"` // 精灵名(运行时查)
+	TargetLevel   int32  `json:"targetLevel"`   // 目标等级(运行时查)
+	TargetX       int32  `json:"targetX"`       // 目标世界坐标 cm
+	TargetY       int32  `json:"targetY"`
+	TargetZ       int32  `json:"targetZ"`
+	HasTarget     bool   `json:"hasTarget"`  // 是否命中(有 0x0206)
+	IsBackStab    bool   `json:"isBackStab"` // 是否背刺
+	Caught        bool   `json:"caught"`     // 是否捕捉成功(有 0x1982)
 }
 
 // AppendThrow 落一行投掷记录，并算出与上一发的间隔。
@@ -65,7 +78,10 @@ func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
 		limit = 100
 	}
 	rows, err := sc.rdb.Query(`SELECT throw_id, item_conf_id, item_name, gid, throw_type,
-ret_code, ok, gap_ms, at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
+ret_code, ok, gap_ms, at_ms,
+target_npc_id, target_conf_id, target_species, target_level,
+target_x, target_y, target_z, has_target, is_back_stab, caught
+FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		sc.account, limit)
 	if err != nil {
 		return nil, err
@@ -74,6 +90,7 @@ ret_code, ok, gap_ms, at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIM
 	var out []*ThrowLog
 	for rows.Next() {
 		var t ThrowLog
+		var bt, bs, ca int
 		t.Account = sc.account
 		var okInt int
 		var name sql.NullString
@@ -81,11 +98,14 @@ ret_code, ok, gap_ms, at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIM
 		// 而循环里的 continue 会把它变成「静默返回 0 行」（2026-12-06 踩过：
 		// 接口一直 total=0，其它表接口正常，误导排查很久）。
 		if err := rows.Scan(&t.ThrowID, &t.ItemConfID, &name, &t.Gid,
-			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs); err != nil {
+			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca); err != nil {
 			continue
 		}
 		t.ItemName = name.String
 		t.Ok = okInt != 0
+		t.HasTarget = bt != 0
+		t.IsBackStab = bs != 0
+		t.Caught = ca != 0
 		out = append(out, &t)
 	}
 	return out, nil
@@ -93,13 +113,18 @@ ret_code, ok, gap_ms, at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIM
 
 // ThrowStats 是投掷统计汇总。
 type ThrowStats struct {
-	Total     int            `json:"total"`      // 总发数
-	OkCount   int            `json:"okCount"`    // ret_code=0 的
-	FailCount int            `json:"failCount"`
-	ByItem    []ThrowItemStat `json:"byItem"`    // 按球种分组
-	Gaps      ThrowGapStat    `json:"gaps"`      // 间隔分布
-	FirstAtMs int64          `json:"firstAtMs"`
-	LastAtMs  int64          `json:"lastAtMs"`
+	Total     int             `json:"total"`   // 总发数
+	OkCount   int             `json:"okCount"` // ret_code=0 的
+	FailCount int             `json:"failCount"`
+	ByItem    []ThrowItemStat `json:"byItem"` // 按球种分组
+	// 命中/捕获(2026-12-06 补): HasTarget 来自 0x0206 ProcessThrowReq,
+	// Caught 来自 0x1982 ThrowCatchFinish。空投时两者都不计。
+	HitCount    int          `json:"hitCount"`
+	CaughtCount int          `json:"caughtCount"`
+	BackStabN   int          `json:"backStabCount"`
+	Gaps        ThrowGapStat `json:"gaps"` // 间隔分布
+	FirstAtMs   int64        `json:"firstAtMs"`
+	LastAtMs    int64        `json:"lastAtMs"`
 }
 
 // ThrowItemStat 是按球种的统计。
@@ -111,11 +136,11 @@ type ThrowItemStat struct {
 
 // ThrowGapStat 是间隔分布（毫秒）。
 type ThrowGapStat struct {
-	Count  int   `json:"count"`   // 有效样本数（gap>0）
-	Min    int64 `json:"min"`
-	Median int64 `json:"median"`
-	Max    int64 `json:"max"`
-	Avg    int64 `json:"avg"`
+	Count  int     `json:"count"` // 有效样本数（gap>0）
+	Min    int64   `json:"min"`
+	Median int64   `json:"median"`
+	Max    int64   `json:"max"`
+	Avg    int64   `json:"avg"`
 	PerMin float64 `json:"perMin"` // 折合 每分钟发数
 }
 
@@ -128,7 +153,8 @@ func (sc *Scoped) StatsThrows(window int) (*ThrowStats, error) {
 		where += ` AND seq > (SELECT COALESCE(MAX(seq),0)-? FROM throw_log WHERE account=?)`
 		args = append(args, window, sc.account)
 	}
-	rows, err := sc.rdb.Query(`SELECT item_conf_id, item_name, ret_code, ok, gap_ms, at_ms
+	rows, err := sc.rdb.Query(`SELECT item_conf_id, item_name, ret_code, ok, gap_ms, at_ms,
+has_target, is_back_stab, caught
 FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		return nil, err
@@ -143,7 +169,8 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		var name sql.NullString
 		var retCode, okInt int
 		var gap, at int64
-		if err := rows.Scan(&item, &name, &retCode, &okInt, &gap, &at); err != nil {
+		var ht, bs, ca int
+		if err := rows.Scan(&item, &name, &retCode, &okInt, &gap, &at, &ht, &bs, &ca); err != nil {
 			continue
 		}
 		st.Total++
@@ -159,6 +186,15 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		}
 		if gap > 0 {
 			gaps = append(gaps, gap)
+		}
+		if ht != 0 {
+			st.HitCount++
+		}
+		if bs != 0 {
+			st.BackStabN++
+		}
+		if ca != 0 {
+			st.CaughtCount++
 		}
 		if st.FirstAtMs == 0 || at < st.FirstAtMs {
 			st.FirstAtMs = at
@@ -211,3 +247,56 @@ WHERE seq=(SELECT MAX(seq) FROM throw_log WHERE account=?)`,
 	return err
 }
 
+// ensureThrowColumns 给已存在的 throw_log 补列(老库升级用)。
+//
+// SQLite 的 ALTER TABLE ADD COLUMN 不支持 IF NOT EXISTS, 重复执行会报
+// "duplicate column name", 这里靠忽略错误来实现幂等。
+func (s *Store) ensureThrowColumns() {
+	cols := []string{
+		"target_npc_id INTEGER DEFAULT 0",
+		"target_conf_id INTEGER DEFAULT 0",
+		"target_species TEXT DEFAULT ''",
+		"target_level INTEGER DEFAULT 0",
+		"target_x INTEGER DEFAULT 0",
+		"target_y INTEGER DEFAULT 0",
+		"target_z INTEGER DEFAULT 0",
+		"has_target INTEGER DEFAULT 0",
+		"is_back_stab INTEGER DEFAULT 0",
+		"caught INTEGER DEFAULT 0",
+	}
+	for _, c := range cols {
+		// 已存在时报 duplicate column name, 忽略即可
+		_, _ = s.db.Exec("ALTER TABLE throw_log ADD COLUMN " + c)
+	}
+}
+
+// SetThrowTarget 把 0x0206 解析出的命中信息回填到对应 throw_id 的行。
+//
+// 为什么按 throw_id 回填而不是新插一行: 0x0200 已经落了「投出」记录,
+// 0x0206 是同一发球的「命中结果」, 两者是同一事件的两个阶段。
+func (sc *Scoped) SetThrowTarget(throwID int64, t TargetInfo) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET
+		target_npc_id=?, target_conf_id=?, target_species=?, target_level=?,
+		target_x=?, target_y=?, target_z=?, has_target=1, is_back_stab=?
+		WHERE account=? AND throw_id=?`,
+		t.NpcID, t.ConfID, t.Species, t.Level,
+		t.X, t.Y, t.Z, boolInt(t.IsBackStab), sc.account, throwID)
+	return err
+}
+
+// MarkThrowCaught 标记某发球捕捉成功(收到 0x1982)。
+func (sc *Scoped) MarkThrowCaught(throwID int64) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET caught=1 WHERE account=? AND throw_id=?`,
+		sc.account, throwID)
+	return err
+}
+
+// TargetInfo 是回填用的目标信息(由 pipeline 从 ThrowTargetNpcInfo 转换)。
+type TargetInfo struct {
+	NpcID      int64
+	ConfID     int32
+	Species    string
+	Level      int32
+	X, Y, Z    int32
+	IsBackStab bool
+}

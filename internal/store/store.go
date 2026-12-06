@@ -85,6 +85,8 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 		rdb.Close()
 		return nil, err
 	}
+	// 老库升级: 给已存在的 throw_log 补命中信息列(幂等)
+	s.ensureThrowColumns()
 	return s, nil
 }
 
@@ -301,6 +303,12 @@ CREATE TABLE IF NOT EXISTS throw_log(
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_throw_account_seq ON throw_log(account, seq DESC);
+-- 命中信息(2026-12-06 补): 只有真正命中精灵的球才有(来自 0x0206 ProcessThrowReq)。
+-- 空投这些列全为 NULL/0。target_pos 是目标精灵的世界坐标, 与玩家 pos 一起可算投掷距离。
+-- is_back_stab 表示是否背后命中(捕捉率加成), 是评估投掷质量的关键指标。
+-- ALTER 语句带 IF NOT EXISTS 语义由 Go 侧的 ensureColumns 处理(见 throw.go)。
+-- caught: 该 throw_id 是否收到 0x1982 捕捉完成。
+CREATE INDEX IF NOT EXISTS idx_throw_account_at ON throw_log(account, at_ms DESC);
 -- 跑图路线(二开新增):玩家手动在地图上点的路径点,存成一条路线供复用/分享。
 -- points 是 JSON 数组 [{x,y,z,sceneResId,npcId?,note?,kind?}];scene_res_id 是该路线所属场景。
 -- kind 区分用途:gather(采集)/battle(战斗)/mixed(混合);shared=1 表示可被他人通过 code 导入。
