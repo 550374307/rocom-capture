@@ -225,14 +225,11 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	// 自己丢球捉走的:实体不是「走远了」而是真没了,标记当场撤掉,不留灰点。
 	// (捕捉失败的 act 同样会来,带 is_catch_success=false,ParseCaughtByThrow 已挡掉。)
 	for _, id := range scene.ParseCaughtByThrow(body) {
-		// 必须在 delete 之前把这只精灵的信息取出来 —— 回填给刚投出的那一发,
-		// 否则 throw_log 只知道「捕捉成功了」,不知道捉到的是什么。
-		log.Printf("[CATCH] npc=%d inCache=%v cacheN=%d", id, func() bool { _, o := cs.recentActors[id]; return o }(), len(cs.recentActors))
-		if ra, ok := cs.recentActors[id]; ok {
-			p.backfillThrowCatch(acc, id, ra.cfgID, ra.lv, ra.pos)
-		} else if w, ok := ts.pets[id]; ok {
-			p.backfillThrowCatch(acc, id, w.cfgID, w.lv, w.pos)
-		}
+		// **不再从这里回填 throw_log** —— 同一次捕捉会被算两次:
+		// 这里一次(占用一发), 「获得宠物事件」再一次(又占一发), 实测
+		// throw_log 的 caughtCount 因此翻倍(42 vs 实际约 21)。
+		// 改由 fillThrowCaughtPet 统一负责, 它有完整 PetData(名字/等级/性格)。
+		_ = id
 		delete(cs.wildSeen, id)
 		if _, ok := ts.pets[id]; ok {
 			delete(ts.pets, id)

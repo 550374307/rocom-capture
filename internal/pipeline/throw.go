@@ -96,12 +96,13 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		return true
 
 	case scene.OpThrowCatchFinishReq:
-		// 0x1982: 捕捉完成。标记该 throw_id 为已捕捉。
+		// 0x1982: 捕捉完成。**只记录, 不改 throw_log 的 caught 标志** ——
+		// 那条路已由「获得宠物事件」(fillThrowCaughtPet)负责, 两边都写会让
+		// 同一次捕捉被算两次(实测 2026-12-06: caughtCount=42 而实际只抓了约 21 只)。
+		//
+		// 这里保留解析是为了未来需要「捕捉尝试次数」时能拿到 throw_id。
 		if cf, ok := scene.ParseCatchFinishReq(m.AppBody); ok {
-			sc := p.st.For(acc)
-			if err := sc.MarkThrowCaught(cf.ThrowID, cf.NpcID); err != nil {
-				log.Printf("捕捉标记失败: %v", err)
-			}
+			log.Printf("[CATCH-FINISH] throw_id=%d npc=%d", cf.ThrowID, cf.NpcID)
 		}
 		return true
 
