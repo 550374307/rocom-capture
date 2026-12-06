@@ -18,6 +18,11 @@ import (
 	"math"
 	"net/http"
 )
+// battleOpenMaxAgeSec 是「库里未结束的战斗行」的有效期上限。
+// 超过这么久还没收到结算的,一律当残留行(异常断线留下的)处理,不当成当前战斗。
+// 真实战斗 20~60 秒;挂机能到几分钟,故给 30 分钟。
+const battleOpenMaxAgeSec = 30 * 60
+
 
 // scriptPlayerState 是 /api/script/player_state 的响应,也是
 // /api/script/characters 每一项的内嵌主体(见 api_script_characters.go)。
@@ -361,6 +366,9 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		out.StaminaCrit = ratio < 0.10
 	}
 
+	// 战斗状态:内存优先(毫秒级),内存没有就查库兜底。
+	// 库兜底是必须的:服务重启后内存清空,而 battle_log 里那场没结束的战斗行还在
+	// —— 没有兜底时,重启后一律显示「空闲」,哪怕战斗正在进行(用户实测挂机时显示空闲)。
 	s.posMu.Lock()
 	bl := s.lastBattle[pos.Account]
 	s.posMu.Unlock()
@@ -371,6 +379,15 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		out.BattleMode = bl.mode
 		out.BattleRound = bl.round
 		out.BattleChess = bl.chess
+	} else if ob, err := s.store.For(pos.Account).OpenBattle(battleOpenMaxAgeSec); err == nil && ob != nil {
+		// 库里有一场未结束的战斗:服务重启后内存丢了这状态,这里补回来。
+		// 同时把内存状态也补上,避免每轮都查库。
+		out.InBattle = true
+		out.BattleID = ob.ID
+		out.BattleCfg = int32(ob.BattleCfgID)
+		out.BattleMode = int32(ob.BattleMode)
+		out.BattleChess = ob.Chess
+		s.SetBattleLive(pos.Account, true, ob.ID, int32(ob.BattleCfgID), int32(ob.BattleMode), 0, ob.Chess)
 	}
 
 	s.posMu.Lock()

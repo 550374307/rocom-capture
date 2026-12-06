@@ -74,11 +74,15 @@ func (p *Pipeline) recordBattleReveal(acc string, rowID int64, pp *pet.Pet) {
 
 // recordBattleEnd 在 0x132c 时写结束时刻。
 func (p *Pipeline) recordBattleEnd(acc string, rowID int64, ts int64) {
-	if rowID == 0 {
-		return
-	}
-	if err := p.st.For(acc).FinishBattle(rowID, ts); err != nil {
-		log.Printf("战斗落库失败(end): %v", err)
+	// 内存里的战斗状态**必须无条件清除**,不能被 rowID==0 挡掉。
+	// rowID 为 0 表示 enter 阶段落库失败(AddBattle 出错),但战斗确实结束了;
+	// 早前这里直接 return,导致 inBattle 永远停在 true —— 用户实测「游戏里已
+	// 不在战斗、界面却一直显示战斗中」,根因就在这。
+	// 落库仍只在有 rowID 时做(没有行可更新)。
+	if rowID != 0 {
+		if err := p.st.For(acc).FinishBattle(rowID, ts); err != nil {
+			log.Printf("战斗落库失败(end): %v", err)
+		}
 	}
 	p.srv.SetBattleLive(acc, false, rowID, 0, 0, 0, false)
 }

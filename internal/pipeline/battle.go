@@ -119,6 +119,9 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 		})
 	case scene.OpBattleFinishNotify:
 		if cs.battle == nil {
+			// 这条连接没有挂上战斗状态(服务重启过、或 0x1316 解析失败走过 PVP 分支),
+			// 但结算包到了 —— 内存里的 inBattle 必须清,否则状态永久卡在「战斗中」。
+			p.srv.SetBattleLive(acc, false, 0, 0, 0, 0, false)
 			return
 		}
 		// 兜底:龙棋士正常已从 0x131a 推过 reveal,只有没等到时才用结算里的 PetData 补一份。

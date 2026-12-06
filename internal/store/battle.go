@@ -1,6 +1,7 @@
 package store
 
 import (
+	"time"
 	"database/sql"
 	"encoding/json"
 )
@@ -195,6 +196,45 @@ chess,owner,team,enemy,reveal,raw FROM battle_log WHERE id=? AND account=?`, id,
 	}
 	b.RawBody = raw
 	b.RawLen = len(raw)
+	return &b, nil
+}
+
+// OpenBattle 取该账号最近一场**未结束**的战斗(end_time=0)。
+//
+// 用途:服务重启后内存里的战斗状态(lastBattle)是空的,但 battle_log 里
+// 那场没结束的战斗行还在。角色页/脚本据此兜底判断「是否在战斗中」,
+// 否则重启后一律显示空闲 —— 而战斗其实正在进行(用户实测挂机时显示空闲)。
+// 只认「最近一场未结束」:更早的残留行(异常断线留下的)不影响当前状态。
+//
+// 还要限时间(maxAgeSec):异常断线会留下 end_time=0 的残行,实测有挂着
+// 几小时甚至几天的。只认**近期**开始的,避免把陈年残留当成当前战斗。
+// 真实一场战斗 20~60 秒,挂机则可能几分钟,故上限给 30 分钟。
+func (sc *Scoped) OpenBattle(maxAgeSec int64) (*BattleEncounter, error) {
+	var b BattleEncounter
+	var owner, team, enemy, reveal string
+	var raw []byte
+	err := sc.rdb.QueryRow(`SELECT id,start_time,end_time,battle_id,battle_cfg_id,battle_mode,
+chess,owner,team,enemy,reveal,raw FROM battle_log
+WHERE account=? AND end_time=0 AND start_time>=? ORDER BY id DESC LIMIT 1`, sc.account, time.Now().Unix()-maxAgeSec).
+		Scan(&b.ID, &b.StartTime, &b.EndTime, &b.BattleID, &b.BattleCfgID, &b.BattleMode,
+			&b.Chess, &owner, &team, &enemy, &reveal, &raw)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b.Account = sc.account
+	b.Owner = owner
+	if team != "" && team != "null" {
+		_ = json.Unmarshal([]byte(team), &b.Team)
+	}
+	if enemy != "" && enemy != "null" {
+		var p BattlePet
+		if json.Unmarshal([]byte(enemy), &p) == nil {
+			b.Enemy = &p
+		}
+	}
 	return &b, nil
 }
 
