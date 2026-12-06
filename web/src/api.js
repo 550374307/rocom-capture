@@ -204,3 +204,9 @@ export const getThrows = (acc, limit = 100, window = 0) => {
   q.set('window', String(window))
   return getJSON('/api/script/throws?' + q.toString(), { stats: null, throws: [] })
 }
+
+// getReports 返回回顾(精灵报告)数据，见 internal/store/report.go。
+// 回顾价值 = total_coin（服务器算好下发），final_ratio 是倍率(1/10000 单位)。
+export const getReports = (acc) => getJSON("/api/script/reports" + (acc
+  ? "?account=" + encodeURIComponent(acc)
+  : "?" + buildQuery()), { stats: null, reports: [] })

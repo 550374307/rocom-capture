@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { getAccounts, getPlayerState, getThrows, getEvents } from '../../api'
+import { getAccounts, getPlayerState, getThrows, getReports, getEvents } from '../../api'
 import { AccountContext, AccountSwitchContext } from '../../context'
 
 // 角色页(二开新增)。
@@ -117,7 +117,7 @@ function CharDetail({ st }) {
         <KV k="U / V" v={hasUV ? pct(st.u) + ' / ' + pct(st.v) : '—'}
           hint={hasUV ? '底图归一化坐标(0-1),脚本可直接当像素比例用' : '该场景没有底图,或还没抓到底图标定'} />
         <KV k="朝向" v={show(num(st.heading, 1) + '°')} hint="朝向(度)" />
-        <KV k=准星 v={show(num(st.camYaw, 1) +  /  + num(st.camPitch, 1))} hint=相机朝向 camYaw/camPitch 度, 丢球方向由准星决定 />
+        <KV k="准星" v={show(num(st.camYaw, 1) + " / " + num(st.camPitch, 1))} hint="相机朝向 camYaw/camPitch(度), 丢球方向由准星决定" />
       </Card>
 
       <Card title="移动" extra={'协议 moveMode ' + (st.moveMode || 0)}>
@@ -185,6 +185,9 @@ function CharDetail({ st }) {
 
       {/* 投掷(丢球)统计：每发一行，含球种/频率/成功率 */}
       <ThrowCard account={st.account} />
+
+      {/* 回顾(精灵报告)统计：倍率分组与回顾价值 */}
+      <ReportCard account={st.account} />
     </div>
   )
 }
@@ -340,6 +343,88 @@ function ThrowCard({ account }) {
               </div>
             )
           })}
+        </div>
+      ) : null}
+
+      {err ? <div className="char-err">{err}</div> : null}
+    </Card>
+  )
+}
+
+// ── 回顾(精灵报告)统计 ──────────────────────────────────────
+// 数据来自 /api/script/reports。回顾价值 total_coin 是服务器算好的，
+// final_ratio 是倍率(1/10000 单位)：天赋×勋章×异色×血脉全相乘。
+// 详情见 docs/PET_REPORT.md。
+const REPORT_POLL_MS = 5000
+
+const REPORT_RCR_NAME = {
+  1: '天赋',
+  2: '勋章',
+  3: '异色',
+  4: '炫彩',
+  5: '稀有炫彩',
+  6: '血脉',
+}
+
+function ReportCard({ account }) {
+  const [data, setData] = useState({ stats: null, reports: [] })
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (!account) return
+    let stopped = false
+    const load = () => {
+      getReports(account)
+        .then((d) => { if (!stopped) { setData(d || { stats: null, reports: [] }); setErr('') } })
+        .catch((e) => { if (!stopped) setErr(String(e)) })
+    }
+    load()
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') load()
+    }, REPORT_POLL_MS)
+    return () => { stopped = true; clearInterval(id) }
+  }, [account])
+
+  const st = data.stats
+  const rows = data.reports || []
+  if (!st || st.total === 0) {
+    return (
+      <Card title="回顾" extra="精灵报告">
+        <div className="muted char-hint">
+          还没有回顾数据。在魔力之源与噜噜对话选「回顾」就会抓到这里。
+        </div>
+      </Card>
+    )
+  }
+
+  const top = rows.slice(0, 6)
+
+  return (
+    <Card title="回顾" extra={'共 ' + st.total + ' 只 · 可领 ' + st.totalCoin.toLocaleString()}>
+      <KV k="最高单只" v={st.maxCoin.toLocaleString()}
+        hint="回顾价值 = base_coin × 最终倍率；倍率 = 天赋 × 勋章 × 异色 × 血脉 连乘" />
+      {st.byRatio && st.byRatio.length ? (
+        <div className="char-throw-items">
+          {st.byRatio.slice(0, 6).map((b) => (
+            <div key={b.ratio} className="char-throw-item">
+              <span className="char-throw-name">{(b.ratio / 10000).toFixed(1).replace(/\.0$/, '') + '×'}</span>
+              <span className="char-throw-cnt">×{b.count}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {top.length ? (
+        <div className="char-throw-list">
+          {top.map((t) => (
+            <div key={t.gid} className="char-throw-row" title={'精灵 gid=' + t.gid + ' · conf=' + t.confId}>
+              <Dot on={t.totalCoin > 0} />
+              <span className="char-throw-row-name">
+                {(t.ratio / 10000).toFixed(1).replace(/\.0$/, '') + '× 精灵' + t.gid}
+              </span>
+              <span className="muted char-throw-row-gap">{t.totalCoin.toLocaleString()}</span>
+            </div>
+          ))}
         </div>
       ) : null}
 
