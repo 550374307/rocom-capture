@@ -619,3 +619,31 @@ func (sc *Scoped) BagItemConfID(account string, gid int32) int32 {
 	}
 	return conf
 }
+
+// ensureSelectedBallColumns 给已存在的 selected_ball 表补列(老库没有 kind 列)。
+func (s *Store) ensureSelectedBallColumns() {
+	if s == nil || s.db == nil {
+		return
+	}
+	rows, err := s.db.Query(`PRAGMA table_info(selected_ball)`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name string
+		var typ string
+		var notnull int
+		var dflt any
+		var pk int
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			continue
+		}
+		have[name] = true
+	}
+	if !have["kind"] {
+		_, _ = s.db.Exec(`ALTER TABLE selected_ball ADD COLUMN kind INTEGER NOT NULL DEFAULT 0`)
+	}
+}

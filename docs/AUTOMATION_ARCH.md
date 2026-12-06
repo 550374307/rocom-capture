@@ -115,3 +115,42 @@ rkc_auto/
 | 自动传送 | 已实现 | 未完成 | 未完成 |
 | 自动采矿 | 未完成 | 未完成 | 未完成 |
 | 自动花种 | 未完成 | — | — |
+
+
+## 五、投掷槽类型（球 vs 精灵）
+
+0x0204 CHANGE_SELECTED_THROW_ITEM_REQ 的结构:
+
+```
+field1 { field1 = 类型码, field2 = 物品实例 gid }
+field2 = 剩余数量
+```
+
+- **类型码 1 = 球**, 2 = 精灵/魔法等其它
+- field2 是 **物品实例 gid**(不是配置ID), 需查 bag_item.gid -> item_id 得配置ID
+- 服务端 `selected_ball` 表记录: (account, item_conf_id, count, at_ms, kind)
+- API `/api/script/position` 暴露 selectedBall / selectedBallCount / selectedBallKind
+
+**功能分离(用户明确要求)**:
+
+| 用途 | 投掷物 | 模块 |
+|---|---|---|
+| 捕捉野生精灵 | **球** | `rkc_auto/catch_ball/` |
+| 采集矿物 / 战斗 | **精灵** | `rkc_auto/mining/` |
+
+两个模块各自的 `current_slot()` 都读同一份 selected_ball, 但判定逻辑相反:
+catch_ball 要求 kind=球(否则会直接进战斗), mining 要求 kind=精灵。
+
+## 六、模块归属速查
+
+| 常量 | 归属 | 说明 |
+|---|---|---|
+| CAM_YAW_OFFSET / STICK_* / TURN_RATE | common | 设备事实 |
+| RO / PAD | common | 环境地址 |
+| MOVE_LY / MOVE_MS / TURN_SEG_MS | run_route | 移动参数 |
+| THREAT_RADIUS / EVADE_MAX_STEPS / ROUTE_NODE_TOL | run_route | 威胁与路线 |
+| AIM_HOLD_MS / CATCH_MAX_DIST / YAW_TOL_DEG | catch_ball | 捕捉参数 |
+| COLLECT_SECONDS / BUSY_SECONDS / MAX_PARALLEL | mining | 采集调度 |
+| NODE_TYPES / PICK_RADIUS | teleport | 传送点 |
+
+**规则**: 上表每一行只被自己那一行的模块使用, 不跨模块复用。

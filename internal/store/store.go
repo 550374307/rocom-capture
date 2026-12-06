@@ -87,6 +87,7 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 	}
 	// 老库升级: 给已存在的 throw_log 补命中信息列(幂等)
 	s.ensureThrowColumns()
+	s.ensureSelectedBallColumns()
 	return s, nil
 }
 
