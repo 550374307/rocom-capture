@@ -96,9 +96,9 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 
 	case scene.OpThrowCatchFinishReq:
 		// 0x1982: 捕捉完成。标记该 throw_id 为已捕捉。
-		if tid, ok := scene.ParseCatchFinishReq(m.AppBody); ok {
+		if cf, ok := scene.ParseCatchFinishReq(m.AppBody); ok {
 			sc := p.st.For(acc)
-			if err := sc.MarkThrowCaught(tid); err != nil {
+			if err := sc.MarkThrowCaught(cf.ThrowID, cf.NpcID); err != nil {
 				log.Printf("捕捉标记失败: %v", err)
 			}
 		}
@@ -125,4 +125,25 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		return true
 	}
 	return false
+}
+
+// backfillThrowCatch 把一次成功捕捉的目标信息回填到最近一发投掷记录。
+//
+// 为什么靠「最近一发」而不是 id: throw_catch_notify 里没有 throw_id,
+// 只有实体 actor_id。但同一时刻天上只有一发球在飞, 抓包时序上「最近的未捕获发」
+// 就是这一发。若该发已被更早的 0x1982 标记过 caught, 这里只补目标信息不重复计数。
+func (p *Pipeline) backfillThrowCatch(acc string, npcID uint64, w *wildPet) {
+	sc := p.st.For(acc)
+	info := store.TargetInfo{
+		NpcID:   int64(npcID),
+		ConfID:  w.cfgID,
+		Level:   w.lv,
+		X:       w.pos.X,
+		Y:       w.pos.Y,
+		Z:       w.pos.Z,
+		Species: p.db.Species(uint32(w.cfgID)),
+	}
+	if err := sc.BackfillCaught(info); err != nil {
+		log.Printf("捕捉目标回填失败: %v", err)
+	}
 }

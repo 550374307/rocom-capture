@@ -45,6 +45,8 @@ type ThrowLog struct {
 	// TeamIdx 是第几队(0-2), TeamPos 是队内第几位(0-5); 非编队精灵为 -1。
 	PetTeamIdx int32 `json:"petTeamIdx"`
 	PetTeamPos int32 `json:"petTeamPos"`
+	// CaughtNpcID 是 0x1982 里带的被捕捉精灵实体 id(不是 gid)。
+	CaughtNpcID int64 `json:"caughtNpcId"`
 }
 
 // AppendThrow 落一行投掷记录，并算出与上一发的间隔。
@@ -88,7 +90,7 @@ func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
 ret_code, ok, gap_ms, at_ms,
 target_npc_id, target_conf_id, target_species, target_level,
 target_x, target_y, target_z, has_target, is_back_stab, caught,
-pet_team_idx, pet_team_pos
+pet_team_idx, pet_team_pos, caught_npc_id
 FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		sc.account, limit)
 	if err != nil {
@@ -107,7 +109,7 @@ FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		// 接口一直 total=0，其它表接口正常，误导排查很久）。
 		if err := rows.Scan(&t.ThrowID, &t.ItemConfID, &name, &t.Gid,
 			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca,
-			&t.PetTeamIdx, &t.PetTeamPos); err != nil {
+			&t.PetTeamIdx, &t.PetTeamPos, &t.CaughtNpcID); err != nil {
 			continue
 		}
 		t.ItemName = name.String
@@ -295,10 +297,12 @@ func (sc *Scoped) SetThrowTarget(throwID int64, t TargetInfo) error {
 	return err
 }
 
-// MarkThrowCaught 标记某发球捕捉成功(收到 0x1982)。
-func (sc *Scoped) MarkThrowCaught(throwID int64) error {
-	_, err := sc.db.Exec(`UPDATE throw_log SET caught=1 WHERE account=? AND throw_id=?`,
-		sc.account, throwID)
+// MarkThrowCaught 标记某发球捕捉成功(收到 0x1982), 并记下被捕捉的精灵实体 id。
+//
+// npcID 是精灵的实体 id(不是 gid), 可用于追查是哪只野生精灵; 为 0 表示包里没带。
+func (sc *Scoped) MarkThrowCaught(throwID int64, npcID int64) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET caught=1, caught_npc_id=?
+		WHERE account=? AND throw_id=?`, npcID, sc.account, throwID)
 	return err
 }
 
@@ -310,4 +314,30 @@ type TargetInfo struct {
 	Level      int32
 	X, Y, Z    int32
 	IsBackStab bool
+}
+
+// BackfillCaught 把一次成功捕捉的目标信息写到最近一发的投掷记录上。
+//
+// 为什么是「最近一发」: throw_catch_notify(0x0414 的 field 173) 只有实体 actor_id,
+// 没有 throw_id, 无法直接对上。但同一时刻天上只有一发球在飞, 所以取 seq 最大的那发即可。
+//
+// 同时做两件事:
+//
+//	① 填 target_* 字段(精灵 id/配置/名字/等级/坐标), 让前端能显示「捉到了什么」
+//	② 置 caught=1(即使 0x1982 没来也能标记成功 —— 实测 0x1982 因为前导填充曾长期失效)
+func (sc *Scoped) BackfillCaught(t TargetInfo) error {
+	// 先取最近一发的 seq
+	var seq int64
+	if err := sc.rdb.QueryRow(`SELECT seq FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT 1`,
+		sc.account).Scan(&seq); err != nil {
+		return err // 没有投掷记录, 无事可做
+	}
+	_, err := sc.db.Exec(`UPDATE throw_log SET
+		caught=1, caught_npc_id=?,
+		target_npc_id=?, target_conf_id=?, target_species=?, target_level=?,
+		target_x=?, target_y=?, target_z=?, has_target=1
+		WHERE account=? AND seq=?`,
+		t.NpcID, t.NpcID, t.ConfID, t.Species, t.Level,
+		t.X, t.Y, t.Z, sc.account, seq)
+	return err
 }

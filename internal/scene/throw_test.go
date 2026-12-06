@@ -90,9 +90,9 @@ func TestParseProcessThrowReq_Empty(t *testing.T) {
 
 func TestParseCatchFinishReq(t *testing.T) {
 	body := encVarint(1, 2480)
-	tid, ok := ParseCatchFinishReq(body)
-	if !ok || tid != 2480 {
-		t.Fatalf("期望 throw_id=2480, 实际 %d ok=%v", tid, ok)
+	cf, ok := ParseCatchFinishReq(body)
+	if !ok || cf.ThrowID != 2480 {
+		t.Fatalf("期望 throw_id=2480, 实际 %d ok=%v", cf.ThrowID, ok)
 	}
 }
 
@@ -109,11 +109,31 @@ func TestParseCatchFinishReq_RealSample(t *testing.T) {
 		0x08, 0xee, 0x13,
 		0xa0, 0x82, 0x06, 0x6d, 0x13, 0x7f, 0x4e, 0x19, 0xc1, 0x74, 0x73,
 	}
-	tid, ok := ParseCatchFinishReq(body)
+	cf, ok := ParseCatchFinishReq(body)
 	if !ok {
 		t.Fatal("解析失败: 前导 0x00 未被跳过")
 	}
-	if tid != 2542 {
-		t.Fatalf("throw_id 期望 2542, 实际 %d", tid)
+	if cf.ThrowID != 2542 {
+		t.Fatalf("throw_id 期望 2542, 实际 %d", cf.ThrowID)
+	}
+}
+
+// TestParseCatchFinishReq_NpcID 验证 f3(被捕捉精灵实体 id)能被解出。
+// 实测样本: 000000000000 08f213 18f753  -> f1=2546(throw_id) f3=10679(npc)
+func TestParseCatchFinishReq_NpcID(t *testing.T) {
+	body := []byte{
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x08, 0xf2, 0x13, // f1 = 2546
+		0x18, 0xb7, 0x53, // f3 = 10679
+	}
+	cf, ok := ParseCatchFinishReq(body)
+	if !ok {
+		t.Fatal("解析失败")
+	}
+	if cf.ThrowID != 2546 {
+		t.Errorf("throw_id 期望 2546, 实际 %d", cf.ThrowID)
+	}
+	if cf.NpcID != 10679 {
+		t.Errorf("npc_id 期望 10679, 实际 %d", cf.NpcID)
 	}
 }

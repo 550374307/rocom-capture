@@ -437,7 +437,22 @@ func parseThrowTarget(b []byte) (ThrowTargetNpcInfo, bool) {
 }
 
 // ParseCatchFinishReq 取 0x1982 里的 throw_id, 用于对上哪一发捕捉成功。
-func ParseCatchFinishReq(body []byte) (int64, bool) {
+// CatchFinish 是 0x1982 捕捉完成的内容。
+//
+// 实测 body 前面有 6 个 0x00 填充, 结构为:
+//   000000000000 | 08ee13 | 18f753
+//   [6字节填充]    f1       f3
+//   f1 = throw_id (对上 0x0200 同名发的 f3)
+//   f3 = 被捕捉精灵的 npc_id(实体 id, 与 gid 不同)
+type CatchFinish struct {
+	ThrowID int64
+	NpcID   int64 // 被捕捉的精灵实体 id; 0 表示包里没带
+}
+
+// ParseCatchFinishReq 解析 0x1982。返回 ThrowID 必有值, NpcID 可能为 0。
+func ParseCatchFinishReq(body []byte) (CatchFinish, bool) {
+	var r CatchFinish
+	got := false
 	// 实测 body 前面有 6 个 0x00 填充: 000000000000 08ee13 ...
 	// 直接从头解会撞上 tag=0 而失败, 先跳过前导零(与 0x0133 同样的处理)。
 	for len(body) > 0 && body[0] == 0 {
@@ -450,18 +465,27 @@ func ParseCatchFinishReq(body []byte) (int64, bool) {
 			break
 		}
 		next := rest[n:]
-		if num == 1 && typ == protowire.VarintType {
+		if typ == protowire.VarintType {
 			v, m := protowire.ConsumeVarint(next)
 			if m < 0 {
 				break
 			}
-			return int64(v), true
+			switch num {
+			case 1:
+				r.ThrowID = int64(v)
+				got = true
+			case 3:
+				r.NpcID = int64(v)
+			}
+			next = next[m:]
+		} else {
+			m := protowire.ConsumeFieldValue(num, typ, next)
+			if m < 0 {
+				break
+			}
+			next = next[m:]
 		}
-		m := protowire.ConsumeFieldValue(num, typ, next)
-		if m < 0 {
-			break
-		}
-		rest = next[m:]
+		rest = next
 	}
-	return 0, false
+	return r, got
 }

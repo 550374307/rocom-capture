@@ -2240,3 +2240,223 @@ const rideWindow = 200 * time.Millisecond
 **正确方法**：受控实验 —— 自己按键、保持静止、观察是否仍有包。
 「观察到相关性」不等于「理解了因果」，必须排除操作者行为的干扰。
 
+
+## 25. 投掷（丢球）链路核查（2026-12-06）
+
+### 25.1 代码已完整实现
+
+| 文件 | 内容 |
+|---|---|
+| `internal/scene/throw.go` | `OpBeginThrowReq=0x0200` / `OpBeginThrowRsp=0x0201`；`ParseBeginThrowReq` / `ParseBeginThrowRspRetCode` / `ParseBeginThrowRspThrowID` |
+| `internal/pipeline/throw.go` | `handleThrow()`：收到 `0x0200` 落库一行，`0x0201` 按 `throw_id` 回填 `ret_code`，并 SSE 广播 |
+| `internal/store/throw.go` | `throw_log` 表 + `AppendThrow` / `SetThrowRetCode` / `ListThrows` / `ThrowStats` |
+| `internal/store/store.go:294` | 建表 DDL + 索引 |
+| `internal/server/api_throws.go` | `GET /api/script/throws?limit=&window=` |
+| `internal/pipeline/pipeline.go:263` | dispatch 调用点，**无条件跳过** |
+
+**结论：投掷链路代码完整，无禁用逻辑。**
+
+### 25.2 协议链路（来自 ProtoCMD.lua）
+
+```
+512  0x0200  ZONE_SCENE_BEGIN_THROW_REQ          开始投掷（c2s）
+513  0x0201  ZONE_SCENE_BEGIN_THROW_RSP          响应（s2c，带 ret_code + throw_id）
+514  0x0202  ZONE_SCENE_END_THROW_REQ            结束投掷
+515  0x0203  ZONE_SCENE_END_THROW_RSP
+518  0x0206  ZONE_SCENE_PROCESS_THROW_REQ        投掷处理（**仅实际捕获时出现**）
+519  0x0207  ZONE_SCENE_PROCESS_THROW_RSP
+516  0x0204  ZONE_CHANGE_SELECTED_THROW_ITEM_REQ 换球
+517  0x0205  ZONE_CHANGE_SELECTED_THROW_ITEM_RSP
+6530 0x1982  ZONE_SCENE_THROW_CATCH_FINISH_REQ   捕捉完成
+6531 0x1983  ZONE_SCENE_THROW_CATCH_FINISH_RSP
+545  0x0221  ZONE_SCENE_RECYCLE_THROW_PET_REQ     收回投出的精灵
+```
+
+### 25.3 关键机制：ThrowBuff 是唯一的状态锁（来自 docs/FAST_THROW.md）
+
+`BP_ThrowBallBase_C:Start()` 开头：
+
+```lua
+local buffComp = self.caster.buffComponent
+if buffComp:HasBuff("ThrowBuff") then
+  Base.Finish(self)
+  return          -- ★ 直接 return，连 0x0200 都不发
+end
+```
+
+**这是「投了球但服务端没记录」的根本原因** —— 如果 `ThrowBuff` 还在，
+客户端连 `0x0200` 都不会发。
+
+而 `ScenePlayerThrowBuff:OnModeChange()` 只在 `isFast` 时才提前结束：
+
+```lua
+if self.isFast then
+  self:EndThrow(true)
+end
+```
+
+实测 `BEGIN -> END` 间隔：
+
+```
+BEGIN+0  END+365 ms      <- 第一发（快路径，isFast=true）
+BEGIN+0  END+1091 ms     <- 后续各发（1000~1160ms，isFast=false）
+```
+
+### 25.4 键位链路（完整验证）
+
+| 动作 | 手柄 | WeGame 转换 | 游戏 IA | IMC 文件 |
+|---|---|---|---|---|
+| **选球** | DPad → | `E` | `IA_BallSelectStart` | `IMC_MainUIDefault` |
+| **投掷** | RT | `LButton` | `IA_ThrowStart` | `IMC_MainUIDefault` |
+| **取消投掷** | B (East) | `RButton` | `IA_ThrowCancel` | `IMC_MainUIDefault` |
+| **打断动画** | B (East) | `RButton` | `IA_PetRiddingSkillStart_OnPet` | `IMC_PlayerAbilityAll` |
+
+**注意 B 键的双重语义：**
+- 乘骑中 → 坐骑技能（跳跃）
+- 投掷中 → 取消投掷 / 打断 ThrowBuff
+
+**这正是「快速丢球」的实现方式**：球离手后立刻按 B 打断动画，让 `ThrowBuff` 提前失效，
+从而可以 390ms 一发（2.6 发/秒），而不是 1000ms 一发。
+
+### 25.5 实测状态
+
+**已验证**：
+
+- `GET /api/script/throws` 接口正常工作，返回结构化 JSON：
+  ```json
+  {"stats":{"total":0,"okCount":0,"failCount":0,"byItem":null,
+            "gaps":{"count":0,"min":0,"median":0,"max":0,"avg":0,"perMin":0},
+            "firstAtMs":0,"lastAtMs":0},"throws":null}
+  ```
+- `handleThrow` 在 dispatch 中无条件调用（`pipeline.go:263`）
+- 无任何禁用投掷的代码
+
+**未验证**（因服务重启打断连接）：
+
+- 实际投掷时 `0x0200` 是否到达服务端
+- `throw_log` 是否正确落库
+- `ret_code` 是否为 0
+- 快速丢球的 `gap_ms` 实测分布
+
+### 25.6 排查记录
+
+**踩过的坑**：
+
+1. 一度以为「代码禁用了 B 键」→ 查遍 `internal/pipeline/` 和 `internal/scene/`，
+   只有 PVP 战斗跳过（`IsPVP`），无投掷/技能禁用。**猜测错误。**
+2. 查 `/tmp/tl.db` 快照报 `no such table: throw_log` → 因为服务重启后表才建，
+   而快照是重启前拉的。**改用 API 验证，接口正常。**
+3. dump 只配了 `0x0133`/`0x0159`，看不到投掷包。要抓投掷必须加
+   `0x0200,0x0201,0x0202,0x0203,0x0206,0x0207`。
+
+
+## 26. 投掷捕捉结果：正确数据源是 0x0414 的 throw_catch_notify（2026-12-06）
+
+### 26.1 错误路径（我先走过的弯路）
+
+我曾假设捕捉结果来自以下三处，全部被实测否定：
+
+| 假设 | 实测结果 |
+|---|---|
+| `0x0206 PROCESS_THROW_REQ` 带目标坐标 | **161 发投掷中 0 次出现** |
+| `0x1982` 的 `f3` 是被捕捉精灵 id | 未验证；且 `0x1982` 无成功标志 |
+| 编队走 `0x0524/0x0526/0x18ba` | 这些 opcode **从未出现** |
+
+### 26.2 正确数据源（代码里早就有）
+
+`internal/scene/catch.go` 的注释准确记录了真相：
+
+```
+两条路各有各的结果通知, 都直接带**实体 actor_id**, 不必靠位置猜:
+
+  战斗外直接丢球: 0x0414/0x0413 的 acts.throw_catch_notify(173, SpaceAct_DeleteThrowNotify)
+  要打一场的    : 结果在 0x132c 战斗结算的 monster_info 里
+```
+
+**`throw_catch_notify` 结构（field 173）：**
+
+```
+{ npc_id(3),                     // 精灵实体 id
+  is_catch_success(4),           // ★ 显式成功标志
+  npc_catch_infos(11, repeated { // 多个目标
+      npc_id(1), is_catch_success(2)
+  })
+}
+```
+
+**为什么不用 `0x0203 END_THROW_RSP` 的 `catch_results`：**
+
+> `catch_results` 里的 `CRT_CATCH_SUCCESS` 恰好是枚举 0，成功时反而不上线，判起来更绕。
+> 而 `throw_catch_notify` 从最早的包一路都在，`is_catch_success` 是显式布尔。
+
+**注意：`throw_catch_notify` 对每次投掷物销毁都下发**（扔道具/魔法也发，那时不带 `npc_id`），
+且捕捉失败会带 `is_catch_success=false` —— 必须认准「成功」这一位。
+
+### 26.3 现有调用点
+
+`internal/pipeline/wildpets.go:214`：
+
+```go
+// (捕捉失败的 act 同样会来, 带 is_catch_success=false, ParseCaughtByThrow 已挡掉。)
+for _, id := range scene.ParseCaughtByThrow(body) {
+    // 撤掉实时地图上的野生宠物标记
+}
+```
+
+**只用于地图标记，未接入投掷统计。**
+
+### 26.4 2026-12-06 实测：修好 0x1982 前的 caught 恒 false
+
+**根因**：`0x1982` 的 body 前面有 6 个 `0x00` 填充：
+
+```
+原始: 000000000000 08ee13 a082066d 137f4e19 c17473
+      [6字节填充]  f1=2542 (varint)
+```
+
+`ParseCatchFinishReq` 从第 0 字节解，撞上 `tag=0` 立即 `break` 返回 `false`，
+导致 **23 次捕捉完成全部静默丢弃**，`caught` 恒为 `false`。
+
+**修复**：加前导零跳过（与 `0x0133` 移动包同样处理）。
+
+修复后实测：`total=161 ok=146 caught=19`。
+
+**但 `0x1982` 只能告诉「某发捕捉成功了」，不知道捕捉的是哪只精灵** —— 所以仍需 `throw_catch_notify`。
+
+### 26.5 编队数据：早就解析好了
+
+`internal/pet/parse_team.go` 的 `ParseTeams` 用 `wire.Walk` **递归扫描所有包的 body**，
+找 `team_type == PTT_BIG_WORLD(1)` 的 `PetTeamInfo`，不依赖任何特定 opcode：
+
+```go
+func ParseTeams(body []byte) []TeamEntry {
+    wire.Walk(body, func(v []byte) bool {
+        var ti pb.PetTeamInfo
+        if proto.Unmarshal(v, &ti) != nil { return true }
+        if ti.GetTeamType() == PTTBigWorld {
+            // 取宠物数最多的候选以排除误解析
+        }
+    })
+    // 队号取 teams[] 数组下标（实测 PetTeam.team_idx 恒 0）
+    for ti, t := range best.GetTeams() {
+        for pos, pi := range t.GetPetInfos() {
+            out = append(out, TeamEntry{Gid: g, TeamIdx: ti, Pos: pos})
+        }
+    }
+}
+```
+
+**调用点在 `pipeline/pets.go:127`，无 opcode 限制，每个包都试一次。**
+
+数据落在 `pet_team` 表，接口 `GET /api/teams` 返回 18 个槽位（3 队 × 6 位）。
+
+### 26.6 教训
+
+**改协议解析前必须先 `grep` 代码库。** 本轮三次走弯路：
+
+1. 猜编队包 opcode → `ParseTeams` 早已用 `wire.Walk` 解决
+2. 猜 `0x1982` 的 `f3` 是精灵 id → `ParseCaughtByThrow` 早就有 `is_catch_success`
+3. 以为 `0x0206` 是命中通道 → 161 发投掷 0 次出现
+
+**先搜 `internal/scene/` 和 `internal/pet/`，再猜协议字段。**
+
