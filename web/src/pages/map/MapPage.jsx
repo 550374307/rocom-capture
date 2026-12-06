@@ -112,6 +112,16 @@ export default function MapPage() {
   // pos.img / pos.x,pos 为 null 会 TypeError(线上崩过)。想要"等实时"的话由
   // 那个模式自己的等待提示承担,不是把空 pos 塞进实时渲染。
   const isLive = viewMode === 'static' ? false : !!pos
+  // 静态视图用独立缩放:实时视图默认 500%(ZOOM_FALLBACK,贴近玩家看细节),
+  // 静态视图要的是**全景**,故默认 100%;两套各自记忆,互不干扰。
+  const [staticZoom, setStaticZoom] = useState(() => {
+    try { return Number(localStorage.getItem('map.staticZoom')) || 1 } catch { return 1 }
+  })
+  const setStaticZoomP = (z) => {
+    const n = Math.min(10, Math.max(0.25, z))
+    setStaticZoom(n)
+    try { localStorage.setItem('map.staticZoom', String(n)) } catch {}
+  }
   const staticPx = 1000
   // 静态视图专用:地图层是 1000px 固定方块且用 CSS 居中(不经 applyFrame 平移),
   // 故给 GatherCanvas 一个自洽的假视口与固定居中的焦点,让它算出 0..1 的全幅裁剪窗口。
@@ -347,7 +357,7 @@ export default function MapPage() {
               style={{ width: staticPx, height: staticPx,
                 left: "50%", top: "50%",
                 position: "absolute",
-                transform: "translate(-50%, -50%) scale(" + (view.zoom || 1) + ")" }}>
+                transform: "translate(-50%, -50%) scale(" + staticZoom + ")" }}>
               <img className="map-base" src={imgURL("bigmap/10003.webp")} alt=""
                 draggable={false} style={{ width: "100%", height: "100%" }} />
               {/* 无实时位置时也渲染 POI（用 10003 的点位），这样能直接看图层效果。
@@ -566,12 +576,6 @@ export default function MapPage() {
               不复用 .filter-toggle——它的 display:none 会被后定义的 .map-btn{display:flex} 盖掉。 */}
           <button className="map-btn map-ctrl map-layers-btn" title="图层"
             onClick={() => setCollapsed((c) => !c)}>☰</button>
-          <div className="map-ctrl">
-            <button className="map-btn" title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>＋</button>
-            <button className="map-btn" title="缩小" onClick={() => view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)}>－</button>
-            {/* 跟随打开后,下一帧 applyFrame 即把视口对准玩家 */}
-            <button className={'map-btn' + (view.follow ? ' on' : '')} title="回到当前位置" onClick={() => view.setFollow(true)}>◎</button>
-          </div>
         </div>
         ) : (
           <div className="map-nomap">
@@ -603,9 +607,13 @@ export default function MapPage() {
             {viewMode === 'auto' ? '自动' : viewMode === 'static' ? '静态' : '实时'}
           </button>
           <span className="sep" />
-          <button title="放大" onClick={() => view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)}>+</button>
-          <span className="lvl">{Math.round((view.zoom || 1) * 100)}%</span>
-          <button title="缩小" onClick={() => view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)}>-</button>
+          <button title="放大" onClick={() => isLive
+            ? view.zoomAround(1.4, view.vp.w / 2, view.vp.h / 2)
+            : setStaticZoomP(staticZoom * 1.4)}>+</button>
+          <span className="lvl">{Math.round((isLive ? (view.zoom || 1) : staticZoom) * 100)}%</span>
+          <button title="缩小" onClick={() => isLive
+            ? view.zoomAround(1 / 1.4, view.vp.w / 2, view.vp.h / 2)
+            : setStaticZoomP(staticZoom / 1.4)}>-</button>
           <button title="回到当前位置" onClick={() => view.setFollow(true)}
             style={{ color: view.follow ? "var(--accent)" : undefined }}>@</button>
         </div>
