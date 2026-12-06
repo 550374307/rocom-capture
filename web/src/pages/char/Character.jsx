@@ -253,7 +253,14 @@ function ThrowCard({ account }) {
           {rows.map((t) => (
             <div key={t.seq ?? t.throwId} className="char-throw-row">
               <Dot on={t.ok} />
-              <span className="char-throw-row-name">{t.itemName || ('ID ' + t.itemConfId)}</span>
+              <span className="char-throw-row-name">
+                {t.itemName || ('ID ' + t.itemConfId)}
+                {t.petTeamIdx >= 0 ? (
+                  <span className="char-throw-team" title={'大世界队伍 第' + (t.petTeamIdx + 1) + '队 第' + (t.petTeamPos + 1) + '位'}>
+                    {'队' + (t.petTeamIdx + 1) + '-' + (t.petTeamPos + 1)}
+                  </span>
+                ) : null}
+              </span>
               {t.hasTarget ? (
                 <span className="char-throw-target" title={
                   '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ +

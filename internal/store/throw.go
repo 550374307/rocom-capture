@@ -39,6 +39,12 @@ type ThrowLog struct {
 	HasTarget     bool   `json:"hasTarget"`  // 是否命中(有 0x0206)
 	IsBackStab    bool   `json:"isBackStab"` // 是否背刺
 	Caught        bool   `json:"caught"`     // 是否捕捉成功(有 0x1982)
+
+	// 丢精灵时的编队位置(2026-12-06 补): 数据来自 pet_team 表,
+	// 由 pipeline/pets.go 的 ParseTeams 在登录/换队时刷入。
+	// TeamIdx 是第几队(0-2), TeamPos 是队内第几位(0-5); 非编队精灵为 -1。
+	PetTeamIdx int32 `json:"petTeamIdx"`
+	PetTeamPos int32 `json:"petTeamPos"`
 }
 
 // AppendThrow 落一行投掷记录，并算出与上一发的间隔。
@@ -55,10 +61,11 @@ func (sc *Scoped) AppendThrow(t *ThrowLog) error {
 		t.GapMs = 0
 	}
 	_, err = sc.db.Exec(`INSERT INTO throw_log
-(account, throw_id, item_conf_id, item_name, gid, throw_type, ret_code, ok, gap_ms, at_ms)
-VALUES(?,?,?,?,?,?,?,?,?,?)`,
+(account, throw_id, item_conf_id, item_name, gid, throw_type, ret_code, ok, gap_ms, at_ms,
+ pet_team_idx, pet_team_pos)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
 		sc.account, t.ThrowID, t.ItemConfID, t.ItemName, t.Gid, t.ThrowType,
-		t.RetCode, b2i(t.Ok), t.GapMs, t.AtMs)
+		t.RetCode, b2i(t.Ok), t.GapMs, t.AtMs, t.PetTeamIdx, t.PetTeamPos)
 	return err
 }
 
@@ -80,7 +87,8 @@ func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
 	rows, err := sc.rdb.Query(`SELECT throw_id, item_conf_id, item_name, gid, throw_type,
 ret_code, ok, gap_ms, at_ms,
 target_npc_id, target_conf_id, target_species, target_level,
-target_x, target_y, target_z, has_target, is_back_stab, caught
+target_x, target_y, target_z, has_target, is_back_stab, caught,
+pet_team_idx, pet_team_pos
 FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		sc.account, limit)
 	if err != nil {
@@ -98,7 +106,8 @@ FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		// 而循环里的 continue 会把它变成「静默返回 0 行」（2026-12-06 踩过：
 		// 接口一直 total=0，其它表接口正常，误导排查很久）。
 		if err := rows.Scan(&t.ThrowID, &t.ItemConfID, &name, &t.Gid,
-			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca); err != nil {
+			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca,
+			&t.PetTeamIdx, &t.PetTeamPos); err != nil {
 			continue
 		}
 		t.ItemName = name.String
@@ -263,6 +272,8 @@ func (s *Store) ensureThrowColumns() {
 		"has_target INTEGER DEFAULT 0",
 		"is_back_stab INTEGER DEFAULT 0",
 		"caught INTEGER DEFAULT 0",
+		"pet_team_idx INTEGER DEFAULT -1",
+		"pet_team_pos INTEGER DEFAULT -1",
 	}
 	for _, c := range cols {
 		// 已存在时报 duplicate column name, 忽略即可

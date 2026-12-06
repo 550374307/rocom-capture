@@ -37,15 +37,15 @@ func TestParseProcessThrowReq_WithTarget(t *testing.T) {
 	tgt = append(tgt, encVarint(1, 987654321)...) // npc_id
 	tgt = append(tgt, encVarint(2, 3006)...)      // npc_conf_id
 	tgt = append(tgt, encVarint(3, 0)...)
-	tgt = append(tgt, encVarint(9, 1)...)  // is_back_stab = true
+	tgt = append(tgt, encVarint(9, 1)...)                                  // is_back_stab = true
 	tgt = append(tgt, encBytes(6, buildPosition(442000, 668000, 1200))...) // npc_pos
 	tgt = append(tgt, encBytes(7, []byte("head"))...)
 
 	var body []byte
-	body = append(body, encVarint(1, 2)...)          // throw_type
-	body = append(body, encBytes(2, tgt)...)         // throw_target_npc_infos[0]
-	body = append(body, encVarint(3, 2480)...)       // throw_id
-	body = append(body, encVarint(4, 100274)...)     // item_conf_id
+	body = append(body, encVarint(1, 2)...)      // throw_type
+	body = append(body, encBytes(2, tgt)...)     // throw_target_npc_infos[0]
+	body = append(body, encVarint(3, 2480)...)   // throw_id
+	body = append(body, encVarint(4, 100274)...) // item_conf_id
 
 	r, ok := ParseProcessThrowReq(body)
 	if !ok {
@@ -93,5 +93,27 @@ func TestParseCatchFinishReq(t *testing.T) {
 	tid, ok := ParseCatchFinishReq(body)
 	if !ok || tid != 2480 {
 		t.Fatalf("期望 throw_id=2480, 实际 %d ok=%v", tid, ok)
+	}
+}
+
+// TestParseCatchFinishReq_RealSample 用 2026-12-06 实测抓到的真实 body。
+//
+// 原始: 000000000000 08ee13 a082066d 137f4e19 c17473
+//
+//	[6字节填充]   f1    = 2542 (varint)
+//
+// 之前不带前导跳过会解出 0 个字段, 导致 caught 恒为 false。
+func TestParseCatchFinishReq_RealSample(t *testing.T) {
+	body := []byte{
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x08, 0xee, 0x13,
+		0xa0, 0x82, 0x06, 0x6d, 0x13, 0x7f, 0x4e, 0x19, 0xc1, 0x74, 0x73,
+	}
+	tid, ok := ParseCatchFinishReq(body)
+	if !ok {
+		t.Fatal("解析失败: 前导 0x00 未被跳过")
+	}
+	if tid != 2542 {
+		t.Fatalf("throw_id 期望 2542, 实际 %d", tid)
 	}
 }

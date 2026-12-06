@@ -12,6 +12,7 @@ package pipeline
 
 import (
 	"log"
+	"strconv"
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/scene"
@@ -27,17 +28,33 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		if !ok {
 			return true // 解析不出 item_conf_id 就忽略，不污染统计
 		}
+		sc := p.st.For(acc)
 		name := ""
-		info, found := p.db.BagItem(uint32(req.ItemConfID))
-		if found {
+		// 丢精灵时 item_conf_id=0(协议里球种字段为空), 此时 gid 是那只精灵的实例 id。
+		// 用 gid 查宠物表拿名字, 否则前端只能显示「ID 0」。
+		if req.ItemConfID == 0 && req.Gid > 0 {
+			if pe, perr := sc.GetPet(uint32(req.Gid)); perr == nil && pe != nil {
+				name = "精灵:" + pe.Species
+			} else {
+				name = "精灵 gid=" + strconv.Itoa(int(req.Gid))
+			}
+		} else if info, found := p.db.BagItem(uint32(req.ItemConfID)); found {
 			name = info.Name
 		}
-		sc := p.st.For(acc)
 		rec := &store.ThrowLog{
 			Account: acc, ThrowID: req.ThrowID, ItemConfID: req.ItemConfID,
 			ItemName: name, Gid: req.Gid, ThrowType: req.ThrowType,
+			PetTeamIdx: -1, PetTeamPos: -1,
 			RetCode: -1, Ok: false,
 			AtMs: m.Time.UnixMilli(),
+		}
+		// 丢精灵时补上它在编队里的位置(数据来自 pet_team 表,
+		// 由 ParseTeams 在登录/换队时刷入, 无需额外抓包)。
+		if req.ItemConfID == 0 && req.Gid > 0 {
+			if loc := sc.TeamLocFor(uint32(req.Gid)); loc != nil {
+				rec.PetTeamIdx = loc.TeamIdx
+				rec.PetTeamPos = loc.Pos
+			}
 		}
 		if rec.AtMs == 0 {
 			rec.AtMs = time.Now().UnixMilli()

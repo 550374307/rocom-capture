@@ -438,6 +438,11 @@ func parseThrowTarget(b []byte) (ThrowTargetNpcInfo, bool) {
 
 // ParseCatchFinishReq 取 0x1982 里的 throw_id, 用于对上哪一发捕捉成功。
 func ParseCatchFinishReq(body []byte) (int64, bool) {
+	// 实测 body 前面有 6 个 0x00 填充: 000000000000 08ee13 ...
+	// 直接从头解会撞上 tag=0 而失败, 先跳过前导零(与 0x0133 同样的处理)。
+	for len(body) > 0 && body[0] == 0 {
+		body = body[1:]
+	}
 	rest := body
 	for len(rest) > 0 {
 		num, typ, n := protowire.ConsumeTag(rest)

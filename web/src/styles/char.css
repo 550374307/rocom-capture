@@ -94,3 +94,12 @@
   font-variant-numeric: tabular-nums; font-size: 11px;
 }
 .char-throw-row-id { min-width: 42px; text-align: right; }
+/* 投掷记录里的编队位标记: 队3-2 表示第3队第2位 */
+.char-throw-team {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  background: color-mix(in oklab, #60a5fa 22%, transparent);
+  color: #60a5fa;
+}

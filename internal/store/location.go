@@ -300,6 +300,9 @@ func (sc *Scoped) boxLocFor(gid uint32) *pet.PetBoxLoc {
 	return &pet.PetBoxLoc{BoxID: boxID, Slot: slot, BoxName: name, Mark: pet.MarkName(mark)}
 }
 
+// TeamLocFor 是 teamLocFor 的导出版本, 供 pipeline 补投掷记录的编队位置。
+func (sc *Scoped) TeamLocFor(gid uint32) *pet.PetTeamLoc { return sc.teamLocFor(gid) }
+
 // teamLocFor 读取本账号单只宠物的队伍位置(无则 nil),供 GetPet 注入。
 func (sc *Scoped) teamLocFor(gid uint32) *pet.PetTeamLoc {
 	var teamIdx, pos int32
