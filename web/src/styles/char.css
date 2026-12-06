@@ -67,3 +67,30 @@
   background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
   color: inherit; border-radius: 5px; padding: 1px 4px; font-size: 11px; margin: 0 4px;
 }
+
+/* ── 投掷（丢球）统计卡片 ───────────────────────────── */
+.char-throw-items {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.char-throw-item {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 6px;
+  background: var(--card); border: 1px solid var(--line);
+  font-size: 12px;
+}
+.char-throw-name { color: var(--fg); }
+.char-throw-cnt { color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* 最近几发的明细：一行一发，等宽数字对齐便于看节奏 */
+.char-throw-list {
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.char-throw-row {
+  display: grid; grid-template-columns: 10px 1fr auto auto;
+  align-items: center; gap: 8px; font-size: 12px;
+}
+.char-throw-row-gap, .char-throw-row-id {
+  font-variant-numeric: tabular-nums; font-size: 11px;
+}
+.char-throw-row-id { min-width: 42px; text-align: right; }

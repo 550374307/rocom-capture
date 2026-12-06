@@ -193,3 +193,14 @@ export const getWorldMap = () => getJSON('/api/worldmap?' + buildQuery({}), [])
 
 // 背包(二开新增,后端从 0x1344 分页背包回包解析)。
 export const getBag = () => getJSON('/api/bag?' + buildQuery({}), [])
+
+// getThrows 返回投掷（丢球）记录与统计，见 internal/store/throw.go。
+//   limit  最近多少条明细（默认 100）
+//   window 统计窗口条数（0 = 全部）
+export const getThrows = (acc, limit = 100, window = 0) => {
+  const q = new URLSearchParams()
+  if (acc) q.set('account', acc)
+  q.set('limit', String(limit))
+  q.set('window', String(window))
+  return getJSON('/api/script/throws?' + q.toString(), { stats: null, throws: [] })
+}

@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { getAccounts, getPlayerState } from '../../api'
+import { getAccounts, getPlayerState, getThrows } from '../../api'
 import { AccountContext, AccountSwitchContext } from '../../context'
 
 // 角色页(二开新增)。
@@ -181,7 +181,86 @@ function CharDetail({ st }) {
           </div>
         </Card>
       ) : null}
+
+      {/* 投掷(丢球)统计：每发一行，含球种/频率/成功率 */}
+      <ThrowCard account={st.account} />
     </div>
+  )
+}
+
+// ── 投掷（丢球）统计 ──────────────────────────────────────────
+// 数据来自 /api/script/throws：每发球一行（0x0200 BEGIN_THROW_REQ），
+// ret_code 由 0x0201 回填。gapMs 用**服务器时刻**算，拿不到时本机时钟会污染频率。
+const THROW_POLL_MS = 3000
+
+function ThrowCard({ account }) {
+  const [data, setData] = useState({ stats: null, throws: [] })
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    if (!account) return
+    let stopped = false
+    const load = () => {
+      getThrows(account, 12, 0)
+        .then((d) => { if (!stopped) { setData(d || { stats: null, throws: [] }); setErr('') } })
+        .catch((e) => { if (!stopped) setErr(String(e)) })
+    }
+    load()
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'hidden') load()
+    }, THROW_POLL_MS)
+    return () => { stopped = true; clearInterval(id) }
+  }, [account])
+
+  const st = data.stats
+  const rows = data.throws || []
+  if (!st || st.total === 0) {
+    return (
+      <Card title="投掷" extra="丢球统计">
+        <div className="muted char-hint">
+          还没有投掷记录。丢一发球（大世界 RT）就会出现在这里。
+        </div>
+      </Card>
+    )
+  }
+
+  const okRate = st.total ? Math.round((st.okCount / st.total) * 100) : 0
+  const g = st.gaps || {}
+
+  return (
+    <Card title="投掷" extra={'共 ' + st.total + ' 发'}>
+      <KV k="成功 / 失败" v={st.okCount + ' / ' + st.failCount}
+        hint={'成功率 ' + okRate + '%；ret_code=0 记为成功，-1 表示没等到 0x0201 响应'} />
+      <KV k="节奏" v={g.median ? g.median + ' ms/发' : '—'}
+        hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
+          '区间 ' + (g.min || 0) + '~' + (g.max || 0) + ' ms（用服务器时刻算，不含首发的 0）'} />
+
+      {st.byItem && st.byItem.length ? (
+        <div className="char-throw-items">
+          {st.byItem.map((b) => (
+            <div key={b.itemConfId} className="char-throw-item">
+              <span className="char-throw-name">{b.itemName || ('ID ' + b.itemConfId)}</span>
+              <span className="char-throw-cnt">×{b.count}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {rows.length ? (
+        <div className="char-throw-list">
+          {rows.map((t) => (
+            <div key={t.seq ?? t.throwId} className="char-throw-row">
+              <Dot on={t.ok} />
+              <span className="char-throw-row-name">{t.itemName || ('ID ' + t.itemConfId)}</span>
+              <span className="muted char-throw-row-gap">{t.gapMs ? t.gapMs + 'ms' : '—'}</span>
+              <span className="muted char-throw-row-id">#{t.throwId}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {err ? <div className="char-err">{err}</div> : null}
+    </Card>
   )
 }
 
