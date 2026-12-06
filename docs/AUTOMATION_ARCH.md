@@ -210,3 +210,82 @@ MainUIModuleEnum.MainUIChooseType = { ITEM = 0, PET = 1, MAGIC = 2 }
 
 0x0204 切包 `field1.field1` 就是这个值；`field1.field2` 是物品实例 gid
 （球与精灵混用同一条包，需用 gid 查 bag_item/pet_team 区分）。
+
+
+## 七、输入映射全表（源码逆向 2026-12-06）
+
+### UE 侧绑定（IMC_MainUIDefault）
+
+| InputAction | 键 |
+|---|---|
+| IA_Turn | MouseX（水平转视角） |
+| IA_LookUp | MouseY（俯仰） |
+| IA_LookAt | Gamepad_Right2D（右摇杆） |
+| IA_MouseMove | Mouse2D |
+
+### WeGame 大世界场景映射
+
+```
+left_stick  = WASD（走角色）
+right_stick = Mouse (sens=0.2)（移光标）
+方向键 left/right = A/D（侧移，不是转视角）
+DPadRight = E    DPadLeft = Q
+RT = LButton     LT = radial_menu(长按)   Start = M/Tab(长按)
+```
+
+### 实测结论（当日多次对照）
+
+| 项 | 结论 |
+|---|---|
+| 前进 | 摇杆**上推 ly=+28000**（W） |
+| 位移方向 | **= camYaw 读数**，无 180 度偏差 |
+| camYaw 上报时机 | 只随 0x0133 移动包；静止时读数是旧值 |
+| 判断输入是否生效 | 看 **ageMs 是否刷新**，不能只看 camYaw |
+| 方向键 | A/D = **侧移**，不转视角 |
+| 右摇杆 | 映射为 Mouse（移光标），**不改变 camYaw** |
+| 转视角通道 | 大世界只能靠**鼠标X**，但游戏独占光标 → **手柄无可靠转向通道** |
+
+**阻塞点**：自动跑图的「边走边转」依赖转向能力。三条候选路径待验证：
+1. WeGame 映射配置能否让某键直发 MouseX（改 WeGame 映射文件）
+2. 鼠标注入能否被游戏接受（此前 SetCursorPos 被拒，需确认是否独占导致）
+3. 移动时角色朝向是否自动跟随位移方向（若是，可放弃转向）
+
+### 焦点与输入
+
+| 项 | 结论 |
+|---|---|
+| 失焦 | 输入全部被吞；必须 SetForegroundWindow |
+| Alt 技巧 | **会让游戏卡死**（用户实测），禁止使用 |
+| 黑屏 | 抓屏全黑 = 窗口被挂起（游戏在后台/过剧情），此时输入无效 |
+
+### 投掷槽类型码（权威枚举）
+
+```lua
+MainUIModuleEnum.MainUIChooseType = { ITEM = 0, PET = 1, MAGIC = 2 }
+```
+
+0x0204 切包 `field1.field1` 就是这个值；`field1.field2` 是物品实例 gid
+（球与精灵混用同一条包，需用 gid 查 bag_item/pet_team 区分）。
+
+
+### 转向通道最终结论（2026-12-06 23:13 标定，修正前文）
+
+**大世界转视角 = 右摇杆**（WeGame 的 `right_stick: mode=Mouse` 映射出的鼠标X增量 = UE 的 `IA_Turn`）。
+
+| 项 | 实测值 |
+|---|---|
+| 右摇杆满推 32000 | **101 度/秒**（rx>0 右转，rx<0 左转） |
+| 右摇杆半推 16000 | 21 度/秒（近似线性） |
+| 方向键 left/right | A/D = **侧移**，不转视角 |
+| 转向生效条件 | **必须在移动中**（静止时客户端不发包，视角不动） |
+
+**前提条件（踩坑记录）**：**不能有 UI 面板开着**。
+长按选球映射键(DPadRight=E)会弹出球列表面板，游戏切到纯鼠标场景，
+此时右摇杆变成「移鼠标」，视角完全转不动 —— 表现为「推右摇杆没反应」。
+转向前需确保没有面板打开。
+
+**判读输入是否生效**：看 `ageMs` 是否刷新（位置包在更新），不要只看 `camYaw`
+（静止时 camYaw 是旧值，会误判成「转向无效」）。
+
+**实测走位收敛性**（朝目标点走 5 步）：方向误差 +9.9° → +2.4° → +2.5° → +2.9°，
+距离 4405cm → 2709cm，单步位移 370~556cm。
