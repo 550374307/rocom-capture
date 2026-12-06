@@ -43,6 +43,7 @@
 | [parsing.md](parsing.md) | 宠物消息解析（属性、技能、性格、天赋） |
 | [map.md](map.md) | **大地图与实时地图**（70KB，最全）：坐标投影、POI、分层、探索进度、传送点 |
 | [eggs.md](eggs.md) | 精灵蛋与孵化（34KB） |
+| [THROW_STATS.md](THROW_STATS.md) | **投掷（丢球）统计**：抓哪些包、字段布局、频率算法、踩坑 |
 
 ---
 

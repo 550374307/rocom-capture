@@ -1,0 +1,213 @@
+package store
+
+import "database/sql"
+
+// 投掷（丢球）统计。
+//
+// 每发球记一行（0x0200 BEGIN_THROW_REQ），供 Web 角色页显示：
+//   - 丢了多少发
+//   - 用了什么球（item_conf_id + BAG_ITEM_CONF 的名字）
+//   - 频率（相邻两发的间隔）
+//   - 成功率（0x0201 ret_code）
+//
+// 为什么逐发落库而不是只存计数器：要看「最近 N 发的频率分布」和
+// 「哪几发失败」，聚合值做不到。量也不大（实测手动连丢 51 发/轮）。
+
+// ThrowLog 是一发球的记录。
+type ThrowLog struct {
+	Account    string `json:"account"`
+	Seq        int64  `json:"seq"`        // 自增，客户端不需要
+	ThrowID    int32  `json:"throwId"`    // 协议里的 throw_id（同会话单调递增）
+	ItemConfID int32  `json:"itemConfId"`
+	ItemName   string `json:"itemName"`   // BAG_ITEM_CONF 查出来的名字，运行时补
+	Gid        int32  `json:"gid"`
+	ThrowType  int32  `json:"throwType"`
+	RetCode    int32  `json:"retCode"`    // -1 = 没等到响应
+	Ok         bool   `json:"ok"`
+	GapMs      int64  `json:"gapMs"`      // 距上一发的间隔；0 = 本会话第一发
+	AtMs       int64  `json:"atMs"`       // 服务器时刻
+}
+
+// AppendThrow 落一行投掷记录，并算出与上一发的间隔。
+//
+// gap 用服务器时刻（m.Time）算，不用本机时钟 —— 后者会被抓包落库延迟污染。
+func (sc *Scoped) AppendThrow(t *ThrowLog) error {
+	var prev int64
+	err := sc.rdb.QueryRow(
+		`SELECT at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT 1`,
+		sc.account).Scan(&prev)
+	if err == nil && prev > 0 && t.AtMs > prev {
+		t.GapMs = t.AtMs - prev
+	} else {
+		t.GapMs = 0
+	}
+	_, err = sc.db.Exec(`INSERT INTO throw_log
+(account, throw_id, item_conf_id, item_name, gid, throw_type, ret_code, ok, gap_ms, at_ms)
+VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		sc.account, t.ThrowID, t.ItemConfID, t.ItemName, t.Gid, t.ThrowType,
+		t.RetCode, b2i(t.Ok), t.GapMs, t.AtMs)
+	return err
+}
+
+// SetThrowRetCode 用响应包补上最近一发的 ret_code。
+//
+// 0x0201 只带 throw_id 与 ret_code，靠 throw_id 对齐到刚落的行。
+func (sc *Scoped) SetThrowRetCode(throwID int32, retCode int32, ok bool) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET ret_code=?, ok=?
+WHERE account=? AND throw_id=?`,
+		retCode, b2i(ok), sc.account, throwID)
+	return err
+}
+
+// ListThrows 返回最近的投掷记录（倒序）。
+func (sc *Scoped) ListThrows(limit int) ([]*ThrowLog, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	rows, err := sc.rdb.Query(`SELECT throw_id, item_conf_id, item_name, gid, throw_type,
+ret_code, ok, gap_ms, at_ms FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
+		sc.account, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*ThrowLog
+	for rows.Next() {
+		var t ThrowLog
+		t.Account = sc.account
+		var okInt int
+		var name sql.NullString
+		// item_name 是 NULL 时不能直接 Scan 进 string —— 那会报错，
+		// 而循环里的 continue 会把它变成「静默返回 0 行」（2026-12-06 踩过：
+		// 接口一直 total=0，其它表接口正常，误导排查很久）。
+		if err := rows.Scan(&t.ThrowID, &t.ItemConfID, &name, &t.Gid,
+			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs); err != nil {
+			continue
+		}
+		t.ItemName = name.String
+		t.Ok = okInt != 0
+		out = append(out, &t)
+	}
+	return out, nil
+}
+
+// ThrowStats 是投掷统计汇总。
+type ThrowStats struct {
+	Total     int            `json:"total"`      // 总发数
+	OkCount   int            `json:"okCount"`    // ret_code=0 的
+	FailCount int            `json:"failCount"`
+	ByItem    []ThrowItemStat `json:"byItem"`    // 按球种分组
+	Gaps      ThrowGapStat    `json:"gaps"`      // 间隔分布
+	FirstAtMs int64          `json:"firstAtMs"`
+	LastAtMs  int64          `json:"lastAtMs"`
+}
+
+// ThrowItemStat 是按球种的统计。
+type ThrowItemStat struct {
+	ItemConfID int32  `json:"itemConfId"`
+	ItemName   string `json:"itemName"`
+	Count      int    `json:"count"`
+}
+
+// ThrowGapStat 是间隔分布（毫秒）。
+type ThrowGapStat struct {
+	Count  int   `json:"count"`   // 有效样本数（gap>0）
+	Min    int64 `json:"min"`
+	Median int64 `json:"median"`
+	Max    int64 `json:"max"`
+	Avg    int64 `json:"avg"`
+	PerMin float64 `json:"perMin"` // 折合 每分钟发数
+}
+
+// StatsThrows 汇总最近 window 条记录（window<=0 表示全部）。
+func (sc *Scoped) StatsThrows(window int) (*ThrowStats, error) {
+	where := `account=?`
+	args := []any{sc.account}
+	if window > 0 {
+		// 取最近 window 条：先按 seq 倒序取子集
+		where += ` AND seq > (SELECT COALESCE(MAX(seq),0)-? FROM throw_log WHERE account=?)`
+		args = append(args, window, sc.account)
+	}
+	rows, err := sc.rdb.Query(`SELECT item_conf_id, item_name, ret_code, ok, gap_ms, at_ms
+FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	st := &ThrowStats{}
+	byItem := map[int32]*ThrowItemStat{}
+	var gaps []int64
+	for rows.Next() {
+		var item int32
+		var name sql.NullString
+		var retCode, okInt int
+		var gap, at int64
+		if err := rows.Scan(&item, &name, &retCode, &okInt, &gap, &at); err != nil {
+			continue
+		}
+		st.Total++
+		if okInt != 0 {
+			st.OkCount++
+		} else {
+			st.FailCount++
+		}
+		if b := byItem[item]; b != nil {
+			b.Count++
+		} else {
+			byItem[item] = &ThrowItemStat{ItemConfID: item, ItemName: name.String, Count: 1}
+		}
+		if gap > 0 {
+			gaps = append(gaps, gap)
+		}
+		if st.FirstAtMs == 0 || at < st.FirstAtMs {
+			st.FirstAtMs = at
+		}
+		if at > st.LastAtMs {
+			st.LastAtMs = at
+		}
+	}
+	for _, b := range byItem {
+		st.ByItem = append(st.ByItem, *b)
+	}
+	// 按次数降序
+	for i := 0; i < len(st.ByItem); i++ {
+		for j := i + 1; j < len(st.ByItem); j++ {
+			if st.ByItem[j].Count > st.ByItem[i].Count {
+				st.ByItem[i], st.ByItem[j] = st.ByItem[j], st.ByItem[i]
+			}
+		}
+	}
+	if len(gaps) > 0 {
+		sortInt64(gaps)
+		var sum int64
+		for _, g := range gaps {
+			sum += g
+		}
+		st.Gaps = ThrowGapStat{
+			Count: len(gaps), Min: gaps[0], Max: gaps[len(gaps)-1],
+			Median: gaps[len(gaps)/2], Avg: sum / int64(len(gaps)),
+		}
+		if st.Gaps.Avg > 0 {
+			st.Gaps.PerMin = 60000.0 / float64(st.Gaps.Avg)
+		}
+	}
+	return st, nil
+}
+
+func sortInt64(a []int64) {
+	for i := 1; i < len(a); i++ {
+		for j := i; j > 0 && a[j] < a[j-1]; j-- {
+			a[j], a[j-1] = a[j-1], a[j]
+		}
+	}
+}
+
+// SetThrowRetCodeLatest 回填最近一行的 ret_code（拿不到 throw_id 时的退路）。
+func (sc *Scoped) SetThrowRetCodeLatest(retCode int32, ok bool) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET ret_code=?, ok=?
+WHERE seq=(SELECT MAX(seq) FROM throw_log WHERE account=?)`,
+		retCode, b2i(ok), sc.account)
+	return err
+}
+

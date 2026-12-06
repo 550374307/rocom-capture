@@ -259,6 +259,10 @@ func (p *Pipeline) handle(m capture.Message) {
 	if p.handleBag(m, acc) {
 		return
 	}
+	// 投掷(丢球)统计(二开新增): 0x0200/0x0201, 独立 opcode, 消费即返回。
+	if p.handleThrow(m, acc) {
+		return
+	}
 	// 战斗信息只广播、不消费消息,放在场景/宠物分发之前(0x132c 两处都要看)。
 	p.handleBattleInfo(m, acc)
 

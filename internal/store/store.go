@@ -285,6 +285,22 @@ CREATE TABLE IF NOT EXISTS bag_item (
   PRIMARY KEY(account, gid)
 );
 CREATE INDEX IF NOT EXISTS idx_bag_item_type ON bag_item(account, type, item_id);
+-- === 投掷(丢球)记录(二开新增) ===
+-- 每发球一行,供 Web 角色页显示「丢了什么球/多少发/频率/成功率」。
+-- throw_id 是协议字段(0x0200 field3),同会话单调递增,用来与 0x0201 的 ret_code 对齐。
+-- item_conf_id 是 BAG_ITEM_CONF 的 id(如 100274=调温球);选球包(0x0204)里是另一套
+-- 投掷物 id(如 16946),两者不同命名空间,不要混用。
+-- gap_ms 由**服务器时刻**算出,不用本机时钟(后者会被落库延迟污染)。
+CREATE TABLE IF NOT EXISTS throw_log(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL,
+  throw_id INTEGER, item_conf_id INTEGER, item_name TEXT NOT NULL DEFAULT '',
+  gid INTEGER, throw_type INTEGER,
+  ret_code INTEGER DEFAULT -1, ok INTEGER DEFAULT 0,
+  gap_ms INTEGER DEFAULT 0, at_ms INTEGER,
+  created_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_throw_account_seq ON throw_log(account, seq DESC);
 -- 跑图路线(二开新增):玩家手动在地图上点的路径点,存成一条路线供复用/分享。
 -- points 是 JSON 数组 [{x,y,z,sceneResId,npcId?,note?,kind?}];scene_res_id 是该路线所属场景。
 -- kind 区分用途:gather(采集)/battle(战斗)/mixed(混合);shared=1 表示可被他人通过 code 导入。
