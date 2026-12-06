@@ -98,6 +98,7 @@ function CharDetail({ st }) {
   // moveModeName 只用来看协议原值, 不参与显示。
   const mode = st.moveModeLabel || MOVE_CN[st.moveModeName] || st.moveModeName || '未知'
   const hasUV = st.u != null || st.v != null
+  const hasCam = (st.camYaw != null && isFinite(st.camYaw)) || (st.camPitch != null && isFinite(st.camPitch))
   const ratio = st.staminaOk && typeof st.staminaRatio === 'number' ? st.staminaRatio : null
   const barCls = ratio == null ? '' : st.staminaCritical ? ' crit' : st.staminaLow ? ' low' : ''
 
@@ -117,7 +118,8 @@ function CharDetail({ st }) {
         <KV k="U / V" v={hasUV ? pct(st.u) + ' / ' + pct(st.v) : '—'}
           hint={hasUV ? '底图归一化坐标(0-1),脚本可直接当像素比例用' : '该场景没有底图,或还没抓到底图标定'} />
         <KV k="朝向" v={show(num(st.heading, 1) + '°')} hint="朝向(度)" />
-        <KV k="准星" v={show(num(st.camYaw, 1) + " / " + num(st.camPitch, 1))} hint="相机朝向 camYaw/camPitch(度), 丢球方向由准星决定" />
+        <KV k="相机偏航" v={hasCam ? num(st.camYaw, 1) + "°" : "—"} hint="相机水平转向(度), 即 3D 视角的偏航角; 丢球方向由准星决定; 角色静止时不发位置包" />
+        <KV k="相机俯仰" v={hasCam ? num(st.camPitch, 1) + "°" : "—"} hint="相机垂直视角(度), 即 3D 视角的俯仰角; 抬头为正、低头为负; 角色静止时不发位置包" />
       </Card>
 
       <Card title="移动" extra={'协议 moveMode ' + (st.moveMode || 0)}>
