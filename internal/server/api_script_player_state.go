@@ -72,6 +72,11 @@ type scriptPlayerState struct {
 	StaminaLow   bool    `json:"staminaLow"`
 	StaminaCrit  bool    `json:"staminaCritical"`
 
+	// 当前选中的投掷物(球或精灵)。数据来自 0x0204 切球包 + 0x0200 投掷包。
+	SelectedBall      int32 `json:"selectedBall"`
+	SelectedBallCount int32 `json:"selectedBallCount"`
+	SelectedBallKind  int32 `json:"selectedBallKind"` // 1=球 2=精灵/其它
+	SelectedBallName  string `json:"selectedBallName"`
 	InBattle    bool  `json:"inBattle"`
 	BattleID    int64 `json:"battleId"`
 	BattleCfg   int32 `json:"battleCfgId"`
@@ -193,6 +198,11 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 	s.posMu.Unlock()
 	hasData := hasPos || pos.HeartbeatMs > 0 || pos.SceneRes != 0
 
+	// 当前选中的投掷物: 权威依据是最近一次投掷(0x0200)的 item_conf_id,
+	// 0=精灵 >0=球。selected_ball 表(0x0204)提供类型码与数量。
+
+	throwSlotKind, throwSlotID, throwSlotName, throwSlotCount := s.currentThrowSlot(pos.Account)
+
 	out := scriptPlayerState{
 		Account:       pos.Account,
 		HasPosition:   pos.HasPos,
@@ -220,6 +230,12 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		SpeedX:        pos.SpeedX,
 		SpeedY:        pos.SpeedY,
 		Riding:        pos.Riding,
+		// 当前选中的投掷物: 权威依据是最近一次投掷(0x0200)的 item_conf_id,
+		// 0=精灵 >0=球。selected_ball 表(0x0204)补充类型码与数量。
+		SelectedBall:      throwSlotID,
+		SelectedBallCount: throwSlotCount,
+		SelectedBallKind:  throwSlotKind,
+		SelectedBallName:  throwSlotName,
 	}
 	// 移动判定必须以速度为主, move_mode 只作辅助。
 	//
@@ -425,4 +441,35 @@ func moveModeLabelEx(m int32, riding bool) string {
 		return "跑步"
 	}
 	return moveModeLabel(m, riding)
+}
+
+// currentThrowSlot 返回当前选中的投掷物。
+// 返回 (kind, conf_id, name, count):
+//   kind: 1=球 2=精灵/其它 0=未知
+//   conf_id: 球=配置ID; 精灵=实例 gid
+// 权威依据: 最近一次投掷(0x0200)的 item_conf_id —— 0=精灵, >0=球。
+// selected_ball 表(0x0204 切包)提供类型码与剩余数量, 辅助显示。
+func (s *Server) currentThrowSlot(account string) (int32, int32, string, int32) {
+	var kind, count int32
+	if sb, sc, _, k, err := s.store.For(account).SelectedBall(account); err == nil && sb > 0 {
+		kind, count = k, sc
+	}
+	// 最近一次投掷: item_conf_id=0 表示投的是精灵。
+	if row, err := s.store.For(account).LastThrow(); err == nil && row != nil {
+		if row.ItemConfID > 0 {
+			name := ""
+			if info, found := s.db.BagItem(uint32(row.ItemConfID)); found {
+				name = info.Name
+			}
+			return 1, row.ItemConfID, name, count
+		}
+		name := ""
+		if row.Gid > 0 {
+			if pe, perr := s.store.For(account).GetPet(uint32(row.Gid)); perr == nil && pe != nil {
+				name = pe.Species
+			}
+		}
+		return 2, int32(row.Gid), name, count
+	}
+	return kind, 0, "", count
 }

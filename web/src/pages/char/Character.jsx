@@ -315,6 +315,16 @@ function ThrowCard({ account }) {
           {resetting ? '清空中…' : (confirmReset ? '确认清空?' : '重置统计')}
         </button>
       )}>
+      {/* 当前投掷槽: kind 1=球 2=精灵。0x0200 的 item_conf_id=0 表示投的是精灵。 */}
+      <KV k="当前投掷槽" v={
+        st.selectedBallKind === 2
+          ? '精灵 · ' + (st.selectedBallName || ('gid ' + st.selectedBall))
+          : (st.selectedBallKind === 1
+            ? '球 · ' + (st.selectedBallName || ('ID ' + st.selectedBall)) + ' (×' + (st.selectedBallCount || 0) + ')'
+            : '未知')
+      }
+        hint={'球用于捕捉精灵, 精灵用于采集/战斗 —— 投错会直接进战斗。' +
+          '权威依据: 最近一次投掷的 item_conf_id (0=精灵, >0=球)。'} />
       <KV k="捕获 / 未捕获" v={String(st.caughtCount || 0) + ' / ' + String(st.missCount || 0)}
         hint={'抓到精灵的次数 / 发了但没抓到的次数（来自 0x1983 捕捉完成响应）' +
           (st.hitCount ? ' · 命中 ' + st.hitCount + ' 次' : '') +

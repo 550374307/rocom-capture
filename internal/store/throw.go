@@ -647,3 +647,24 @@ func (s *Store) ensureSelectedBallColumns() {
 		_, _ = s.db.Exec(`ALTER TABLE selected_ball ADD COLUMN kind INTEGER NOT NULL DEFAULT 0`)
 	}
 }
+
+// LastThrow 返回最近一条投掷记录(按 seq 倒序)。
+// 用途: 判断当前投掷槽是球还是精灵 —— item_conf_id=0 表示投的是精灵。
+func (sc *Scoped) LastThrow() (*ThrowLog, error) {
+	if sc == nil || sc.rdb == nil {
+		return nil, nil
+	}
+	row := sc.rdb.QueryRow(`SELECT item_conf_id, item_name, gid, throw_type,
+		ret_code, ok, at_ms, pet_team_idx, pet_team_pos, caught_npc_id
+		FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT 1`, sc.account)
+	t := &ThrowLog{Account: sc.account}
+	var okInt int
+	var name sql.NullString
+	if err := row.Scan(&t.ItemConfID, &name, &t.Gid, &t.ThrowType,
+		&t.RetCode, &okInt, &t.AtMs, &t.PetTeamIdx, &t.PetTeamPos, &t.CaughtNpcID); err != nil {
+		return nil, err
+	}
+	t.ItemName = name.String
+	t.Ok = okInt != 0
+	return t, nil
+}
