@@ -49,14 +49,20 @@ export default function GatherCanvas({ marks, mapPx, focusRef, zoom, vp, onPick 
     if (!cv || !mapPx) return
     const dpr = window.devicePixelRatio || 1
     const w = Math.max(1, Math.round(mapPx))
-    if (cv.width !== Math.round(w * dpr)) {
-      cv.width = Math.round(w * dpr)
-      cv.height = Math.round(w * dpr)
+    // backing store 封顶: w*dpr 超过浏览器单面纹理上限(Chrome 16384)时 canvas
+    // 会静默变白 —— 这就是「放大后白屏」。样式尺寸照旧(浏览器拉伸位图),
+    // 只把位图分辨率封在 MAX_TEX, 高倍时图标略糊但绝不变白。
+    const MAX_TEX = 8192
+    const tex = Math.min(MAX_TEX, Math.round(w * dpr))
+    const scale = tex / w
+    if (cv.width !== tex) {
+      cv.width = tex
+      cv.height = tex
       cv.style.width = w + 'px'
       cv.style.height = w + 'px'
     }
     const g = cv.getContext('2d')
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.setTransform(scale, 0, 0, scale, 0, 0)
     g.clearRect(0, 0, w, w)
 
     const base = (Math.min(vp.w, vp.h) || 1) * zoom
