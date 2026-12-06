@@ -154,48 +154,62 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		return true
 
 	case scene.OpThrowCatchFinishReq:
-		// 0x1982: 捕捉完成。**只记录, 不改 throw_log 的 caught 标志** ——
-		// 那条路已由「获得宠物事件」(fillThrowCaughtPet)负责, 两边都写会让
-		// 同一次捕捉被算两次(实测 2026-12-06: caughtCount=42 而实际只抓了约 21 只)。
-		//
-		// 这里保留解析是为了未来需要「捕捉尝试次数」时能拿到 throw_id。
+		// 0x1982: 捕捉完成的请求。**带 throw_id**, 与 0x0200 同名发一一对应。
+		// 记住它, 0x1983 到达时就能精确定位是哪一发, 不用靠时间邻近猜。
 		if cf, ok := scene.ParseCatchFinishReq(m.AppBody); ok {
-			log.Printf("[CATCH-FINISH] throw_id=%d npc=%d", cf.ThrowID, cf.NpcID)
+			p.lastCatchThrowID = cf.ThrowID
+			if dbgThrow {
+				log.Printf("[THROW-DBG] 0x1982 throw_id=%d", cf.ThrowID)
+			}
 		}
 		return true
+
 	case scene.OpThrowCatchFinishRsp:
 		// 0x1983: 捕捉完成响应 —— 真正的捕获成功判定依据。
-		// 带被捕获精灵(conf_id/实体 id)与新获得精灵(gid/conf_id/等级)。
-		// 0x1982 里没有可靠的 npc_id(实测它在 field 20 而不是 field 3, 解析恒为 0),
-		// 所以捕获成功与否一直判不出来 —— 靠这个响应里的新精灵 gid。
+		//
+		// 两种形态(实测):
+		//   len=22   只有 f1={f1:0}          -> 撞上了但没抓到, 球碎了
+		//   len=86+  多一个 f4(新获得精灵)   -> 真抓到了
+		//
+		// 精灵配置 id 在 f4.f1.f5(f4.f3 是投掷物 id, 拿去查名字查不到)。
 		rsp, ok := scene.ParseCatchFinishRsp(m.AppBody)
 		if !ok {
 			return true
 		}
 		sc := p.st.For(acc)
-		// 有 f4(新精灵) = 真的抓到了; 没有 f4 = 撞上了但没抓到, 球碎了。
 		if rsp.NewGid == 0 {
-			// 碎球: 命中但捕获失败。
-			if err := sc.MarkThrowBroken(); err != nil {
-				log.Printf("碎球标记失败: %v", err)
-			} else if dbgThrow {
-				log.Printf("[THROW-DBG] 碎球 conf=%d", rsp.TargetConfID)
+			// 碎球: 命中精灵但捕获失败, 球破碎消失(未命中的球会回背包, 不算碎)。
+			// 用 0x1982 记下的 throw_id 精确标记; 没有 throw_id 才退回时间邻近。
+			if p.lastCatchThrowID > 0 {
+				if err := sc.MarkThrowBrokenByID(p.lastCatchThrowID); err != nil {
+					log.Printf("碎球标记失败: %v", err)
+				} else if dbgThrow {
+					log.Printf("[THROW-DBG] 碎球 throw_id=%d", p.lastCatchThrowID)
+				}
+			} else if err := sc.MarkThrowBroken(); err != nil {
+				log.Printf("碎球标记失败(无throw_id): %v", err)
 			}
 			return true
 		}
+		// 捕获成功: 精灵名用 f4.f1.f5(精灵 conf_id), 不是 f4.f3(投掷物 id)。
 		info := store.TargetInfo{
 			NpcID:  rsp.TargetEntityID,
 			ConfID: rsp.TargetConfID,
 			Level:  rsp.NewLevel,
 		}
-		if rsp.NewConfID != 0 {
-			info.Species = p.db.Species(uint32(rsp.NewConfID))
+		if rsp.NewPetConfID != 0 {
+			info.Species = p.db.Species(uint32(rsp.NewPetConfID))
+			info.ConfID = rsp.NewPetConfID
 		}
-		if err := sc.BackfillCaught(info); err != nil {
+		if p.lastCatchThrowID > 0 {
+			if err := sc.MarkThrowCaughtByID(p.lastCatchThrowID, info); err != nil {
+				log.Printf("捕捉回填失败: %v", err)
+			} else if dbgThrow {
+				log.Printf("[THROW-DBG] 捕获成功 throw_id=%d 精灵=%s",
+					p.lastCatchThrowID, info.Species)
+			}
+		} else if err := sc.BackfillCaught(info); err != nil {
 			log.Printf("捕捉回填失败: %v", err)
-		} else if dbgThrow {
-			log.Printf("[THROW-DBG] 捕获成功 gid=%d conf=%d 精灵=%s",
-				rsp.NewGid, rsp.NewConfID, info.Species)
 		}
 		return true
 

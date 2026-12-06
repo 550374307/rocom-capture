@@ -352,18 +352,6 @@ function ThrowCard({ account }) {
         hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
           '区间 ' + (g.min || 0) + '~' + (g.max || 0) + ' ms（用服务器时刻算，不含首发的 0）'} />
 
-      {st.byItem && st.byItem.length ? (
-        <div className="char-throw-items">
-          {st.byItem.map((b) => (
-            <div key={b.itemConfId} className="char-throw-item">
-              <span className="char-throw-name">
-                {b.itemName || (b.itemConfId ? 'ID ' + b.itemConfId : '精灵')}
-              </span>
-              <span className="char-throw-cnt">×{b.count}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
 
       {rows.length ? (
         <div className="char-throw-list">

@@ -750,6 +750,11 @@ type CatchFinishRsp struct {
 	NewGid         int64 `json:"newGid"`
 	NewConfID      int32 `json:"newConfId"`
 	NewLevel       int32 `json:"newLevel"`
+	// NewPetConfID 新获得精灵的**精灵配置 id**(f4.f1.f5)。
+	// 注意 f4.f3 是投掷物 id, 不是精灵 id, 拿它查名字会查不到。
+	NewPetConfID   int32 `json:"newPetConfId"`
+	// NewPetID 新获得精灵的精灵 id(f4.f1.f3)。
+	NewPetID      int32 `json:"newPetId"`
 }
 
 // ParseCatchFinishRsp 解析 0x1983。
@@ -792,16 +797,17 @@ func ParseCatchFinishRsp(body []byte) (CatchFinishRsp, bool) {
 					case f3.typ == protowire.VarintType && f3.num == 3:
 						r.NewConfID = int32(f3.num2)
 					case f3.num == 1 && f3.typ == protowire.BytesType:
-						// 新精灵的 PetData: f3=id, f11=等级
+						// 新精灵的 PetData: f3=精灵id, f5=精灵conf_id, f11=等级, f15=实体id
+						// (f4.f3 是投掷物 id, 不能拿来查名字)
 						for _, f4 := range pwFields(f3.val) {
 							if f4.typ != protowire.VarintType {
 								continue
 							}
 							switch f4.num {
 							case 3:
-								if r.NewConfID == 0 {
-									r.NewConfID = int32(f4.num2)
-								}
+								r.NewPetID = int32(f4.num2)
+							case 5:
+								r.NewPetConfID = int32(f4.num2)
 							case 11:
 								r.NewLevel = int32(f4.num2)
 							}

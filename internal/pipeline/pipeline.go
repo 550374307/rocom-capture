@@ -44,7 +44,10 @@ type Pipeline struct {
 	gatherMu     sync.Mutex
 	lastOpFlush  int64 // 上次注入 opSeen 快照的时间(限频用)
 	// forceAcc 非空时,所有消息都归到这个账号(离线回放: pcap 常从会话中途开始,
-	// 没有登录包就无从归属,全靠它)。
+	// 没有登录包就无从归属,全靠它)。	// lastCatchThrowID 是最近一次 0x1982(捕捉完成请求)带的 throw_id。
+	// 0x1983 到达时用它精确定位是哪一发投掷, 避免靠时间邻近猜错。
+	lastCatchThrowID int64
+
 	forceAcc   string
 	warnedSole bool // 是否已提示过「回退到唯一已知账号」
 	conns      map[string]*connState

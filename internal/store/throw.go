@@ -42,6 +42,8 @@ type ThrowLog struct {
 	HasTarget     bool   `json:"hasTarget"`  // 是否命中(有 0x0206)
 	IsBackStab    bool   `json:"isBackStab"` // 是否背刺
 	Caught        bool   `json:"caught"`     // 是否捕捉成功(有 0x1982)
+	// Broken 命中精灵但捕获失败(球破碎消失); 未命中的球会回背包, 不算碎。
+	Broken        bool   `json:"broken"`
 
 	// 丢精灵时的编队位置(2026-12-06 补): 数据来自 pet_team 表,
 	// 由 pipeline/pets.go 的 ParseTeams 在登录/换队时刷入。
@@ -106,7 +108,7 @@ FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 	var out []*ThrowLog
 	for rows.Next() {
 		var t ThrowLog
-		var bt, bs, ca int
+		var bt, bs, ca, bk int
 		t.Account = sc.account
 		var okInt int
 		var name sql.NullString
@@ -114,8 +116,8 @@ FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		// 而循环里的 continue 会把它变成「静默返回 0 行」（2026-12-06 踩过：
 		// 接口一直 total=0，其它表接口正常，误导排查很久）。
 		if err := rows.Scan(&t.ThrowID, &t.ItemConfID, &name, &t.Gid,
-			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca,
-			&t.PetTeamIdx, &t.PetTeamPos, &t.CaughtNpcID); err != nil {
+			&t.ThrowType, &t.RetCode, &okInt, &t.GapMs, &t.AtMs, &t.TargetNpcID, &t.TargetConfID, &t.TargetSpecies, &t.TargetLevel, &t.TargetX, &t.TargetY, &t.TargetZ, &bt, &bs, &ca, &bk,
+			&t.PetTeamIdx, &t.PetTeamPos, &t.CaughtNpcID, &t.CamYaw, &t.CamPitch); err != nil {
 			continue
 		}
 		t.ItemName = name.String
@@ -123,6 +125,7 @@ FROM throw_log WHERE account=? ORDER BY seq DESC LIMIT ?`,
 		t.HasTarget = bt != 0
 		t.IsBackStab = bs != 0
 		t.Caught = ca != 0
+		t.Broken = bk != 0
 		out = append(out, &t)
 	}
 	return out, nil
@@ -203,22 +206,25 @@ FROM throw_log WHERE `+where+` ORDER BY seq`, args...)
 		} else {
 			st.FailCount++
 		}
-		b := byItem[item]
-		if b == nil {
-			b = &ThrowItemStat{ItemConfID: item, ItemName: name.String}
-			byItem[item] = b
-		}
-		b.Count++
-		// 命中 = 抓到了 或 碎了(两者都说明打到了精灵)。
-		// has_target 来自 0x0206, 实测几乎不出现, 不能当命中的判据。
-		if ca != 0 || bk != 0 {
-			b.Hit++
-		}
-		if ca != 0 {
-			b.Caught++
-		}
-		if bk != 0 {
-			b.Broken++
+		// item_conf_id=0 是丢出编队精灵, 不是球 —— 不进球种统计。
+		if item != 0 {
+			b := byItem[item]
+			if b == nil {
+				b = &ThrowItemStat{ItemConfID: item, ItemName: name.String}
+				byItem[item] = b
+			}
+			b.Count++
+			// 命中 = 抓到了 或 碎了(两者都说明打到了精灵)。
+			// has_target 来自 0x0206, 实测几乎不出现, 不能当命中的判据。
+			if ca != 0 || bk != 0 {
+				b.Hit++
+			}
+			if ca != 0 {
+				b.Caught++
+			}
+			if bk != 0 {
+				b.Broken++
+			}
 		}
 		if gap > 0 {
 			gaps = append(gaps, gap)
@@ -527,5 +533,42 @@ func (sc *Scoped) MarkThrowBroken() error {
 	}
 	_, err := sc.db.Exec(`UPDATE throw_log SET broken=1 WHERE account=? AND seq=?`,
 		sc.account, seq)
+	return err
+}
+
+// MarkThrowBrokenByID 按 throw_id 精确标记碎球。
+//
+// 0x1982 捕捉完成请求带 throw_id, 与 0x0200 同名发一一对应, 所以能精确定位。
+func (sc *Scoped) MarkThrowBrokenByID(throwID int64) error {
+	_, err := sc.db.Exec(`UPDATE throw_log SET broken=1
+		WHERE account=? AND throw_id=? AND caught=0`,
+		sc.account, throwID)
+	return err
+}
+
+// MarkThrowCaughtByID 按 throw_id 精确标记捕获成功, 并写入目标信息。
+func (sc *Scoped) MarkThrowCaughtByID(throwID int64, t TargetInfo) error {
+	sets := []string{"caught=1"}
+	args := []any{}
+	if t.NpcID != 0 {
+		sets = append(sets, "caught_npc_id=?", "target_npc_id=?")
+		args = append(args, t.NpcID, t.NpcID)
+	}
+	if t.ConfID != 0 {
+		sets = append(sets, "target_conf_id=?")
+		args = append(args, t.ConfID)
+	}
+	if t.Species != "" {
+		sets = append(sets, "target_species=?")
+		args = append(args, t.Species)
+	}
+	if t.Level != 0 {
+		sets = append(sets, "target_level=?")
+		args = append(args, t.Level)
+	}
+	args = append(args, sc.account, throwID)
+	q := `UPDATE throw_log SET ` + strings.Join(sets, ", ") +
+		` WHERE account=? AND throw_id=?`
+	_, err := sc.db.Exec(q, args...)
 	return err
 }
