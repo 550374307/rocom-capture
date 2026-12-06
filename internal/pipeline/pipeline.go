@@ -61,11 +61,14 @@ type connState struct {
 	// (见 scene.ParseAreaActs),是「玩家当前在洞穴/几楼」的权威依据。一个 func 可含多个
 	// area(如信仰者村落一层同时进入 541030265/541030499),故按 func 存 area 集合:
 	// 离开其中一个仍在该层,集合空了才算离开。
-	areas    map[uint32]map[uint32]bool
-	layer    *layerState               // 分层地图去抖状态(见 layerDebounce)
-	stars    *starTracker              // 眠枭之星观测态(换场景/传送即重置)
-	wilds    *wildTracker              // 野生宠物图层观测态(同上,见 wildpets.go)
-	pos      scene.Position            // 最近一次移动包/传送落点的玩家世界坐标(涂地要从这儿画到宠物那儿)
+	areas map[uint32]map[uint32]bool
+	layer *layerState    // 分层地图去抖状态(见 layerDebounce)
+	stars *starTracker   // 眠枭之星观测态(换场景/传送即重置)
+	wilds *wildTracker   // 野生宠物图层观测态(同上,见 wildpets.go)
+	pos   scene.Position // 最近一次移动包/传送落点的玩家世界坐标(涂地要从这儿画到宠物那儿)
+	// lastMr 是最近一次移动包的完整快照: 投掷瞬间的相机朝向(CtrlYaw/CtrlPitch)从这拿,
+	// 用于球种弹道研究(投掷角度 vs fly_distance 的对应关系)。
+	lastMr   scene.MoveReq
 	wildSeen map[uint64]scene.Position // 当前 AOI 里**全部**野生宠实体的位置(涂地用,不只稀有那几只)
 	// recentActors 是近期见过的野生实体缓存: npc_id -> {cfgID,lv,pos}。
 	// 捕捉通知(throw_catch_notify)只带 actor_id, 要显示抓到什么只能回查这里。

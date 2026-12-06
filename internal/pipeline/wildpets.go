@@ -171,6 +171,12 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	for _, mp := range scene.ParseNpcMovePaths(body) {
 		if ra, ok := cs.recentActors[mp.ActorID]; ok {
 			ra.movePath = mp
+			// server_move 是野怪移动的权威更新: 同时刷新 pos 与 seenAt,
+			// 让 /api/script/wilds 的 ageMs 保持新鲜(实测 ageMs 曾达 84 秒)
+			if n := len(mp.Points); n > 0 {
+				ra.pos = mp.Points[n-1]
+			}
+			ra.seenAt = now
 		}
 	}
 	for _, tt := range scene.ParseNpcTurnTos(body) {

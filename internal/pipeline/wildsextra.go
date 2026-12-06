@@ -11,6 +11,7 @@ package pipeline
 // 带 cfgID/lv/坐标/轨迹, 并据此算出移动速度与 1 秒后的预测位置。
 
 import (
+	"github.com/whoisnian/rocom-capture/internal/gamedata"
 	"github.com/whoisnian/rocom-capture/internal/scene"
 	"math"
 	"time"
@@ -46,8 +47,31 @@ func (p *Pipeline) PushWildsAll(conn, acc string, now time.Time) {
 		}
 		speed := math.Hypot(vx, vy)
 		heading := math.Atan2(vy, vx) * 180 / math.Pi
+		// 服务器路径插值: 有 movePath 时按时间推算**当前**位置(比速度外推准)
+		var liveX, liveY int32
+		if n := len(a.movePath.Points); n >= 2 && a.movePath.EndMs > a.movePath.StartMs {
+			nowMs := uint64(now.UnixMilli())
+			if nowMs >= a.movePath.StartMs && nowMs <= a.movePath.EndMs {
+				t0 := float64(a.movePath.StartMs)
+				t1 := float64(a.movePath.EndMs)
+				f := (float64(nowMs) - t0) / (t1 - t0)
+				if f < 0 {
+					f = 0
+				}
+				if f > 1 {
+					f = 1
+				}
+				p0 := a.movePath.Points[0]
+				p1 := a.movePath.Points[n-1]
+				liveX = p0.X + int32(float64(p1.X-p0.X)*f)
+				liveY = p0.Y + int32(float64(p1.Y-p0.Y)*f)
+			}
+		}
 		// 预测 1 秒后的位置(直线外推, 供自动捕捉瞄准)
 		px, py := float64(a.pos.X)+vx, float64(a.pos.Y)+vy
+		if liveX != 0 || liveY != 0 {
+			px, py = float64(liveX)+vx, float64(liveY)+vy
+		}
 		out = append(out, map[string]any{
 			"id":            id,
 			"cfgId":         a.cfgID,
@@ -55,7 +79,7 @@ func (p *Pipeline) PushWildsAll(conn, acc string, now time.Time) {
 			"x":             a.pos.X,
 			"y":             a.pos.Y,
 			"z":             a.pos.Z,
-			"species":       p.db.Species(uint32(a.cfgID)),
+			"species":       speciesName(p.db, uint32(a.cfgID)),
 			"ageMs":         now.Sub(a.seenAt).Milliseconds(),
 			"speedCmS":      int64(speed),
 			"moveHeading":   int64(heading),
@@ -65,6 +89,10 @@ func (p *Pipeline) PushWildsAll(conn, acc string, now time.Time) {
 			"pathX":         int32(lastPathX(a.movePath)),
 			"pathY":         int32(lastPathY(a.movePath)),
 			"pathPoints":    len(a.movePath.Points),
+			"liveX":         liveX,
+			"liveY":         liveY,
+			"pathStartMs":   a.movePath.StartMs,
+			"pathEndMs":     a.movePath.EndMs,
 			"targetX":       a.moveTarget.X,
 			"targetY":       a.moveTarget.Y,
 		})
@@ -85,4 +113,16 @@ func lastPathY(mp scene.NpcMovePath) float64 {
 		return float64(mp.Points[n-1].Y)
 	}
 	return 0
+}
+
+// speciesName 把野生 NPC 的 npc_cfg_id 解析成宠物形态名:
+// npcCfgID -> NpcPetBase -> petbaseID -> PetBase.Name。
+// 直接 Species(npcCfgID) 查不到(那是 pet conf_id 的表)。
+func speciesName(db *gamedata.DB, npcCfgID uint32) string {
+	if pb, ok := db.NpcPetBase(npcCfgID); ok {
+		if info, ok2 := db.PetBase(pb); ok2 {
+			return info.Name
+		}
+	}
+	return ""
 }
