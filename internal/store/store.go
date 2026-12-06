@@ -317,6 +317,18 @@ CREATE TABLE IF NOT EXISTS pet_report(
 );
 CREATE INDEX IF NOT EXISTS idx_pet_report_coin ON pet_report(account, total_coin DESC);
 
+-- === 回顾结算历史(二开新增) ===
+-- 用户点「完成回顾」(0x0254)后服务器回 0x0255,
+-- 当前 pet_report 的合计记入这里,然后清空 pet_report。
+-- 回顾过的精灵不能再回顾,所以服务器下次 0x0253 不会重新下发。
+CREATE TABLE IF NOT EXISTS pet_report_history(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account TEXT NOT NULL,
+  at_ms INTEGER, count INTEGER, total_coin INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_report_hist_acc ON pet_report_history(account, at_ms DESC);
+
+
 -- 命中信息(2026-12-06 补): 只有真正命中精灵的球才有(来自 0x0206 ProcessThrowReq)。
 -- 空投这些列全为 NULL/0。target_pos 是目标精灵的世界坐标, 与玩家 pos 一起可算投掷距离。
 -- is_back_stab 表示是否背后命中(捕捉率加成), 是评估投掷质量的关键指标。

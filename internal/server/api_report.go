@@ -27,5 +27,10 @@ func (s *Server) handleScriptReports(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, map[string]any{"stats": stats, "reports": reports})
+	claimed, _ := sc.ReportClaimedTotal()
+	history, _ := sc.ReportHistory(10)
+	writeJSON(w, map[string]any{
+		"stats": stats, "reports": reports,
+		"claimedTotal": claimed, "history": history,
+	})
 }

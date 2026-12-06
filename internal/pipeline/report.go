@@ -42,8 +42,18 @@ func (p *Pipeline) handleReport(m capture.Message, acc string) bool {
 
 	case scene.OpFinishPetReportRsp:
 		coin := scene.ParseFinishPetReportRsp(m.AppBody)
-		log.Printf("用户 %s 回顾完成: 累计可领 %d 洛克贝", acc, coin)
-		p.srv.Hub().Broadcast("report_done", acc, map[string]any{"coin": coin})
+		sc := p.st.For(acc)
+		// 回顾结算：已回顾的精灵不能再回顾，当前报告清零、合计记入历史。
+		hist, err := sc.SettleReports(m.Time.UnixMilli())
+		if err != nil {
+			log.Printf("回顾结算失败: %v", err)
+		} else {
+			log.Printf("用户 %s 回顾结算: %d 只共 %d 洛克贝(服务器上报 %d)",
+				acc, hist.Count, hist.TotalCoin, coin)
+		}
+		p.srv.Hub().Broadcast("report_done", acc, map[string]any{
+			"coin": coin, "settled": hist.Count, "settledCoin": hist.TotalCoin,
+		})
 		return true
 	}
 	return false

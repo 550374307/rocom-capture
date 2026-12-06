@@ -368,30 +368,35 @@ const REPORT_RCR_NAME = {
 
 function ReportCard({ account }) {
   const [data, setData] = useState({ stats: null, reports: [] })
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState("")
 
   useEffect(() => {
     if (!account) return
     let stopped = false
     const load = () => {
       getReports(account)
-        .then((d) => { if (!stopped) { setData(d || { stats: null, reports: [] }); setErr('') } })
+        .then((d) => { if (!stopped) { setData(d || { stats: null, reports: [] }); setErr("") } })
         .catch((e) => { if (!stopped) setErr(String(e)) })
     }
     load()
     const id = setInterval(() => {
-      if (document.visibilityState !== 'hidden') load()
+      if (document.visibilityState !== "hidden") load()
     }, REPORT_POLL_MS)
     return () => { stopped = true; clearInterval(id) }
   }, [account])
 
   const st = data.stats
   const rows = data.reports || []
+  const claimed = data.claimedTotal || 0
+
   if (!st || st.total === 0) {
     return (
       <Card title="回顾" extra="精灵报告">
         <div className="muted char-hint">
-          还没有回顾数据。在魔力之源与噜噜对话选「回顾」就会抓到这里。
+          当前没有可回顾的精灵。
+          {claimed > 0
+            ? "累计已领 " + claimed.toLocaleString() + " 洛克贝。"
+            : "在魔力之源与噜噜对话选「回顾」就会抓到这里。"}
         </div>
       </Card>
     )
@@ -400,14 +405,14 @@ function ReportCard({ account }) {
   const top = rows.slice(0, 6)
 
   return (
-    <Card title="回顾" extra={'共 ' + st.total + ' 只 · 可领 ' + st.totalCoin.toLocaleString()}>
+    <Card title="回顾" extra={"共 " + st.total + " 只 · 可领 " + st.totalCoin.toLocaleString() + (claimed ? " · 已领 " + claimed.toLocaleString() : "")}>
       <KV k="最高单只" v={st.maxCoin.toLocaleString()}
         hint="回顾价值 = base_coin × 最终倍率；倍率 = 天赋 × 勋章 × 异色 × 血脉 连乘" />
       {st.byRatio && st.byRatio.length ? (
         <div className="char-throw-items">
           {st.byRatio.slice(0, 6).map((b) => (
             <div key={b.ratio} className="char-throw-item">
-              <span className="char-throw-name">{(b.ratio / 10000).toFixed(1).replace(/\.0$/, '') + '×'}</span>
+              <span className="char-throw-name">{(b.ratio / 10000).toFixed(1).replace(/\.0$/, "") + "×"}</span>
               <span className="char-throw-cnt">×{b.count}</span>
             </div>
           ))}
@@ -417,10 +422,10 @@ function ReportCard({ account }) {
       {top.length ? (
         <div className="char-throw-list">
           {top.map((t) => (
-            <div key={t.gid} className="char-throw-row" title={'精灵 gid=' + t.gid + ' · conf=' + t.confId}>
+            <div key={t.gid} className="char-throw-row" title={"精灵 gid=" + t.gid + " · conf=" + t.confId}>
               <Dot on={t.totalCoin > 0} />
               <span className="char-throw-row-name">
-                {(t.ratio / 10000).toFixed(1).replace(/\.0$/, '') + '× 精灵' + t.gid}
+                {(t.ratio / 10000).toFixed(1).replace(/\.0$/, "") + "× 精灵" + t.gid}
               </span>
               <span className="muted char-throw-row-gap">{t.totalCoin.toLocaleString()}</span>
             </div>

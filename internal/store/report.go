@@ -113,3 +113,69 @@ func (sc *Scoped) PetReportStatsFor() (*PetReportStats, error) {
 	}
 	return st, nil
 }
+
+
+// ReportHistoryRow 是一次回顾结算的记录。
+type ReportHistoryRow struct {
+	AtMs      int64 `json:"atMs"`
+	Count     int   `json:"count"`
+	TotalCoin int64 `json:"totalCoin"`
+}
+
+// SettleReports 回顾结算：把当前报告合计记入历史并清空当前表。
+// 由 0x0255(FINISH_PET_REPORT_RSP) 触发 —— 用户已领取，这批精灵不能再回顾。
+func (sc *Scoped) SettleReports(nowMs int64) (ReportHistoryRow, error) {
+	var hist ReportHistoryRow
+	hist.AtMs = nowMs
+	tx, err := sc.db.Begin()
+	if err != nil {
+		return hist, err
+	}
+	defer tx.Rollback()
+	q := "SELECT count(*), COALESCE(sum(total_coin),0) FROM pet_report WHERE account=?"
+	if err := tx.QueryRow(q, sc.account).Scan(&hist.Count, &hist.TotalCoin); err != nil {
+		return hist, err
+	}
+	if hist.Count == 0 {
+		return hist, nil
+	}
+	q2 := "INSERT INTO pet_report_history(account, at_ms, count, total_coin) VALUES(?,?,?,?)"
+	if _, err := tx.Exec(q2, sc.account, nowMs, hist.Count, hist.TotalCoin); err != nil {
+		return hist, err
+	}
+	if _, err := tx.Exec("DELETE FROM pet_report WHERE account=?", sc.account); err != nil {
+		return hist, err
+	}
+	return hist, tx.Commit()
+}
+
+// ReportHistory 返回回顾结算历史（倒序）。
+func (sc *Scoped) ReportHistory(limit int) ([]ReportHistoryRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	q := "SELECT at_ms, count, total_coin FROM pet_report_history WHERE account=? ORDER BY at_ms DESC LIMIT ?"
+	rows, err := sc.rdb.Query(q, sc.account, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ReportHistoryRow
+	for rows.Next() {
+		var r ReportHistoryRow
+		if err := rows.Scan(&r.AtMs, &r.Count, &r.TotalCoin); err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// ReportClaimedTotal 返回历史累计已领洛克贝。
+func (sc *Scoped) ReportClaimedTotal() (int64, error) {
+	var total int64
+	q := "SELECT COALESCE(sum(total_coin),0) FROM pet_report_history WHERE account=?"
+	err := sc.rdb.QueryRow(q, sc.account).Scan(&total)
+	return total, err
+}
+
