@@ -84,6 +84,8 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 	case scene.OpChangeThrowItemReq:
 		// 0x0204 CHANGE_SELECTED_THROW_ITEM_REQ: 客户端切换当前选中的投掷物(球种)。
 		// 结构: field1{field1=2(类型=球), field2=item_conf_id}, field2=剩余数量。
+		// 0x0204 field1.field1 = MainUIModuleEnum.MainUIChooseType:
+		// ITEM=0 球 / PET=1 精灵 / MAGIC=2 魔法 (源码 System/MainUI/MainUIModuleEnum.lua)
 		ch, ok := scene.ParseChangeThrowItemReq(m.AppBody)
 		if !ok {
 			return true

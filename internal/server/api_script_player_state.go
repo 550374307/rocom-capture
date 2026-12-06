@@ -461,7 +461,8 @@ func (s *Server) currentThrowSlot(account string) (int32, int32, string, int32) 
 			if info, found := s.db.BagItem(uint32(row.ItemConfID)); found {
 				name = info.Name
 			}
-			return 1, row.ItemConfID, name, count
+			// ITEM=0 是球
+			return 0, row.ItemConfID, name, count
 		}
 		name := ""
 		if row.Gid > 0 {
@@ -469,7 +470,8 @@ func (s *Server) currentThrowSlot(account string) (int32, int32, string, int32) 
 				name = pe.Species
 			}
 		}
-		return 2, int32(row.Gid), name, count
+		// PET=1 是精灵
+		return 1, int32(row.Gid), name, count
 	}
 	return kind, 0, "", count
 }
