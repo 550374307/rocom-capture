@@ -72,6 +72,13 @@ function GATHER_ICON(g) {
   return '📦'
 }
 
+// isEmojiIcon 判断图标值是不是 emoji(而非图片路径)。
+// wiki 图层用 emoji 当图标(见 usePois 的 WIKI_ICON),它们没有对应的贴图文件,
+// 塞进 <img src> 会拼成 "/img/⚔️" 破图,故必须按文本渲染。
+function isEmojiIcon(ic) {
+  return !!ic && !/\.(webp|png|jpg|jpeg|svg)$/i.test(ic) && !ic.includes('/')
+}
+
 export default function MapPage() {
   const account = useContext(AccountContext)
   const [pos, setPos] = useState(null) // 最近一个移动包(工具栏文字、底图选择);箭头位置另由 anchor 逐帧算出
