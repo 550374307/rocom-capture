@@ -110,13 +110,14 @@ export default function LayerPanel({ pois, wilds, flowers, paint, gathers, colla
             {/* 按种类: 每种矿物/花单独开关, 图标用游戏内原图 */}
             <div className="map-gather-kinds">
               {gathers.groups.map((g) => {
-                const off = gathers.kindOff.has(g.name)
+                // 白名单制: 只有玩家点过的种类才显示(默认全不亮,点了才亮)。
+                const on = gathers.kindOn.has(g.name)
                 const left = g.unpicked
                 return (
                   <button key={g.name}
-                    className={'map-gather-kind' + (off ? ' off' : '')}
+                    className={'map-gather-kind' + (on ? ' on' : ' off')}
                     onClick={() => gathers.toggleKind(g.name)}
-                    title={g.name + ' · 共' + g.total + ' 未采集' + left + ' 已采集' + g.collected}>
+                    title={g.name + ' · 共' + g.total + ' 未采集' + left + ' 已采集' + g.collected + (on ? '(已开启显示)' : '(未开启,点击显示)')}>
                     {g.icon
                       ? <img src={imgURL(g.icon)} alt="" draggable={false} />
                       : <span className="map-gather-dot" />}

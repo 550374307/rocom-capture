@@ -11,7 +11,7 @@ import { getGatherPoints, subscribe } from '../../api'
 //   种类开关(kindOn)  每种矿物/花各画不画, 图标用它自己的图(gather_<iconId>.webp)
 //   采集模式(collectOn)  只显示还没采的(隐藏已采集)
 const LS_ON = 'map.gatherOn'
-const LS_KIND = 'map.gatherKinds'   // 关掉的种类名数组, 默认全开
+const LS_KIND = 'map.gatherKindsOn' // 开启的种类名数组, 默认全关(开了哪项才显示哪项)
 const LS_COLLECT = 'map.gatherCollect'
 
 const loadBool = (k) => { try { return localStorage.getItem(k) === '1' } catch { return false } }
@@ -29,7 +29,7 @@ export function useGathers(account, sceneRes) {
   const [ver, setVer] = useState(0)
   const [on, setOn] = useState(() => loadBool(LS_ON))
   const [collectOn, setCollectOn] = useState(() => loadBool(LS_COLLECT))
-  const [kindOff, setKindOff] = useState(() => new Set(loadArr(LS_KIND)))
+  const [kindOn, setKindOn] = useState(() => new Set(loadArr(LS_KIND)))
 
   useEffect(() => {
     if (!sceneRes) return
@@ -70,7 +70,7 @@ export function useGathers(account, sceneRes) {
 
   // 种类开关: 关掉的名字进黑名单(默认全开, 这样新种出现时不会悄悄消失)
   const toggleKind = (name) => {
-    setKindOff((prev) => {
+    setKindOn((prev) => {
       const next = new Set(prev)
       if (next.has(name)) next.delete(name)
       else next.add(name)
@@ -81,13 +81,13 @@ export function useGathers(account, sceneRes) {
 
   // 采集模式下隐藏已采集的点(与眠枭之星收集模式一致); 未确认的照常显示。
   const marks = !on ? [] : pts.filter((p) => {
-    if (kindOff.has(p.name)) return false
+    if (!kindOn.has(p.name)) return false
     if (collectOn && p.state === 2) return false
     return true
   })
 
   return {
-    pts, marks, stats, groups, on, collectOn, kindOff,
+    pts, marks, stats, groups, on, collectOn, kindOn,
     toggle, toggleCollect, toggleKind,
   }
 }

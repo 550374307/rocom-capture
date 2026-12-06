@@ -83,8 +83,10 @@ export default function GatherCanvas({ marks, mapPx, focusRef, zoom, vp, onPick 
     // 网格边长取 size*0.7 —— 比图标略小, 保证视觉上仍连续, 又不会堆叠。
     // 高倍(zoom>=1.6)时格子足够大, 等于不聚合。
     const cell = Math.max(1, size * 0.7)
+    const inv = 1 / cell
     const cellMap = new Map()
-    const cellKey = (x, y) => ((x / cell) | 0) + ':' + ((y / cell) | 0)
+    // 数字键: 原先用 "x:y" 字符串拼接,每帧 3932 次分配 + Map 字符串哈希,
+    // 拖动时明显掉帧。cell 边长换算成整数格号后合成一个 32 位数字键。
     const half = size / 2
     let drawn = 0
     for (let mi = 0; mi < marks.length; mi++) {
@@ -93,7 +95,7 @@ export default function GatherCanvas({ marks, mapPx, focusRef, zoom, vp, onPick 
       const x = m.u * base
       const y = m.v * base
       // 同格已有点: 若这个更值得画(state 更靠前: 1未采集 < 0未确认 < 2已采集), 替换掉
-      const k = cellKey(x, y)
+      const k = (((x * inv) | 0) << 16) ^ ((y * inv) | 0)
       const prevIdx = cellMap.get(k)
       const rank = m.state === 1 ? 0 : m.state === 0 ? 1 : 2
       if (prevIdx !== undefined) {
