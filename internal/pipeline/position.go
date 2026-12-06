@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"math"
 	"log"
 	"time"
 
@@ -182,6 +183,15 @@ func (p *Pipeline) onMove(m capture.Message, acc string) {
 	prev := cs.pos  // 涂地的贴身安全带要沿「上一包 → 这一包」这段路涂,故先留住旧位置
 	cs.pos = mr.Pos // 之后画到每只野生宠的走廊都从这儿起(实体通知里没有玩家坐标)
 	cs.lastMr = mr  // 快照完整移动包: 投掷落库时从这里取相机朝向
+
+	speedXY := math.Sqrt(float64(mr.Speed.X)*float64(mr.Speed.X) +
+		float64(mr.Speed.Y)*float64(mr.Speed.Y))
+	if cs.block != nil {
+		if cs.block.update([3]int32{mr.Pos.X, mr.Pos.Y, mr.Pos.Z}, speedXY, mr.StopMove, m.Time.UnixMilli()) {
+			// 确认被挡: 记下这个点, 供跑图绕开(此路不通)。
+			p.srv.SetBlockedPoint(acc, mr.Pos.X, mr.Pos.Y, mr.Pos.Z, m.Time.UnixMilli())
+		}
+	}
 	pos := p.buildPos(acc, res, cs.room, mr, m.Time)
 	// 分层地图:玩家当前所在区域(服务器区域进/出事件维护)命中某层的 area_func_id 即在该层,
 	// 经 layerDebounce 去抖(滤掉走动中擦出/擦进触发体接缝的百毫秒级抖动)。见 docs/map.md 2。

@@ -3,6 +3,7 @@
 package server
 
 import (
+	"sort"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -44,6 +45,8 @@ type Server struct {
 	lastStamina     map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
 	lastTeleports   map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
 	lastMapBlocks   map[string][]int32               // 账号 -> 已解锁地图区块
+	// lastBlocked 是账号 -> 已确认的阻挡点(屏障/墙), 见 SetBlockedPoint。
+	lastBlocked    map[string]map[[2]int32]blockedPointRec
 	lastTeleportRsp map[string]*teleportRspRec       // 账号 -> 最近一次传送响应(区分被拒/点歪)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
@@ -185,6 +188,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/gather/stats", s.handleGatherStats)
 	// 三维地形(区域多边形,带高度)
 	s.mux.HandleFunc("GET /api/terrain", s.handleTerrain)
+	s.mux.HandleFunc("GET /api/terrain/height", s.handleTerrainHeight)
+	s.mux.HandleFunc("GET /api/terrain/profile", s.handleTerrainProfile)
+	s.mux.HandleFunc("GET /api/terrain/blocked", s.handleTerrainBlocked)
 	// 世界点位库(8 大类)
 	s.mux.HandleFunc("GET /api/world/points", s.handleWorldPoints)
 	s.mux.HandleFunc("GET /api/regions/progress", s.handleRegionProgress)
@@ -293,4 +299,52 @@ func (s *Server) SetGatherEvents(acc string, evs []GatherEventView) {
 		s.lastGatherEvents = map[string][]GatherEventView{}
 	}
 	s.lastGatherEvents[acc] = evs
+}
+
+// 阻挡点(屏障)记录: 账号 -> 坐标 -> 首次撞到的时间。
+// 由 pipeline 在检测到「位置不变但速度持续非零」时写入(见 internal/pipeline/block.go)。
+// 只在内存里: 换个位置还得重新撞一次才知道, 落库意义不大。
+type blockedPointRec struct {
+	X    int32 `json:"x"`
+	Y    int32 `json:"y"`
+	Z    int32 `json:"z"`
+	AtMs int64 `json:"atMs"`
+}
+
+// SetBlockedPoint 记一个已确认的阻挡位置(同一坐标只记第一次)。
+func (s *Server) SetBlockedPoint(account string, x, y, z int32, atMs int64) {
+	if account == "" {
+		return
+	}
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	if s.lastBlocked == nil {
+		s.lastBlocked = make(map[string]map[[2]int32]blockedPointRec, 4)
+	}
+	m := s.lastBlocked[account]
+	if m == nil {
+		m = make(map[[2]int32]blockedPointRec, 16)
+		s.lastBlocked[account] = m
+	}
+	key := [2]int32{x, y}
+	if _, ok := m[key]; ok {
+		return
+	}
+	m[key] = blockedPointRec{X: x, Y: y, Z: z, AtMs: atMs}
+}
+
+// BlockedPoints 返回该账号已知的阻挡点列表(按发现时间排序)。
+func (s *Server) BlockedPoints(account string) []blockedPointRec {
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	m := s.lastBlocked[account]
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]blockedPointRec, 0, len(m))
+	for _, v := range m {
+		out = append(out, v)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].AtMs < out[j].AtMs })
+	return out
 }

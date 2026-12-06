@@ -72,6 +72,8 @@ type connState struct {
 	// lastMr 是最近一次移动包的完整快照: 投掷瞬间的相机朝向(CtrlYaw/CtrlPitch)从这拿,
 	// 用于球种弹道研究(投掷角度 vs fly_distance 的对应关系)。
 	lastMr   scene.MoveReq
+	// block 跟踪是否被屏障挡住(见 block.go)。
+	block *blockTracker
 	wildSeen map[uint64]scene.Position // 当前 AOI 里**全部**野生宠实体的位置(涂地用,不只稀有那几只)
 	// recentActors 是近期见过的野生实体缓存: npc_id -> {cfgID,lv,pos}。
 	// 捕捉通知(throw_catch_notify)只带 actor_id, 要显示抓到什么只能回查这里。
@@ -181,7 +183,7 @@ func (p *Pipeline) soleAccount() string {
 func (p *Pipeline) conn(id string) *connState {
 	cs := p.conns[id]
 	if cs == nil {
-		cs = &connState{}
+		cs = &connState{block: newBlockTracker()}
 		p.conns[id] = cs
 	}
 	return cs
