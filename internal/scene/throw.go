@@ -560,7 +560,11 @@ type EndThrowReq struct {
 	// ItemConfID 是球种（BAG_ITEM_CONF 的 id）。实测与同一发的 0x0200 field4 一致，
 	// 可用来交叉校验解析是否错位 —— 这两个包解出的 item_conf_id 必须相同。
 	ItemConfID int32 `json:"itemConfId"`
-	Targets    []EndThrowTarget `json:"targets"`
+	// EndThrowPos 是落点（field 6，PositionR）。世界坐标，单位 cm，不除 100。
+	// 实测飞距 1300~1800 与「角色→落点」的直线距离吻合（差一个球出手点）。
+	EndThrowPos [3]int64 `json:"endThrowPos"`
+	HasPos      bool     `json:"hasPos"`
+	Targets     []EndThrowTarget `json:"targets"`
 }
 
 // ParseEndThrowReq 解析 0x0202 END_THROW_REQ。
@@ -581,7 +585,10 @@ func ParseEndThrowReq(body []byte) (EndThrowReq, bool) {
 		}
 		rest = rest[n:]
 		switch {
-		case num == 3 && typ == protowire.VarintType:
+		case num == 5 && typ == protowire.VarintType:
+			// **throw_id 在 field 5，不是 field 3**。
+			// 用 0x0200 的 throw_id 集合做交叉校验：field 5 命中率 182/185(98%)，
+			// 而 field 3 是 0/185 —— field 3 是另一个小整数(0/1/2)。
 			v, m := protowire.ConsumeVarint(rest)
 			if m < 0 {
 				return r, gotID
@@ -601,6 +608,16 @@ func ParseEndThrowReq(body []byte) (EndThrowReq, bool) {
 				return r, gotID
 			}
 			r.ItemConfID = int32(v)
+			rest = rest[m:]
+		case num == 6 && typ == protowire.BytesType:
+			// PositionR{ pos = 内层 f1/f2/f3 }，客户端不按序序列化（实测 f2,f3,f1）。
+			sub, m := protowire.ConsumeBytes(rest)
+			if m < 0 {
+				return r, gotID
+			}
+			if pos, ok := parsePositionR(sub); ok {
+				r.EndThrowPos, r.HasPos = pos, true
+			}
 			rest = rest[m:]
 		case num == 4 && typ == protowire.BytesType:
 			sub, m := protowire.ConsumeBytes(rest)
@@ -671,4 +688,41 @@ func parseEndThrowTarget(b []byte) (EndThrowTarget, bool) {
 		}
 	}
 	return t, got
+}
+
+// parsePositionR 解落点坐标 → [x, y, z]。
+//
+// 实测 field 6 直接就是三个 varint（没有 PositionR 外层包装）：
+//
+//   10 acde2a  18 ae01  08 bad71a
+//   f2=700204  f3=174   f1=437178   ← 客户端不按序序列化
+//
+// 数值就是世界坐标（cm），**不是 zigzag、不除 100**：
+//   该发落点 (437178, 700204, 174)，同时刻角色在 (435893, 701639, -131) 附近，
+//   相距约 1800cm，与该发 fly_distance=1878 吻合。
+func parsePositionR(b []byte) ([3]int64, bool) {
+	var pos [3]int64
+	got := 0
+	rest := b
+	for len(rest) > 0 {
+		num, typ, n := protowire.ConsumeTag(rest)
+		if n < 0 || typ != protowire.VarintType {
+			break
+		}
+		rest = rest[n:]
+		v, m := protowire.ConsumeVarint(rest)
+		if m < 0 {
+			break
+		}
+		rest = rest[m:]
+		switch num {
+		case 1:
+			pos[0], got = int64(v), got+1
+		case 2:
+			pos[1], got = int64(v), got+1
+		case 3:
+			pos[2], got = int64(v), got+1
+		}
+	}
+	return pos, got >= 2 // 至少解出两个轴才算有效
 }

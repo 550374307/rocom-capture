@@ -113,9 +113,16 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		}
 		tg := req.Targets[0] // 一发球只锁一个主目标
 		info := store.TargetInfo{
-			NpcID:     int64(tg.NpcID),
-			ConfID:    tg.NpcConfID,
+			NpcID:      int64(tg.NpcID),
+			ConfID:     tg.NpcConfID,
 			IsBackStab: tg.IsBackStab,
+		}
+		// 落点坐标（field 6）：这是「球停在哪」，与目标自身位置不同。
+		// 单位是世界坐标 cm，不除 100 —— 实测与 fly_distance 量级吻合。
+		if req.HasPos {
+			info.X = int32(req.EndThrowPos[0])
+			info.Y = int32(req.EndThrowPos[1])
+			info.Z = int32(req.EndThrowPos[2])
 		}
 		info.Species = p.db.Species(uint32(tg.NpcConfID))
 		if err := sc.SetThrowTarget(req.ThrowID, info); err != nil {
@@ -124,6 +131,7 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 			p.srv.Hub().Broadcast("throw_target", acc, map[string]any{
 				"throwId": req.ThrowID, "species": info.Species,
 				"confId": tg.NpcConfID, "isBackStab": tg.IsBackStab,
+				"flyDistance": req.FlyDistance,
 			})
 		}
 		return true

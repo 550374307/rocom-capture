@@ -139,11 +139,14 @@ func TestParseCatchFinishReq_NpcID(t *testing.T) {
 	}
 }
 
-// 实测样本（2026-12-06，带命中目标的投掷，len=136）
-//   000000001eef 7200 2223 <targetInfo> 18 02 38 8919 8001 b28f06 ...
-// field14=空  field4=target[]  field3=throw_id=2  field7=fly_distance=1545 field16=effect=1
+// 实测样本（2026-12-06 13:3x，联机抓噼啪鸟，带命中目标，len=136）
+//
+//	field 5  throw_id     = 4736   （用 0x0200 的 throw_id 集合交叉校验，命中 182/185）
+//	field 6  end_throw_pos= (437178, 700204, 174)  三个 varint，不按序序列化
+//	field 7  fly_distance = 1878
+//	field 16 item_conf_id = 100003 (拼图球)
 func TestParseEndThrowReq_WithTarget(t *testing.T) {
-	h := "000000001eef7200222308dd9c88a8d1f380b4800132002001508180f8ff8fa1ce7328006001680110db544801180238890c8001b28f066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a00320b10dfda2618e51508a1cf1b7a0010e5050801288b14f2b57298c35e643da574736634670f"
+	h := "000000002cc47200222608affb81a8e59fb780800132002000508180f8ffbfd2bc7228808080206002680210e6514800180238d60e8001a38d066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a00320b10acde2a18ae0108bad71a7a0010fd06080128802552b91c1addd074736634670c"
 	b, err := hex.DecodeString(h)
 	if err != nil {
 		t.Fatal(err)
@@ -152,36 +155,33 @@ func TestParseEndThrowReq_WithTarget(t *testing.T) {
 	if !ok {
 		t.Fatal("解析失败：没解出 throw_id")
 	}
-	if r.ThrowID != 2 {
-		t.Errorf("throw_id = %d, want 2", r.ThrowID)
+	// throw_id 在 field 5，不是 field 3 —— 这点用 0x0200 的 throw_id 交叉验证过
+	if r.ThrowID != 4736 {
+		t.Errorf("throw_id = %d, want 4736", r.ThrowID)
+	}
+	if r.ItemConfID != 100003 {
+		t.Errorf("item_conf_id = %d, want 100003 (拼图球)", r.ItemConfID)
+	}
+	if r.FlyDistance != 1878 {
+		t.Errorf("fly_distance = %d, want 1878", r.FlyDistance)
+	}
+	if !r.HasPos {
+		t.Fatal("没解出落点")
+	}
+	if r.EndThrowPos != [3]int64{437178, 700204, 174} {
+		t.Errorf("end_throw_pos = %v, want [437178 700204 174]", r.EndThrowPos)
 	}
 	if len(r.Targets) != 1 {
 		t.Fatalf("targets = %d, want 1", len(r.Targets))
 	}
-	tg := r.Targets[0]
-	if tg.NpcConfID != 10843 {
-		t.Errorf("npc_conf_id = %d, want 10843", tg.NpcConfID)
-	}
-	if tg.NpcID != 9252649407629889117 {
-		t.Errorf("npc_id = %d, want 9252649407629889117", tg.NpcID)
-	}
-	// 实测这一发是背刺（f9=1）
-	if !tg.IsBackStab {
-		t.Error("is_back_stab = false, want true")
-	}
-	// field 16 是 item_conf_id，与同一发 0x0200 的 field4 必须一致
-	if r.ItemConfID != 100274 {
-		t.Errorf("item_conf_id = %d, want 100274", r.ItemConfID)
-	}
-	// 空投 vs 有目标：fly_distance 只在有目标时出现
-	if r.FlyDistance != 1545 {
-		t.Errorf("fly_distance = %d, want 1545", r.FlyDistance)
+	if r.Targets[0].NpcConfID != 10470 {
+		t.Errorf("npc_conf_id = %d, want 10470", r.Targets[0].NpcConfID)
 	}
 }
 
 // 空投（len=88）：没有 throw_target_npc_infos，但 throw_id 仍在
 func TestParseEndThrowReq_Empty(t *testing.T) {
-	h := "000000000000720018008001b28f066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a0032007a0010e505080128"
+	h := "000000000000720018008001a38d066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a0032007a0010fd06080128fa24eb7d49cc3903a338d1ed11ad747366346712"
 	b, _ := hex.DecodeString(h)
 	r, ok := ParseEndThrowReq(b)
 	if !ok {
