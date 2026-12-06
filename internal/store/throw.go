@@ -575,7 +575,7 @@ func (sc *Scoped) MarkThrowCaughtByID(throwID int64, t TargetInfo) error {
 
 // selected_ball 表: 记录客户端当前选中的投掷物(球种)。
 // 数据来源: 0x0204 CHANGE_SELECTED_THROW_ITEM_REQ (客户端主动切球时上报)。
-func (sc *Scoped) SetSelectedBall(account string, itemConfID int32, count int32, atMs int64) error {
+func (sc *Scoped) SetSelectedBall(account string, itemConfID int32, count int32, atMs int64, kind int32) error {
 	if sc == nil {
 		return nil
 	}
@@ -583,27 +583,27 @@ func (sc *Scoped) SetSelectedBall(account string, itemConfID int32, count int32,
 		return nil
 	}
 	_, err := sc.db.Exec(`
-		INSERT INTO selected_ball (account, item_conf_id, count, at_ms) VALUES (?, ?, ?, ?)
+		INSERT INTO selected_ball (account, item_conf_id, count, at_ms, kind) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(account) DO UPDATE SET item_conf_id=excluded.item_conf_id,
-		  count=excluded.count, at_ms=excluded.at_ms`,
-		account, itemConfID, count, atMs)
+		  count=excluded.count, at_ms=excluded.at_ms, kind=excluded.kind`,
+		account, itemConfID, count, atMs, kind)
 	return err
 }
 
 // SelectedBall 返回账号当前选中的球种(无记录返回 0)。
-func (sc *Scoped) SelectedBall(account string) (int32, int32, int64, error) {
+func (sc *Scoped) SelectedBall(account string) (int32, int32, int64, int32, error) {
 	if sc == nil || sc.db == nil {
-		return 0, 0, 0, nil
+		return 0, 0, 0, 0, nil
 	}
-	var id, cnt int32
+	var id, cnt, kind int32
 	var at int64
 	err := sc.db.QueryRow(`
-		SELECT item_conf_id, count, at_ms FROM selected_ball WHERE account = ?`,
-		account).Scan(&id, &cnt, &at)
+		SELECT item_conf_id, count, at_ms, kind FROM selected_ball WHERE account = ?`,
+		account).Scan(&id, &cnt, &at, &kind)
 	if err != nil {
-		return 0, 0, 0, nil
+		return 0, 0, 0, 0, nil
 	}
-	return id, cnt, at, nil
+	return id, cnt, at, kind, nil
 }
 
 // BagItemConfID 按物品实例 gid 查配置ID(0x0204 选球包里的 field1.field2 是 gid)。

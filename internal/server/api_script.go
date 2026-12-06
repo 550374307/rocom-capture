@@ -36,6 +36,8 @@ type scriptPosition struct {
 	SelectedBall      int32 `json:"selectedBall"`
 	SelectedBallCount int32 `json:"selectedBallCount"`
 	SelectedBallMs    int64 `json:"selectedBallMs"`
+	// 0x0204 的类型码: 1=球, 2=其它(精灵/魔法等)
+	SelectedBallKind  int32 `json:"selectedBallKind"`
 	Stop        bool    `json:"stop"`        // 是否静止
 	AgeMs       int64   `json:"ageMs"`       // 距最后一次位置包多少毫秒
 	HeartbeatMs int64   `json:"heartbeatMs"` // 距最后一次心跳包多少毫秒（静止时用它判在线）
@@ -120,10 +122,11 @@ func (s *Server) handleScriptPosition(w http.ResponseWriter, r *http.Request) {
 		HasPos:     true, // 能走到这里说明 lastPos 有快照
 	}
 	// 当前选中的投掷物(球种), 数据来自 0x0204 切球包
-	if sb, sc, sm, err := s.store.For(acc).SelectedBall(acc); err == nil && sb > 0 {
+	if sb, sc, sm, kind, err := s.store.For(acc).SelectedBall(acc); err == nil && sb > 0 {
 		out.SelectedBall = sb
 		out.SelectedBallCount = sc
 		out.SelectedBallMs = sm
+		out.SelectedBallKind = kind
 	}
 	// 合速度必须算: 早前只有 player_state 算, 这个接口的 speed 恒为 0
 	out.Speed = math.Hypot(out.SpeedX, out.SpeedY)

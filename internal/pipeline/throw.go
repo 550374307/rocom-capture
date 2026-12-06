@@ -93,7 +93,7 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		if confID == 0 {
 			confID = ch.ItemGID
 		}
-		_ = sc.SetSelectedBall(acc, confID, ch.Count, m.Time.UnixMilli())
+		_ = sc.SetSelectedBall(acc, confID, ch.Count, m.Time.UnixMilli(), ch.ItemType)
 		if dbgThrow {
 			log.Printf("[THROW-DBG] 0x0204 切换球种 gid=%d type=%d 剩余=%d", ch.ItemGID, ch.ItemType, ch.Count)
 			log.Printf("[THROW-DBG] 0x0204 RAW %x", m.AppBody)
