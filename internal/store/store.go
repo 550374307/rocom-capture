@@ -303,6 +303,20 @@ CREATE TABLE IF NOT EXISTS throw_log(
   created_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_throw_account_seq ON throw_log(account, seq DESC);
+-- === 回顾(精灵报告)记录(二开新增) ===
+-- 0x0253 全量下发,服务器权威。total_coin 就是回顾价值(洛克贝)。
+-- reports 是 JSON 数组:[{id,rcr,param,ratio}],倍率构成供前端展示。
+CREATE TABLE IF NOT EXISTS pet_report(
+  account TEXT NOT NULL,
+  gid INTEGER,
+  conf_id INTEGER,
+  reports TEXT,
+  ratio INTEGER, base_coin INTEGER, total_coin INTEGER,
+  updated_at INTEGER,
+  PRIMARY KEY(account, gid)
+);
+CREATE INDEX IF NOT EXISTS idx_pet_report_coin ON pet_report(account, total_coin DESC);
+
 -- 命中信息(2026-12-06 补): 只有真正命中精灵的球才有(来自 0x0206 ProcessThrowReq)。
 -- 空投这些列全为 NULL/0。target_pos 是目标精灵的世界坐标, 与玩家 pos 一起可算投掷距离。
 -- is_back_stab 表示是否背后命中(捕捉率加成), 是评估投掷质量的关键指标。
