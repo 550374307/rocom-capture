@@ -40,11 +40,24 @@ type BagItemEntry struct {
 	EggData     []byte // 15:PetEggBrief,原样保留
 }
 
-// ParseBagInfo 解 0x1344 的 AppBody,返回按大类分组的物品。
-func ParseBagInfo(body []byte) []BagItemType {
+// ParseBagInfo 解 0x1344 的 AppBody,返回按大类分组的物品、当前页号、总页数。
+//
+// 字段号来自 all.pb 描述符(protoc --decode_raw 校验):
+//   ret_info(1) total_page(2) req_page(3) bag_info(4) page_num(5) version(6) no_new_data(7)
+// total_page=0 时 proto3 省略该字段,此时按「末页特征」判断(见 pipeline.bagSweep)。
+func ParseBagInfo(body []byte) (types []BagItemType, page, total, pageNum uint32) {
+	if v, ok := wire.Varint(body, 3); ok { // req_page
+		page = uint32(v)
+	}
+	if v, ok := wire.Varint(body, 2); ok { // total_page
+		total = uint32(v)
+	}
+	if v, ok := wire.Varint(body, 5); ok { // page_num(每页上限,实测 1000)
+		pageNum = uint32(v)
+	}
 	bag := subMsg(body, 4)
 	if bag == nil {
-		return nil
+		return nil, page, total, pageNum
 	}
 	var out []BagItemType
 	for _, tl := range wire.Subs(bag, 3) {
@@ -92,5 +105,5 @@ func ParseBagInfo(body []byte) []BagItemType {
 			out = append(out, cur)
 		}
 	}
-	return out
+	return out, page, total, pageNum
 }

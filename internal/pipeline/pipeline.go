@@ -91,6 +91,7 @@ type acctState struct {
 	// starKnown: 已确认的星星状态(库内快照,只写增量);nil=尚未从库预热。
 	starKnown map[int32]int
 	eggSweep  *eggSweep // 正在累积的分页背包快照(末页对账,见 eggs.go)
+	bagSweep  *bagSweep // 正在累积的分页背包物品快照(末页对账,见 bag.go)
 	// wildOwnedSig: 上次推送野生宠物标记时「已收集的满声音进化链」摘要(见 voiceOwned),
 	// 宠物增减后对比它决定要不要重推。
 	wildOwnedSig string
