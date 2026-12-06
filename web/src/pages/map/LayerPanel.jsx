@@ -2,6 +2,21 @@ import React from 'react'
 import { imgURL } from '../../components/icons'
 import { WILD_LAYERS, CHESS_LAYER } from './useWildPets'
 
+// 采集物分类:按名称关键字把 54 种归成 花草 / 菌菇 / 果树 / 矿石 / 其它。
+// 用户诉求:种类太多平铺难找,要能折叠展开、按类批量开关。
+const GATHER_CATS = [
+  { k: 'flora', n: '花草', re: /花|草|兰|铃|叶|藤|莲|葵|薇/ },
+  { k: 'fungus', n: '菌菇', re: /菇|菌|耳|茄/ },
+  { k: 'tree', n: '果树', re: /树|果/ },
+  { k: 'ore', n: '矿石', re: /石|矿|晶|玉|刚|琉璃|碧玺|锥/ },
+]
+function gatherCat(name) {
+  for (const c of GATHER_CATS) if (c.re.test(name || '')) return c.k
+  return 'other'
+}
+const CAT_ORDER = [...GATHER_CATS.map((c) => c.k), 'other']
+const CAT_NAME = Object.fromEntries([...GATHER_CATS.map((c) => [c.k, c.n]), ['other', '其它']])
+
 // LayerPanel 图层侧栏:POI 图层开关;可收集图层(眠枭之星/不咕钟零件)行右侧另有收集模式小开关
 // (开 = 隐藏该图层已收集的点,判定来源见 usePois.js)。另有「野生宠物」一组:不是固定点位,
 // 而是附近实时刷出的稀有个体(见 useWildPets.js);其中最大/最小声音两行也有收集模式开关
@@ -11,6 +26,27 @@ import { WILD_LAYERS, CHESS_LAYER } from './useWildPets'
 // 复用宠物列表那套 .filters:桌面常驻左列,移动端为侧滑抽屉(collapsed 控制开合)。
 export default function LayerPanel({ pois, wilds, flowers, paint, gathers, collapsed, onClose }) {
   const { kinds, poiOn, togglePoi, collectOn, toggleCollect } = pois
+  // 采集物面板:搜索关键词 + 折叠展开的分类集合(默认全折叠,避免 54 项平铺)。
+  const [gk, setGk] = React.useState('')
+  const [gOpen, setGOpen] = React.useState(() => new Set())
+  const toggleCat = (k) => setGOpen((prev) => {
+    const n = new Set(prev)
+    if (n.has(k)) n.delete(k); else n.add(k)
+    return n
+  })
+  // 按分类归组,组内按总数降序;搜索词命中名称才保留。
+  const gatherByCat = React.useMemo(() => {
+    const kw = gk.trim().toLowerCase()
+    const map = new Map()
+    for (const g of (gathers && gathers.groups) || []) {
+      if (kw && !(g.name || '').toLowerCase().includes(kw)) continue
+      const c = gatherCat(g.name)
+      if (!map.has(c)) map.set(c, [])
+      map.get(c).push(g)
+    }
+    for (const list of map.values()) list.sort((a, b) => (b.total || 0) - (a.total || 0))
+    return CAT_ORDER.filter((c) => map.has(c)).map((c) => ({ k: c, n: CAT_NAME[c], items: map.get(c) }))
+  }, [gathers && gathers.groups, gk])
   // 花种没有收集模式(异色/炫彩随列表就位,不用逐朵去点),故排在同样没有收集开关的图层
   // (魔力之源…眠枭庇护所)之后、带收集开关的那批(眠枭之星/不咕钟零件)之前;
   // 一个收集图层都没有的场景里就排在末尾。
@@ -89,6 +125,7 @@ export default function LayerPanel({ pois, wilds, flowers, paint, gathers, colla
         {gathers && gathers.groups.length > 0 && (
           <div className="filter-group">
             <label>采集物</label>
+            {/* 主开关:样式与「地图图标」那组一致(色块 + 名称 + 数量),不再用 img。 */}
             <div className="map-layer-row">
               <button className={'map-layer-btn' + (gathers.on ? ' on' : '')}
                 onClick={gathers.toggle}
@@ -97,36 +134,52 @@ export default function LayerPanel({ pois, wilds, flowers, paint, gathers, colla
                 <span className="map-layer-name">采集物</span>
                 <span className="muted">{gathers.marks.length}/{gathers.stats.total}</span>
               </button>
+              {/* 收集模式:与眠枭之星同一套按钮与语义(显示全部,已收集的压暗) */}
+              <button className={'map-collect-btn' + (gathers.collectOn ? ' on' : '')}
+                onClick={gathers.toggleCollect} disabled={!gathers.on}
+                title="收集模式:显示全部,已采集的点半透明压暗(需先开启图层)"
+                aria-label="采集物收集模式" aria-pressed={gathers.collectOn}>✓</button>
             </div>
-            {/* 采集模式: 只显示还没采的(与眠枭之星收集模式同一口径) */}
-            <div className="map-layer-row">
-              <button className={'map-layer-btn' + (gathers.collectOn ? ' on' : '')}
-                onClick={gathers.toggleCollect}
-                title="开启后隐藏已采集的点, 只留还能采的">
-                <span className="map-layer-name">只显示未采集</span>
-                <span className="muted">{gathers.stats.unpicked}</span>
-              </button>
+            {/* 搜索:54 种平铺难找,按名称筛一遍 */}
+            <div className="map-gather-search">
+              <input placeholder="搜索采集物,如 黄石榴石 / 海神花" value={gk}
+                onChange={(e) => setGk(e.target.value)} />
+              {gk && <button className="map-gather-clear" onClick={() => setGk('')} title="清空">✕</button>}
             </div>
-            {/* 按种类: 每种矿物/花单独开关, 图标用游戏内原图 */}
-            <div className="map-gather-kinds">
-              {gathers.groups.map((g) => {
-                // 白名单制: 只有玩家点过的种类才显示(默认全不亮,点了才亮)。
-                const on = gathers.kindOn.has(g.name)
-                const left = g.unpicked
-                return (
-                  <button key={g.name}
-                    className={'map-gather-kind' + (on ? ' on' : ' off')}
-                    onClick={() => gathers.toggleKind(g.name)}
-                    title={g.name + ' · 共' + g.total + ' 未采集' + left + ' 已采集' + g.collected + (on ? '(已开启显示)' : '(未开启,点击显示)')}>
-                    {g.icon
-                      ? <img src={imgURL(g.icon)} alt="" draggable={false} />
-                      : <span className="map-gather-dot" />}
-                    <em>{g.name}</em>
-                    <b>{left > 0 ? left : ''}</b>
+            {/* 分类折叠:花草 / 菌菇 / 果树 / 矿石 / 其它,默认全折叠。
+                类名右侧显示「已开/总数」,点类名展开;展开后逐项开关。 */}
+            {gatherByCat.map((cat) => {
+              const open = gOpen.has(cat.k)
+              const onCnt = cat.items.filter((g) => gathers.kindOn.has(g.name)).length
+              return (
+                <div className={'map-gather-cat' + (open ? ' open' : '')} key={cat.k}>
+                  <button className="map-gather-cat-head" onClick={() => toggleCat(cat.k)}>
+                    <span className="chev">{open ? '▾' : '▸'}</span>
+                    <span className="map-layer-name">{cat.n}</span>
+                    <span className="muted">{onCnt > 0 ? onCnt + '/' : ''}{cat.items.length}</span>
                   </button>
-                )
-              })}
-            </div>
+                  {open && (
+                    <div className="map-gather-kinds">
+                      {cat.items.map((g) => {
+                        const on = gathers.kindOn.has(g.name)
+                        return (
+                          <button key={g.name}
+                            className={'map-gather-kind' + (on ? ' on' : ' off')}
+                            onClick={() => gathers.toggleKind(g.name)}
+                            title={g.name + ' · 共' + g.total + ' 未采集' + g.unpicked + ' 已采集' + g.collected + (on ? '(已开启)' : '(未开启,点击显示)')}>
+                            {g.icon
+                              ? <img src={imgURL(g.icon)} alt="" draggable={false} />
+                              : <span className="map-gather-dot" />}
+                            <em>{g.name}</em>
+                            <b>{g.unpicked > 0 ? g.unpicked : ''}</b>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
         <div className="filter-group">
