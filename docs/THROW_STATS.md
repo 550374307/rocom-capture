@@ -16,10 +16,19 @@
 | `0x0203` | s2c | 22 | `ZONE_SCENE_END_THROW_RSP` | 同上 |
 | `0x0204` | c2s | 24 | `ZONE_CHANGE_SELECTED_THROW_ITEM_REQ` | 选球（暂未入库） |
 | `0x0205` | s2c | 22 | `ZONE_CHANGE_SELECTED_THROW_ITEM_RSP` | 同上 |
-| `0x0206` | c2s | — | `ZONE_SCENE_PROCESS_THROW_REQ` | **捕获结算**；没命中时不出现 |
+| `0x0202` | c2s | 88/136 | `ZONE_SCENE_END_THROW_REQ` | **命中目标**：坐标/精灵/背刺/飞距 |
+| `0x0206` | c2s | — | `ZONE_SCENE_PROCESS_THROW_REQ` | **星星魔法专用**，不是丢球 |
 
-**为什么不统计 `0x0206`**：实测没捕获到精灵时它完全不出现（球会回到身上），
-出现时才代表真的在结算捕获。后续做命中率统计要用它。
+### `0x0206` 的重要更正（2026-12-06）
+
+早期版本把「命中目标」挂在 `0x0206` 上，**这是错的**。
+
+逆向 `ThrowLightBallSession.luac` 显示它只由「魔法星光球飞行中揭示周围 NPC」
+发送；`grep -rl PROCESS_THROW` 全工程只有这一类文件。实测 161 发普通投掷里
+0 次出现 —— 不是罕见，是**根本不同一条链路**。
+
+命中目标的真正来源是 `0x0202`，见 `docs/REVERSE_CROSSCHECK.md` 第五节。
+错误挂载的后果：`target_x/y/z` 与 `is_back_stab` 全为空。
 
 ---
 
@@ -71,6 +80,52 @@
     16946  = 投掷物 id（选球包里的）
 
 入库时统一用 `item_conf_id`（100274），名字从 `BAG_ITEM_CONF` 查。
+
+---
+
+## 四之二、`0x0202 END_THROW_REQ`：命中目标的唯一正确来源
+
+逆向依据（`CatchPetComponent:StartCatchPetInner`）：
+
+```lua
+endThrowReq.throw_id     = Session:GetThrowID()
+endThrowReq.fly_distance = round(sqrt(Session:GetFlyDistance()))
+endThrowReq.item_conf_id = Session:GetItemID()
+for _, Target in ipairs(AllCatchTargets) do
+  targetInfo.npc_id       = Target.serverData.base.actor_id
+  targetInfo.npc_conf_id  = Target.config.id
+  targetInfo.is_back_stab = is_back_stab          -- 背刺
+  targetInfo.env_type     = ...GetCurSurface()
+  targetInfo.movement_mode= Target:GetMovementModeOfEnum()
+  table.insert(endThrowReq.throw_target_npc_infos, targetInfo)
+end
+SendWithHandler(ZONE_SCENE_END_THROW_REQ, endThrowReq, ...)
+```
+
+**长度判形态**：88 = 空投，136 = 带 1 个目标。
+
+外层字段：
+
+| 字段 | 含义 | 实测 |
+|---|---|---|
+| 3 | `throw_id` | 0/1/2 |
+| 4 | `throw_target_npc_infos` | 35 字节/项 |
+| 7 | `fly_distance` | 523~1706 |
+| 16 | `item_conf_id` | 100274 |
+
+内层 `ThrowTargetNpcInfo`：
+
+| 字段 | 含义 | 实测 |
+|---|---|---|
+| 1 | `npc_id` | 9252649407629889117 |
+| 2 | `npc_conf_id` | 10843 |
+| 4 | `option_id` | 1 |
+| 5 | `npc_ai_status` | 0 |
+| 9 | `is_back_stab` | 1 |
+| 12 | `npc_logic_id` | 1 |
+| 13 | `npc_refresh_type` | 1 |
+
+**`field 16` 的 tag 是双字节 `0x80 0x01`**，按单字节读会误判成布尔量 1。
 
 ---
 

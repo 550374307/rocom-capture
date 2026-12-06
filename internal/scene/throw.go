@@ -489,3 +489,186 @@ func ParseCatchFinishReq(body []byte) (CatchFinish, bool) {
 	}
 	return r, got
 }
+
+// ── 0x0202 END_THROW_REQ：命中目标的真正来源 ─────────────────
+//
+// **逆向依据**（CatchPetComponent:StartCatchPetInner，2026-12-06）：
+//
+//   local endThrowReq = ProtoMessage:newZoneSceneEndThrowReq()
+//   endThrowReq.throw_type = ThrowType.THROW_BAGITEM
+//   endThrowReq.gid = Session:GetGID()
+//   endThrowReq.throw_id = Session:GetThrowID()
+//   endThrowReq.fly_distance = round(sqrt(Session:GetFlyDistance()))
+//   endThrowReq.end_throw_pos = ClientPos2ServerPos(CatchTarget位置)
+//   endThrowReq.item_conf_id = Session:GetItemID()
+//   if CatchTarget then
+//     local actDir = CatchTarget位置 - 球位置
+//     is_back_stab = SceneUtils.TriggerBackwardCatch(CatchTarget, actDir)
+//   end
+//   for _, Target in ipairs(AllCatchTargets) do
+//     targetInfo.npc_id / npc_conf_id / npc_ai_status / npc_ai_behavior
+//     targetInfo.is_back_stab / env_type / movement_mode / npc_logic_id
+//     table.insert(endThrowReq.throw_target_npc_infos, targetInfo)
+//   end
+//   endThrowReq.throw_effect = ThrowEffect.CATCH
+//   SendWithHandler(ZONE_SCENE_END_THROW_REQ, endThrowReq, ...)
+//
+// 所以**命中目标只在 0x0202 里**，与 0x0206 无关：
+//   0x0206 只有 ThrowLightBallSession（魔法星光球揭示 NPC）会发，
+//   普通丢球永远不走它（实测 161 发投掷里 0 次）。
+//
+// 长度差异可用于快速判断：
+//   len=88  空投（没有 throw_target_npc_infos）
+//   len=136 带 1 个目标
+//
+// 字段号（all.pb 声明顺序 + 实测校验，样本 2026-12-06）：
+//   field 3  throw_id          = 2
+//   field 4  throw_target_npc_infos[0]
+//                f1  npc_id          = 9252649407629889117
+//                f2  npc_conf_id     = 10843
+//                f4  option_id       = 1
+//                f5  npc_ai_status   = 0
+//                f9  is_back_stab    = 1        ← 背刺
+//                f12 npc_logic_id    = 1
+//                f13 npc_refresh_type= 1
+//   field 7  fly_distance      = 1545
+//   field 16 item_conf_id      = 100274 (球种，与 0x0200 field4 相同)
+//   field 1/2 throw_type/gid   = 1 / 741
+//
+// **注意 field 16 的 tag 是双字节 0x80 0x01**。用单字节方式读 tag 会把它当成
+// 「field 16 + 值 1」，看起来像个布尔量 —— 排查时被这个坑过一次。
+// 必须用 protowire.ConsumeTag（Python 手写脚本容易在这里出错）。
+
+// EndThrowTarget 是 throw_target_npc_infos 的一项。
+type EndThrowTarget struct {
+	NpcID         uint64 `json:"npcId"`
+	NpcConfID     int32  `json:"npcConfId"`
+	OptionID      int32  `json:"optionId"`
+	NpcAiStatus   int32  `json:"npcAiStatus"`
+	NpcAiBehavior int32  `json:"npcAiBehavior"`
+	IsBackStab    bool   `json:"isBackStab"`
+	NpcLogicID    int64  `json:"npcLogicId"`
+	NpcRefreshTyp int32  `json:"npcRefreshType"`
+	EnvType       int32  `json:"envType"`
+	MovementMode  int32  `json:"movementMode"`
+}
+
+// EndThrowReq 是一次丢球结束时的完整参数。
+type EndThrowReq struct {
+	ThrowID     int64            `json:"throwId"`
+	FlyDistance int32            `json:"flyDistance"`
+	// ItemConfID 是球种（BAG_ITEM_CONF 的 id）。实测与同一发的 0x0200 field4 一致，
+	// 可用来交叉校验解析是否错位 —— 这两个包解出的 item_conf_id 必须相同。
+	ItemConfID int32 `json:"itemConfId"`
+	Targets    []EndThrowTarget `json:"targets"`
+}
+
+// ParseEndThrowReq 解析 0x0202 END_THROW_REQ。
+//
+// 返回 (req, ok)。ok 为 false 只表示「连 throw_id 都没解出来」，
+// 空投（Targets 为空）是合法结果，ok 仍为 true。
+func ParseEndThrowReq(body []byte) (EndThrowReq, bool) {
+	var r EndThrowReq
+	if len(body) <= throwSubHeader {
+		return r, false
+	}
+	rest := body[throwSubHeader:]
+	gotID := false
+	for len(rest) > 0 {
+		num, typ, n := protowire.ConsumeTag(rest)
+		if n < 0 {
+			break
+		}
+		rest = rest[n:]
+		switch {
+		case num == 3 && typ == protowire.VarintType:
+			v, m := protowire.ConsumeVarint(rest)
+			if m < 0 {
+				return r, gotID
+			}
+			r.ThrowID, gotID = int64(v), true
+			rest = rest[m:]
+		case num == 7 && typ == protowire.VarintType:
+			v, m := protowire.ConsumeVarint(rest)
+			if m < 0 {
+				return r, gotID
+			}
+			r.FlyDistance = int32(v)
+			rest = rest[m:]
+		case num == 16 && typ == protowire.VarintType:
+			v, m := protowire.ConsumeVarint(rest)
+			if m < 0 {
+				return r, gotID
+			}
+			r.ItemConfID = int32(v)
+			rest = rest[m:]
+		case num == 4 && typ == protowire.BytesType:
+			sub, m := protowire.ConsumeBytes(rest)
+			if m < 0 {
+				return r, gotID
+			}
+			if t, ok := parseEndThrowTarget(sub); ok {
+				r.Targets = append(r.Targets, t)
+			}
+			rest = rest[m:]
+		default:
+			m := protowire.ConsumeFieldValue(num, typ, rest)
+			if m < 0 {
+				return r, gotID
+			}
+			rest = rest[m:]
+		}
+	}
+	return r, gotID
+}
+
+// parseEndThrowTarget 解析 ThrowTargetNpcInfo。
+// 只要解出 npc_id 或 npc_conf_id 就认为有效（起点错位时会两个都没有）。
+func parseEndThrowTarget(b []byte) (EndThrowTarget, bool) {
+	var t EndThrowTarget
+	got := false
+	rest := b
+	for len(rest) > 0 {
+		num, typ, n := protowire.ConsumeTag(rest)
+		if n < 0 {
+			break
+		}
+		rest = rest[n:]
+		if typ != protowire.VarintType {
+			m := protowire.ConsumeFieldValue(num, typ, rest)
+			if m < 0 {
+				break
+			}
+			rest = rest[m:]
+			continue
+		}
+		v, m := protowire.ConsumeVarint(rest)
+		if m < 0 {
+			break
+		}
+		rest = rest[m:]
+		switch num {
+		case 1:
+			t.NpcID, got = v, true
+		case 2:
+			t.NpcConfID, got = int32(v), true
+		case 4:
+			t.OptionID = int32(v)
+		case 5:
+			t.NpcAiStatus = int32(v)
+		case 6:
+			t.NpcAiBehavior = int32(v)
+		case 9:
+			t.IsBackStab = v != 0
+		case 12:
+			t.NpcLogicID = int64(v)
+		case 13:
+			t.NpcRefreshTyp = int32(v)
+		case 14:
+			t.EnvType = int32(v)
+		case 15:
+			t.MovementMode = int32(v)
+		}
+	}
+	return t, got
+}

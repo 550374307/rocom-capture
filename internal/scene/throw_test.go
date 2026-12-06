@@ -5,6 +5,7 @@ package scene
 // 与 ThrowTargetNpcInfo(off=517302)。
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protowire"
@@ -135,5 +136,58 @@ func TestParseCatchFinishReq_NpcID(t *testing.T) {
 	}
 	if cf.NpcID != 10679 {
 		t.Errorf("npc_id 期望 10679, 实际 %d", cf.NpcID)
+	}
+}
+
+// 实测样本（2026-12-06，带命中目标的投掷，len=136）
+//   000000001eef 7200 2223 <targetInfo> 18 02 38 8919 8001 b28f06 ...
+// field14=空  field4=target[]  field3=throw_id=2  field7=fly_distance=1545 field16=effect=1
+func TestParseEndThrowReq_WithTarget(t *testing.T) {
+	h := "000000001eef7200222308dd9c88a8d1f380b4800132002001508180f8ff8fa1ce7328006001680110db544801180238890c8001b28f066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a00320b10dfda2618e51508a1cf1b7a0010e5050801288b14f2b57298c35e643da574736634670f"
+	b, err := hex.DecodeString(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := ParseEndThrowReq(b)
+	if !ok {
+		t.Fatal("解析失败：没解出 throw_id")
+	}
+	if r.ThrowID != 2 {
+		t.Errorf("throw_id = %d, want 2", r.ThrowID)
+	}
+	if len(r.Targets) != 1 {
+		t.Fatalf("targets = %d, want 1", len(r.Targets))
+	}
+	tg := r.Targets[0]
+	if tg.NpcConfID != 10843 {
+		t.Errorf("npc_conf_id = %d, want 10843", tg.NpcConfID)
+	}
+	if tg.NpcID != 9252649407629889117 {
+		t.Errorf("npc_id = %d, want 9252649407629889117", tg.NpcID)
+	}
+	// 实测这一发是背刺（f9=1）
+	if !tg.IsBackStab {
+		t.Error("is_back_stab = false, want true")
+	}
+	// field 16 是 item_conf_id，与同一发 0x0200 的 field4 必须一致
+	if r.ItemConfID != 100274 {
+		t.Errorf("item_conf_id = %d, want 100274", r.ItemConfID)
+	}
+	// 空投 vs 有目标：fly_distance 只在有目标时出现
+	if r.FlyDistance != 1545 {
+		t.Errorf("fly_distance = %d, want 1545", r.FlyDistance)
+	}
+}
+
+// 空投（len=88）：没有 throw_target_npc_infos，但 throw_id 仍在
+func TestParseEndThrowReq_Empty(t *testing.T) {
+	h := "000000000000720018008001b28f066a0ba20306120412000a001a0062060a0412000a005a142a0412000a0022000a0412000a00120412000a0032007a0010e505080128"
+	b, _ := hex.DecodeString(h)
+	r, ok := ParseEndThrowReq(b)
+	if !ok {
+		t.Fatal("解析失败")
+	}
+	if len(r.Targets) != 0 {
+		t.Errorf("targets = %d, want 0（空投）", len(r.Targets))
 	}
 }

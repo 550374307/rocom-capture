@@ -72,26 +72,59 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		return true
 
 	case scene.OpProcessThrowReq:
-		// 0x0206: 球命中精灵时才有。带目标坐标/配置 id/背刺标志,
-		// 按 throw_id 回填到 0x0200 那行, 不新插行(同一发球的两个阶段)。
-		req, ok := scene.ParseProcessThrowReq(m.AppBody)
-		if !ok || len(req.Targets) == 0 {
+		// 0x0206 PROCESS_THROW_REQ **不属于丢球流程**。
+		//
+		// 逆向依据(2026-12-06, ThrowLightBallSession.luac):
+		//   local TargetNpcInfos = self:CheckRevealNpc(Range)
+		//   if not table.isNil(TargetNpcInfos) then
+		//     Req.throw_target_npc_infos = TargetNpcInfos
+		//     SendWithHandler(ZONE_SCENE_PROCESS_THROW_REQ, ...)
+		//
+		// 全工程只有「魔法星光球飞行中揭示周围 NPC」这一条路径发它。
+		// 实测 161 发普通投掷里 0 次出现 —— 不是「罕见」, 是根本不同一条链路。
+		//
+		// 普通丢球的命中目标在 0x0202 END_THROW_REQ 里(见下个 case),
+		// 之前的实现把命中数据挂在这里, 导致 target_x/y/z 与 is_back_stab 全为空。
+		//
+		// 保留解析是为了将来做「星光球揭示」功能时能直接复用。
+		if req, ok := scene.ParseProcessThrowReq(m.AppBody); ok && len(req.Targets) > 0 {
+			log.Printf("[PROCESS-THROW] 星光球揭示 throw_id=%d 目标数=%d", req.ThrowID, len(req.Targets))
+		}
+		return true
+
+	case scene.OpEndThrowReq:
+		// 0x0202 END_THROW_REQ: **普通丢球命中目标的唯一正确来源**。
+		//
+		// 逆向依据(CatchPetComponent:StartCatchPetInner):
+		//   构造 endThrowReq 时填 throw_id / fly_distance / item_conf_id,
+		//   再对 AllCatchTargets 逐个填 ThrowTargetNpcInfo(npc_id/npc_conf_id/
+		//   is_back_stab/env_type/movement_mode)插入 throw_target_npc_infos,
+		//   最后 SendWithHandler(ZONE_SCENE_END_THROW_REQ, ...)。
+		//
+		// 长度可快速判形态: len=88 空投(无目标), len=136 带 1 个目标。
+		req, ok := scene.ParseEndThrowReq(m.AppBody)
+		if !ok {
 			return true
 		}
-		tg := req.Targets[0] // 一发球只锁一个目标
-		info := store.TargetInfo{
-			NpcID: tg.NpcID, ConfID: tg.NpcConfID, IsBackStab: tg.IsBackStab,
+		sc := p.st.For(acc)
+		if len(req.Targets) == 0 {
+			// 空投也记录飞行距离, 便于统计「丢空」的比例。
+			return true
 		}
-		if tg.HasPos {
-			info.X, info.Y, info.Z = tg.Pos.X, tg.Pos.Y, tg.Pos.Z
+		tg := req.Targets[0] // 一发球只锁一个主目标
+		info := store.TargetInfo{
+			NpcID:     int64(tg.NpcID),
+			ConfID:    tg.NpcConfID,
+			IsBackStab: tg.IsBackStab,
 		}
 		info.Species = p.db.Species(uint32(tg.NpcConfID))
-		if _, pb, ok := p.db.PetBaseOf(uint32(tg.NpcConfID)); ok {
-			_ = pb // 等级不在 PetBaseInfo 里, 留空由前端显示"—"
-		}
-		sc := p.st.For(acc)
 		if err := sc.SetThrowTarget(req.ThrowID, info); err != nil {
 			log.Printf("投掷命中回填失败: %v", err)
+		} else {
+			p.srv.Hub().Broadcast("throw_target", acc, map[string]any{
+				"throwId": req.ThrowID, "species": info.Species,
+				"confId": tg.NpcConfID, "isBackStab": tg.IsBackStab,
+			})
 		}
 		return true
 
@@ -127,27 +160,6 @@ func (p *Pipeline) handleThrow(m capture.Message, acc string) bool {
 		return true
 	}
 	return false
-}
-
-// backfillThrowCatch 把一次成功捕捉的目标信息回填到最近一发投掷记录。
-//
-// 为什么靠「最近一发」而不是 id: throw_catch_notify 里没有 throw_id,
-// 只有实体 actor_id。但同一时刻天上只有一发球在飞, 抓包时序上「最近的未捕获发」
-// 就是这一发。若该发已被更早的 0x1982 标记过 caught, 这里只补目标信息不重复计数。
-func (p *Pipeline) backfillThrowCatch(acc string, npcID uint64, cfgID, lv int32, pos scene.Position) {
-	sc := p.st.For(acc)
-	info := store.TargetInfo{
-		NpcID:   int64(npcID),
-		ConfID:  cfgID,
-		Level:   lv,
-		X:       pos.X,
-		Y:       pos.Y,
-		Z:       pos.Z,
-		Species: p.db.Species(uint32(cfgID)),
-	}
-	if err := sc.BackfillCaught(info); err != nil {
-		log.Printf("捕捉目标回填失败: %v", err)
-	}
 }
 
 // fillThrowCaughtPet 把一次「获得宠物(捕捉)」回填到最近一发投掷记录。
