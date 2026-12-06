@@ -79,6 +79,8 @@ func (s *Server) scriptPositionFor(acc string) *scriptPosition {
 		U:         toF64(pos["u"]),
 		V:         toF64(pos["v"]),
 		Heading:   toF64(pos["heading"]),
+		CamYaw:    toF64(pos["camYaw"]),
+		CamPitch:  toF64(pos["camPitch"]),
 		Stop:      toBool(pos["stop"]),
 		MoveMode:  toI32(pos["moveMode"]),
 		SpeedX:    toF64(pos["speedX"]),

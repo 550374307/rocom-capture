@@ -46,6 +46,8 @@ type scriptPlayerState struct {
 	U         float64 `json:"u"`
 	V         float64 `json:"v"`
 	Heading   float64 `json:"heading"`
+	CamYaw    float64 `json:"camYaw"` // 相机偏航(度), 3D 视角水平转向
+	CamPitch  float64 `json:"camPitch"` // 相机俯仰(度), 抬头正低头负
 	AgeMs     int64   `json:"ageMs"`
 
 	MoveMode      int32   `json:"moveMode"`
@@ -207,6 +209,8 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 		U:             pos.U,
 		V:             pos.V,
 		Heading:       pos.Heading,
+		CamYaw:        pos.CamYaw,
+		CamPitch:      pos.CamPitch,
 		AgeMs:         pos.AgeMs,
 		MoveMode:      pos.MoveMode,
 		MoveModeName:  moveModeName(pos.MoveMode),
