@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"strconv"
 	"net/http"
 	"sort"
 	"sync"
@@ -57,6 +59,43 @@ func (s *Server) handleDebugOpcodes(w http.ResponseWriter, r *http.Request) {
 	})
 	if len(out) > 120 {
 		out = out[:120]
+	}
+	writeJSON(w, out)
+}
+
+// handleDebugOpAges 暴露各 opcode 的最后到达时间(毫秒; -1=从未见过)。
+// 用于排查「某协议还在不在来」这类时序问题(如战斗界面挂机时服务端还推不推包)。
+func (s *Server) handleDebugOpAges(w http.ResponseWriter, r *http.Request) {
+	s.posMu.Lock()
+	o := s.ops
+	s.posMu.Unlock()
+	if o == nil || o.Age == nil {
+		writeJSON(w, map[string]any{})
+		return
+	}
+	out := map[string]int64{}
+	for op, age := range o.Age {
+		out[strconv.FormatUint(uint64(op), 10)] = age
+	}
+	writeJSON(w, out)
+}
+
+// handleDebugBattleOps 返回战斗相关 opcode 的最后到达时间(毫秒)与在战斗状态。
+// 用途:实测「战斗界面挂机时服务端还推不推回合包」——这是战斗状态判定的关键依据。
+func (s *Server) handleDebugBattleOps(w http.ResponseWriter, r *http.Request) {
+	ops := []uint32{0x1316, 0x131a, 0x1322, 0x1324, 0x132c, 0x1497, 0x1498, 0x0317, 0x0319}
+	ages := map[string]int64{}
+	for _, op := range ops {
+		ages[fmt.Sprintf("0x%04x", op)] = s.opAge(op)
+	}
+	active, bl := s.battleActive(r.URL.Query().Get("account"))
+	out := map[string]any{"ages": ages, "inBattle": active}
+	if bl != nil {
+		out["rowID"] = bl.rowID
+		out["cfgID"] = bl.cfgID
+		out["mode"] = bl.mode
+		out["startedAt"] = bl.startedAt
+		out["lastActivity"] = bl.lastActivity.UnixMilli()
 	}
 	writeJSON(w, out)
 }

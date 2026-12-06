@@ -209,6 +209,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/mana_unlocked", s.handleScriptManaUnlocked)
 	s.mux.HandleFunc("GET /api/script/mapblocks", s.handleScriptMapBlocks)
 	s.mux.HandleFunc("GET /api/debug/opcodes", s.handleDebugOpcodes)
+	s.mux.HandleFunc("GET /api/debug/opages", s.handleDebugOpAges)
+	s.mux.HandleFunc("GET /api/debug/battleops", s.handleDebugBattleOps)
 	s.mux.HandleFunc("GET /api/debug/explore-raw", s.handleDebugExploreRaw)
 	s.mux.HandleFunc("GET /api/script/progress/check", s.handleProgressCheck)
 	s.mux.HandleFunc("GET /api/pois", s.handlePois)
