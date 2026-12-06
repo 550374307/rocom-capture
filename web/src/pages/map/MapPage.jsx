@@ -367,7 +367,18 @@ export default function MapPage() {
               {/* 静态视图的 POI:同样走 pois.marks(图层面板开关对它生效),
                   并且必须用 <img> 带 src —— 早前是空 <div>,没有背景图也没有 src,
                   8000 个"图标"实际全是看不见的空盒子。 */}
-              {pois.marks.map((p, i) => (
+              {/* 区域探索进度:实时分支也要画(原先只在静态分支有,玩家在线时
+                点「区域进度」按钮完全没反应)。 */}
+            {showRegions && (regionProg || []).filter((r) => r.u != null && (r.items || []).length > 0).map((r, i) => (
+              <div key={'rg' + i}
+                className="map-region"
+                style={{ left: r.u * mapPx, top: r.v * mapPx,
+                  borderColor: r.pct >= 1 ? '#22c55e' : r.pct > 0 ? '#f59e0b' : '#64748b' }}
+                title={r.name + ' · ' + Math.round((r.pct || 0) * 100) + '%'}>
+                <span>{Math.round((r.pct || 0) * 100)}%</span>
+              </div>
+            ))}
+            {pois.marks.map((p, i) => (
                 <img key={'np' + p.k + i} alt="" draggable={false}
                   className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
                   src={imgURL(pois.iconOf[p.k])} title={p.n}

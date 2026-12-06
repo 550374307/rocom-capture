@@ -65,11 +65,17 @@ export default function GatherCanvas({ marks, mapPx, focusRef, zoom, vp, onPick 
     g.setTransform(scale, 0, 0, scale, 0, 0)
     g.clearRect(0, 0, w, w)
 
-    const base = (Math.min(vp.w, vp.h) || 1) * zoom
+    // base 必须等于 canvas 的 CSS 边长 w(= mapPx),否则点位与底图错位。
+    // 早前用 min(vp.w,vp.h)*zoom 反推:mapPx = vpSide*zoom 时两者相等,
+    // 但静态视图传的是固定 1000px、实时视图 mapPx 也可能被静态层公式影响,
+    // 一旦不等,放大到 500% 以上点位就整体偏移。
+    const base = w
     const f = (focusRef && focusRef.current) || { u: 0.5, v: 0.5 }
     // 视口裁剪: 地图层被 translate3d 平移, 屏幕可见范围换算成层内归一化区间(留 2% 余量)
     let u0 = 0, u1 = 1, v0 = 0, v1 = 1
     if (vp.w && vp.h) {
+      // 地图层被 translate3d 平移:屏幕可见范围换算成层内归一化区间。
+      // 平移量按 base(=canvas 边长)算,与 CSS 尺寸一致。
       const left = vp.w / 2 - f.u * base
       const top = vp.h / 2 - f.v * base
       u0 = Math.max(0, -left / base - 0.02)
