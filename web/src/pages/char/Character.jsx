@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
-import { getAccounts, getPlayerState, getThrows } from '../../api'
+import { getAccounts, getPlayerState, getThrows, getEvents } from '../../api'
 import { AccountContext, AccountSwitchContext } from '../../context'
 
 // 角色页(二开新增)。
@@ -219,26 +219,36 @@ const THROW_POLL_MS = 3000
 const CHAR_THROW_TEAM_LABEL = (t) => '队' + (t.petTeamIdx + 1) + '-' + (t.petTeamPos + 1)
 const CHAR_THROW_TEAM_TITLE = (t) =>
   '大世界队伍 第' + (t.petTeamIdx + 1) + '队 第' + (t.petTeamPos + 1) + '位'
-const CHAR_THROW_TIP = (t) =>
+const CHAR_THROW_TIP = (t, lv) =>
   [
-    '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ,
-    t.targetLevel ? '等级 ' + t.targetLevel : '',
+    (t.targetX || t.targetY) ? '目标坐标 ' + t.targetX + ',' + t.targetY + ',' + t.targetZ : '',
+    (lv || t.targetLevel) ? '等级 ' + (lv || t.targetLevel) : '',
     t.isBackStab ? '背刺' : '',
     t.caughtNpcId ? '实体 ' + t.caughtNpcId : '',
+    t.retCode === 0 ? '投掷成功' : '',
   ]
     .filter(Boolean)
     .join(' · ')
 
 function ThrowCard({ account }) {
   const [data, setData] = useState({ stats: null, throws: [] })
+  const [events, setEvents] = useState([])
   const [err, setErr] = useState('')
 
   useEffect(() => {
     if (!account) return
     let stopped = false
     const load = () => {
-      getThrows(account, 12, 0)
-        .then((d) => { if (!stopped) { setData(d || { stats: null, throws: [] }); setErr('') } })
+      Promise.all([
+        getThrows(account, 12, 0).catch(() => ({ stats: null, throws: [] })),
+        getEvents({ account, limit: 30 }).catch(() => []),
+      ])
+        .then(([d, ev]) => {
+          if (stopped) return
+          setData(d || { stats: null, throws: [] })
+          setEvents(Array.isArray(ev) ? ev : [])
+          setErr('')
+        })
         .catch((e) => { if (!stopped) setErr(String(e)) })
     }
     load()
@@ -262,12 +272,18 @@ function ThrowCard({ account }) {
 
   const okRate = st.total ? Math.round((st.okCount / st.total) * 100) : 0
   const g = st.gaps || {}
+  // 捕捉事件按时间升序，供配对用（事件 time 是秒）
+  const catchEvs = events
+    .filter((e) => e.subKind === '捕捉')
+    .map((e) => ({ ...e, ms: (e.time || 0) * 1000 }))
+    .sort((a, b) => a.ms - b.ms)
 
   return (
     <Card title="投掷" extra={'共 ' + st.total + ' 发'}>
       <KV k="成功 / 失败" v={st.okCount + ' / ' + st.failCount}
         hint={'成功率 ' + okRate + '%；ret_code=0 记为成功，-1 表示没等到 0x0201 响应'} />
-      <KV k="命中 / 捕获"        v={(st.hitCount || 0) + ' / ' + (st.caughtCount || 0)}        hint={'命中来自 0x0206（带目标坐标），捕获来自 0x1982' +
+      <KV k="捕获" v={String(st.caughtCount || 0)}
+        hint={'丢球后真的抓到精灵的次数（来自「获得宠物」事件，不重复计数）' +
           (st.backStabCount ? ' · 背刺 ' + st.backStabCount + ' 次' : '')} />
       <KV k="节奏" v={g.median ? g.median + ' ms/发' : '—'}
         hint={(g.perMin ? g.perMin.toFixed(1) + ' 发/分 · ' : '') +
@@ -277,7 +293,9 @@ function ThrowCard({ account }) {
         <div className="char-throw-items">
           {st.byItem.map((b) => (
             <div key={b.itemConfId} className="char-throw-item">
-              <span className="char-throw-name">{b.itemName || ('ID ' + b.itemConfId)}</span>
+              <span className="char-throw-name">
+                {b.itemName || (b.itemConfId ? 'ID ' + b.itemConfId : '精灵')}
+              </span>
               <span className="char-throw-cnt">×{b.count}</span>
             </div>
           ))}
@@ -286,36 +304,41 @@ function ThrowCard({ account }) {
 
       {rows.length ? (
         <div className="char-throw-list">
-          {rows.map((t) => (
-            <div key={t.seq ?? t.throwId} className="char-throw-row">
-              <Dot on={t.caught ? true : (t.ok ? null : false)} />
-              <span className="char-throw-row-name">
-                {t.itemName || (t.itemConfId ? 'ID ' + t.itemConfId : '精灵')}
-                {t.petTeamIdx >= 0 ? (
-                  <span className="char-throw-team" title={CHAR_THROW_TEAM_TITLE(t)}>
-                    {CHAR_THROW_TEAM_LABEL(t)}
+          {rows.map((t) => {
+            // 与该发投掷时间最接近的捕捉事件（±15s 内），用于显示「xx球 捕捉 xxx 成功」
+            const ev = t.caught
+              ? catchEvs.find((e) => Math.abs(e.ms - t.atMs) < 15000)
+              : null
+            const sp = t.targetSpecies || (ev && ev.pet && ev.pet.species) || ''
+            const lv = t.targetLevel || (ev && ev.pet && ev.pet.level) || 0
+            return (
+              <div key={t.seq ?? t.throwId} className="char-throw-row">
+                <Dot on={t.caught ? true : (t.ok ? null : false)} />
+                <span className="char-throw-row-name">
+                  {t.itemName || (t.itemConfId ? 'ID ' + t.itemConfId : '精灵')}
+                  {t.petTeamIdx >= 0 ? (
+                    <span className="char-throw-team" title={CHAR_THROW_TEAM_TITLE(t)}>
+                      {CHAR_THROW_TEAM_LABEL(t)}
+                    </span>
+                  ) : null}
+                </span>
+                {t.caught ? (
+                  <span className="char-throw-target" title={CHAR_THROW_TIP(t, lv)}>
+                    捕捉 {sp || '未知精灵'}
+                    <b className="char-caught">成功</b>
+                    {t.isBackStab ? <b className="char-stab">背刺</b> : null}
                   </span>
-                ) : null}
-              </span>
-              {t.caught ? (
-                <span className="char-throw-target" title={CHAR_THROW_TIP(t)}>
-                  捕捉 {t.targetSpecies || (t.targetConfId ? 'NPC ' + t.targetConfId : '未知精灵')}
-                  <b className="char-caught">成功</b>
-                  {t.isBackStab ? <b className="char-stab">背刺</b> : null}
+                ) : t.itemConfId === 0 ? (
+                  <span className="muted char-throw-miss">丢出精灵</span>
+                ) : (
+                  <span className="muted char-throw-miss">未命中</span>
+                )}
+                <span className="muted char-throw-row-gap" title={fmtAgoTip(t.atMs) + ' · 间隔 ' + (t.gapMs || 0) + 'ms'}>
+                  {fmtTime(t.atMs)}
                 </span>
-              ) : t.itemConfId === 0 ? (
-                <span className="muted char-throw-miss">丢出精灵</span>
-              ) : t.hasTarget || t.targetSpecies ? (
-                <span className="char-throw-target" title={CHAR_THROW_TIP(t)}>
-                  捕捉 {t.targetSpecies || (t.targetConfId ? 'NPC ' + t.targetConfId : '精灵')}
-                  <b className="char-fail">失败</b>
-                </span>
-              ) : (
-                <span className="muted char-throw-miss">未命中</span>
-              )}
-              <span className="muted char-throw-row-gap" title={fmtAgoTip(t.atMs) + ' · 间隔 ' + (t.gapMs || 0) + 'ms'}>{fmtTime(t.atMs)}</span>
-            </div>
-          ))}
+              </div>
+            )
+          })}
         </div>
       ) : null}
 

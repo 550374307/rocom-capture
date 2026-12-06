@@ -375,3 +375,21 @@ func (sc *Scoped) BackfillCaught(t TargetInfo) error {
 	_, err := sc.db.Exec("UPDATE throw_log SET "+strings.Join(sets, ", ")+" WHERE account=? AND seq=?", args...)
 	return err
 }
+
+// DeleteThrowsWhere 按条件删除本账号的投掷记录, 返回删除行数。
+//
+// where 由调用方拼(内部常量, 不接受外部输入), 只追加 account 条件。
+func (sc *Scoped) DeleteThrowsWhere(where string) (int64, error) {
+	res, err := sc.db.Exec(`DELETE FROM throw_log WHERE account=? AND `+where, sc.account)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// CountThrows 返回本账号当前投掷记录数(清理后用于回报)。
+func (sc *Scoped) CountThrows() (int64, error) {
+	var n int64
+	err := sc.rdb.QueryRow(`SELECT COUNT(*) FROM throw_log WHERE account=?`, sc.account).Scan(&n)
+	return n, err
+}

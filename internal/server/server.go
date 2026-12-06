@@ -173,6 +173,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/gathers", s.handleScriptGathers)
 	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
 	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
+	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)
 	s.mux.HandleFunc("GET /api/script/gather_events", s.handleScriptGatherEvents)
 	s.mux.HandleFunc("GET /api/script/throws", s.handleScriptThrows)
 	s.mux.HandleFunc("GET /api/script/entities", s.handleScriptEntities)
