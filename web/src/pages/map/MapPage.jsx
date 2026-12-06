@@ -98,6 +98,17 @@ export default function MapPage() {
   // 无实时位置时的 POI 备份加载：直接拉 10003 的点位，
   // 不依赖 usePois（它会因 account 切换/场景变化重置）。
   // 无位置视图底图尺寸：固定 1000px（不跟 view.zoom，避免 500% 放大）
+  // 视图模式: 'auto' 有实时位置就用实时、没有就静态(默认);'static' 强制看静态全图;
+  // 'live' 强制实时(没位置时显示等待提示)。用户诉求:同时只显示一套,按钮可手动切。
+  const [viewMode, setViewMode] = useState(() => {
+    try { return localStorage.getItem('map.viewMode') || 'auto' } catch { return 'auto' }
+  })
+  const setMode = (m) => {
+    setViewMode(m)
+    try { localStorage.setItem('map.viewMode', m) } catch {}
+  }
+  // isLive:实际该渲染哪一套。auto 时跟随是否有位置。
+  const isLive = viewMode === 'live' ? true : viewMode === 'static' ? false : !!pos
   const staticPx = 1000
   const [staticPois, setStaticPois] = useState(null)
   useEffect(() => {
@@ -309,7 +320,7 @@ export default function MapPage() {
         <RouteDrawBar routes={routes} />
         {world.open && <ExplorePanel world={world} onClose={() => world.setOpen(false)} />}
 
-        {!pos && !(staticPois && (staticPois.pois || []).length > 0) && <div className="empty">等待位置数据…(需后端正在抓包/回放,且玩家已登录并移动过)</div>}
+        {(!isLive || (viewMode === 'live' && !pos)) && !(staticPois && (staticPois.pois || []).length > 0) && <div className="empty">{viewMode === 'live' ? '等待实时位置…(需后端正在抓包/回放,且玩家已登录并移动过)' : '正在加载静态地图…'}</div>}
 
         {/* 无实时位置时:仍显示底图与点位库(用默认场景 10003) */}
         
@@ -322,7 +333,7 @@ export default function MapPage() {
 				<div className="poi-detail-hint">点任意处关闭</div>
 			</div>
 		)}
-{!pos && staticPois && (staticPois.pois || []).length > 0 && (
+{!isLive && staticPois && (staticPois.pois || []).length > 0 && (
           <div className="map-vp" ref={view.vpRef} {...view.handlers}>
             <div className="map-world map-world-static" ref={worldRef}
               style={{ width: staticPx, height: staticPx,
@@ -335,12 +346,34 @@ export default function MapPage() {
                   注意：这里**必须**也挂 onClick —— 早前只有「有实时位置」那个分支挂了，
                   于是没抓到位置时（例如刚启动、玩家没上线）地图上近 8000 个图标全是死的，
                   点不动也看不到详情卡。 */}
-              {(staticPois.pois || []).filter((p) => (p.k || '').length > 0).map((p, i) => (
-                <div key={'np' + p.k + i}
-                  className={'map-poi' + (p.st === 2 ? ' got' : '')}
-                  style={{ left: p.u * staticPx, top: p.v * staticPx }}
-                  title={p.n}
-                  onClick={() => setPickedPoi(p)} />
+              {/* 静态视图的 POI:同样走 pois.marks(图层面板开关对它生效),
+                  并且必须用 <img> 带 src —— 早前是空 <div>,没有背景图也没有 src,
+                  8000 个"图标"实际全是看不见的空盒子。 */}
+              {pois.marks.map((p, i) => (
+                <img key={'np' + p.k + i} alt="" draggable={false}
+                  className={'map-poi' + (pois.isSure(p) ? ' sure' : '') + (pois.isGot(p) ? ' got' : '')}
+                  src={imgURL(pois.iconOf[p.k])} title={p.n}
+                  onClick={() => setPickedPoi(p)}
+                  style={{ left: p.u * staticPx, top: p.v * staticPx }} />
+              ))}
+              {/* 静态视图同样画采集物(wiki 3932 点 + 采集状态):这些是固定坐标,
+                  不依赖实时位置,静态视图也该能看到并据此规划路线。 */}
+              {gathers.marks.length > 0 && (
+                <GatherCanvas
+                  marks={gathers.marks}
+                  mapPx={staticPx}
+                  focusRef={focusRef}
+                  zoom={1}
+                  vp={view.vp}
+                  onPick={setPickedPoi}
+                />
+              )}
+              {/* 玩家自定义标记(0x0277):落库的世界坐标,静态视图同样可看。 */}
+              {marks.marks.map((m) => (
+                <div key={'mk' + m.markId}
+                  className={'map-mark' + (m.isTrack ? ' track' : '')}
+                  title={m.name || ('标记 ' + (m.type || ''))}
+                  style={{ left: m.u * staticPx, top: m.v * staticPx }} />
               ))}
               {/* 区域探索进度：有进度的区域画圆点 + 完成率 */}
               {showRegions && (regionProg || []).filter((r) => r.u != null && (r.items || []).length > 0).map((r, i) => (
@@ -356,7 +389,7 @@ export default function MapPage() {
           </div>
         )}
 
-        {pos && (hasMap ? (
+        {isLive && (hasMap ? (
         <div className="map-vp" ref={view.vpRef} {...view.handlers}>
           <div className="map-world" ref={worldRef} style={{ width: mapPx, height: mapPx }}
             onClick={(e) => {
