@@ -1,0 +1,174 @@
+"""路线规划器 —— 把航点序列变成可达的路径段。
+
+三层策略:
+  1. 连通性预检: 用泛洪连通域判断起终点是否同域, 不同域直接跳过(不浪费搜索)
+  2. 分段 A*: 超过 seg_cm 的长路径切成多段, 每段独立 A*, 避免搜索爆炸
+  3. 不可达跳过: 航点不可达时记录并跳到下一个, 不中断整条路线
+
+实测背景(2026-12-07):
+  - 2521x2395 网格, 90.1% 格可通行
+  - 单次 A* 45m 路径: 0.002s / 17 节点
+  - 4km 单次 A*: 展开百万节点 / 20s 超时 —— 必须分段
+  - 实测航点 19->20 不可达: 两格分属不同连通域(被陡坡隔离), 不是 bug
+"""
+
+import math
+from collections import deque
+
+import numpy as np
+
+from .astar import _nearest_passable, find_path_world, Path
+
+SEG_CM = 80000.0        # 分段长度(800m)。实测 600~1000m 之间最优
+
+
+class Planner:
+    """基于栅格地图的路线规划器。"""
+
+    def __init__(self, grid):
+        self.grid = grid
+        self._ok = None
+        self._label = None
+        self._nlabel = 0
+        self._build_passable()
+        self._build_labels()
+
+    def _build_passable(self):
+        """预计算可通行位图(相邻高差 <= MAX_STEP_CM)。"""
+        from .grid import MAX_STEP_CM
+        z = self.grid.z
+        valid = self.grid.valid
+        dz_x = np.zeros_like(z, dtype=np.float32)
+        dz_y = np.zeros_like(z, dtype=np.float32)
+        dz_x[:, 1:] = np.abs(np.diff(z, axis=1))
+        dz_y[1:, :] = np.abs(np.diff(z, axis=0))
+        self._ok = valid & (dz_x <= MAX_STEP_CM) & (dz_y <= MAX_STEP_CM)
+
+    def _build_labels(self):
+        """预计算全图连通域标记。
+
+        为什么不用 BFS 现算: 实测主大陆连通域有 490 万格,
+        BFS 泛洪 200 万格还跑不完(1.5s 仍在跑)。
+        一次性标完(约 1~2s)之后, 可达性判断就是 O(1) 查表。
+        """
+        import numpy as np
+        from collections import deque
+        ok = self._ok
+        H, W = ok.shape
+        lab = np.zeros((H, W), dtype=np.int32)
+        n = 0
+        # 逐行扫描找种子, 再 BFS 标记(避免递归爆栈)
+        flat = ok.ravel()
+        for start in range(flat.size):
+            if not flat[start] or lab.reshape(-1)[start]:
+                continue
+            n += 1
+            sr, sc = divmod(start, W)
+            lab[sr, sc] = n
+            q = deque([(sc, sr)])
+            while q:
+                c, r = q.popleft()
+                for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nc, nr = c + dc, r + dr
+                    if 0 <= nc < W and 0 <= nr < H and ok[nr, nc] and not lab[nr, nc]:
+                        lab[nr, nc] = n
+                        q.append((nc, nr))
+        self._label = lab
+        self._nlabel = n
+
+    def same_component(self, a_xy, b_xy):
+        """两点是否在同一连通域(O(1))。返回 (同类?, 域A, 域B)。"""
+        g = self.grid
+        ac, ar = g.to_cell(*a_xy)
+        bc, br = g.to_cell(*b_xy)
+        _, _, a2 = _nearest_passable(g, ac, ar, radius=15)
+        _, _, b2 = _nearest_passable(g, bc, br, radius=15)
+        if a2 is None or b2 is None:
+            return False, -1, -1
+        la = int(self._label[a2[1], a2[0]])
+        lb = int(self._label[b2[1], b2[0]])
+        return (la == lb and la != 0), la, lb
+
+    def reachable(self, a_xy, b_xy, max_cells=800000):
+        """A 能否走到 B。先用连通域 O(1) 判定, 不同域直接返回 False。"""
+        same, la, lb = self.same_component(a_xy, b_xy)
+        if not same:
+            return False, "连通域不同(A=%d B=%d)" % (la, lb)
+        return True, "连通域 %d" % la
+
+    def _reachable_bfs(self, a_xy, b_xy, max_cells=800000):
+        """旧实现: 局部泛洪(保留作对照)。"""
+        g = self.grid
+        ac, ar = g.to_cell(*a_xy)
+        bc, br = g.to_cell(*b_xy)
+        _, _, a2 = _nearest_passable(g, ac, ar, radius=15)
+        _, _, b2 = _nearest_passable(g, bc, br, radius=15)
+        if a2 is None or b2 is None:
+            return False, "端点无可行格"
+        ac, ar = a2
+        bc, br = b2
+        ok = self._ok
+        H, W = ok.shape
+        seen = np.zeros((H, W), dtype=bool)
+        q = deque([(ac, ar)])
+        seen[ar, ac] = True
+        cnt = 0
+        while q and cnt < max_cells:
+            c, r = q.popleft()
+            cnt += 1
+            if c == bc and r == br:
+                return True, "连通"
+            for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nc, nr = c + dc, r + dr
+                if 0 <= nc < W and 0 <= nr < H and ok[nr, nc] and not seen[nr, nc]:
+                    seen[nr, nc] = True
+                    q.append((nc, nr))
+        if cnt >= max_cells:
+            return None, "搜索超限(%d 格)" % cnt
+        return False, "不连通(泛洪 %d 格后耗尽)" % cnt
+
+    def plan_leg(self, a_xy, b_xy, log=None):
+        """规划 A->B。返回 (Path|None, 说明)。"""
+        lg = log or (lambda *x: None)
+        ok, why = self.reachable(a_xy, b_xy)
+        if ok is False:
+            return None, why
+        d = math.hypot(b_xy[0] - a_xy[0], b_xy[1] - a_xy[1])
+        if d <= SEG_CM:
+            p = find_path_world(self.grid, a_xy, b_xy)
+            return p, ("A* %d格" % len(p.cells)) if p else "A*失败"
+        n = int(math.ceil(d / SEG_CM))
+        cells = []
+        cur = a_xy
+        for i in range(n):
+            t = min(1.0, (i + 1) / float(n))
+            wp = (a_xy[0] + (b_xy[0] - a_xy[0]) * t, a_xy[1] + (b_xy[1] - a_xy[1]) * t)
+            if i == n - 1:
+                wp = b_xy
+            p = find_path_world(self.grid, cur, wp)
+            if p is None:
+                if not cells:
+                    return None, "第%d段失败" % (i + 1)
+                return Path(cells, 0.0, 0), "走到第%d段后受阻" % i
+            cells.extend(p.cells[1:] if cells else p.cells)
+            cur = wp
+        return Path(cells, 0.0, 0), "分段%d段" % n
+
+    def plan_route(self, start_xy, waypoints, log=None):
+        """规划整条路线。返回 (legs, skipped)。"""
+        lg = log or print
+        legs = []
+        skipped = []
+        cur = start_xy
+        for i, wp in enumerate(waypoints):
+            tgt = (float(wp["x"]), float(wp["y"])) if isinstance(wp, dict) else tuple(wp)
+            p, why = self.plan_leg(cur, tgt, log=lg)
+            if p is None:
+                lg("  航点%d 跳过: %s" % (i + 1, why))
+                skipped.append((i, tgt, why))
+                continue
+            lg("  航点%d 规划: %s, %d格 %.1fm" % (
+                i + 1, why, len(p.cells), p.length_cm(self.grid) / 100.0))
+            legs.append({"from": cur, "to": tgt, "path": p, "note": why})
+            cur = tgt
+        return legs, skipped
