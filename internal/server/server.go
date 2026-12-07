@@ -186,6 +186,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/online", s.handleOnline)
 	// 性格对照表(固定增减, 供前端展示)
 	s.mux.HandleFunc("GET /api/natures", s.handleNatures)
+	// 大范围扫描路线规划(AOI 覆盖)
+	s.mux.HandleFunc("GET /api/scan/plan", s.handleScanPlan)
 	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
 	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
 	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)
