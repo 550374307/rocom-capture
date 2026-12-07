@@ -75,3 +75,11 @@
 .ev-attr.up u { color: #22c55e; }
 .ev-attr.down { background: #ef44441a; color: #f87171; }
 .ev-attr.down u { color: #ef4444; }
+
+/* 性格固定增减标签(二开): 每种性格 +10% 一维 / -10% 另一维 */
+.ev-nat { display: inline-flex; gap: 3px; margin-left: 4px; vertical-align: middle; }
+.ev-nat .up, .ev-nat .down {
+  font-size: 9px; padding: 0 4px; border-radius: 3px; font-weight: 600; line-height: 14px;
+}
+.ev-nat .up { background: #22c55e22; color: #4ade80; }
+.ev-nat .down { background: #ef444422; color: #f87171; }

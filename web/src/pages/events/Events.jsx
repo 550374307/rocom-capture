@@ -11,6 +11,32 @@ import { locTag, fmtTime, voiceHot, pctHot } from '../../utils/format'
 import { sanitizeRules, isHighlight, NOTABLE_BLOODS } from './highlight'
 import RulePanel from './RulePanel'
 
+// 性格对六维的影响是**固定**的(每种 +10% 一维 / -10% 另一维), 与个体无关。
+// 取自 NATURE_CONF.positive_effect/negative_effect(79-84), 已用 800 只宠物实测反推校验。
+// 前端内置一份, 免得多一次请求; 后端 GET /api/natures 提供同一份数据。
+const NATURE_GAIN = {
+  大胆: ['物攻', '物防'], 固执: ['物攻', '魔攻'], 调皮: ['物攻', '魔防'], 勇敢: ['物攻', '速度'],
+  逞强: ['物攻', '生命'], 稳重: ['物防', '物攻'], 天真: ['物防', '魔攻'], 懒散: ['物防', '魔防'],
+  悠闲: ['物防', '速度'], 坦率: ['物防', '生命'], 聪明: ['魔攻', '物攻'], 专注: ['魔攻', '物防'],
+  偏执: ['魔攻', '魔防'], 冷静: ['魔攻', '速度'], 理性: ['魔攻', '生命'], 警惕: ['魔防', '物攻'],
+  温顺: ['魔防', '物防'], 害羞: ['魔防', '魔攻'], 慎重: ['魔防', '速度'], 焦虑: ['魔防', '生命'],
+  胆小: ['速度', '物攻'], 急躁: ['速度', '物防'], 开朗: ['速度', '魔攻'], 莽撞: ['速度', '魔防'],
+  热情: ['速度', '生命'], 沉默: ['生命', '物攻'], 忧郁: ['生命', '物防'], 平和: ['生命', '魔攻'],
+  粗心: ['生命', '魔防'], 踏实: ['生命', '速度'],
+}
+
+// NatureGain 渲染「性格 +10% / -10%」两个小标签; 查不到就不占位。
+function NatureGain({ name }) {
+  const g = NATURE_GAIN[name]
+  if (!g) return null
+  return (
+    <span className="ev-nat">
+      <span className="up" title={`${name}: ${g[0]} +10%`}>▲{g[0]}</span>
+      <span className="down" title={`${name}: ${g[1]} -10%`}>▼{g[1]}</span>
+    </span>
+  )
+}
+
 // 六维与性格加成(二开)。数据来自事件快照里的 PetData:
 //   每维 = { value, talentLv(个体值 0-10), nature(+1 性格加成 / -1 性格减益 / 0 无) }
 // 与宠物列表的展示同源。
@@ -188,6 +214,7 @@ function BattleRow({ battle, account, rules, mode }) {
         </div>
         <div className="pet-sub">
           {p.nature || '未知'}
+          {p.nature ? <NatureGain name={p.nature} /> : null}
           {p.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p.weightPct)}>{p.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>
@@ -218,6 +245,7 @@ function EventItem({ ev, seq, hl, onOpen }) {
         </div>
         <div className="pet-sub">
           {p?.nature}
+          {p?.nature ? <NatureGain name={p.nature} /> : null}
           {p?.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p?.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p?.weightPct)}>{p?.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>

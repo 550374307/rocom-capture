@@ -184,6 +184,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/gathers", s.handleScriptGathers)
 	// 大世界联机(同世界其他玩家 + 同游捕捉)
 	s.mux.HandleFunc("GET /api/online", s.handleOnline)
+	// 性格对照表(固定增减, 供前端展示)
+	s.mux.HandleFunc("GET /api/natures", s.handleNatures)
 	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
 	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
 	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)
