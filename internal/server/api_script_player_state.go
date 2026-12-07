@@ -99,6 +99,10 @@ type scriptPlayerState struct {
 	// 现在合并进一次调用, 脚本侧不必再拼。
 	// 判据见 docs/NAV_SAFETY.md + docs/TERRAIN_PROBE.md。
 	TerrainAhead *TerrainAhead `json:"terrainAhead,omitempty"`
+	// Safety 是动作建议: 把地形风险/体力/战斗翻译成「现在该做什么」。
+	// 判据与动作遵循 docs/NAV_SAFETY.md 与 docs/PREVENT_FALL.md。
+	// 关键: MustOnGround 的动作用户必须在地面才能执行(空中无法召唤/起飞)。
+	Safety *SafetyAdvice `json:"safety,omitempty"`
 }
 
 type scriptThreat struct {
@@ -435,6 +439,8 @@ func (s *Server) playerStateFor(acc string, tx, ty int32) (scriptPlayerState, bo
 		if out.TerrainAhead != nil {
 			out.TerrainAhead.TowardTarget = toward
 		}
+		adv := SafetyAdviceOf(out.TerrainAhead, out.MoveMode, out.StaminaRatio, out.StaminaOK, out.InBattle)
+		out.Safety = &adv
 	}
 	return out, hasData
 }

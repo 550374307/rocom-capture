@@ -223,3 +223,96 @@ ROCOM_TERRAIN_DIR=/root/hm/out go test ./internal/server/ -run TerrainAhead -v -
 东向 30m: verdict=caution slope=62%
 北向 100m: verdict=blocked slope=1000% drop=38.61m
 ```
+## 十、安全决策层(2026-12-07)
+
+把「前方有什么」翻译成「现在该做什么」。判据与动作严格遵循 `docs/NAV_SAFETY.md` 与 `docs/PREVENT_FALL.md`。
+
+### 核心约束
+
+`PREVENT_FALL.md` 记了一条**致命缺陷**的修正：
+
+> 旧逻辑：检测到前方悬崖 → 按 Y 召唤飞行坐骑 → 滑翔免伤
+> **这行不通**：「高空无法召唤精灵」「无法空中起飞」。等下坠了才召唤，是执行不了的操作。
+
+所以**悬崖必须还在地面时就预骑起飞**，水域必须**在岸上预骑水系坐骑**。
+
+这个约束直接体现在数据结构上：
+
+```go
+type SafetyAction struct {
+    Kind         string // pre_ride_fly / pre_ride_swim / turn_away / ...
+    Urgency      string // critical | high | medium | low
+    MustOnGround bool   // true = 只能在地面执行
+    Reason       string
+    Fallback     string // MustOnGround 但不在地面时的替代动作
+}
+```
+
+### 接口
+
+`/api/script/player_state` 新增 `safety` 字段（与 `terrainAhead` 一起返回）：
+
+```json
+{
+  "terrainAhead": { "verdict": "blocked", "firstRisk": {...} },
+  "safety": {
+    "actions": [{"kind": "pre_ride_fly", "urgency": "critical", "mustOnGround": true,
+                 "reason": "..."}],
+    "inAir": false, "inWater": false, "canPreRide": true
+  }
+}
+```
+
+### 动作表
+
+| 条件 | 动作 | Urgency | MustOnGround |
+|---|---|---|---|
+| 前方悬崖 + 在地面 | `pre_ride_fly` | critical | **true** |
+| 前方悬崖 + 在空中 | `turn_away` | critical | false |
+| 前方水域 + 在地面 | `pre_ride_swim` | high | **true** |
+| 前方屏障/陡坡 | `turn_away` | high | false |
+| 正在下坠（FLY_DOWN） | `wait_landing` | critical | false |
+| 正在游泳（SWIM） | `swim_to_land` | critical | false |
+| 在战斗 | `escape_battle` | high | false |
+| 体力 < 25% | `ground_rest` | high | false |
+| 体力 < 10% | `ground_rest` | critical | false |
+| 无问题 | `none` | low | false |
+
+### 为什么空中不给预骑动作
+
+这是**最关键的一条**。如果在地面判定和空中判定用同一套动作，就会出现在空中发一个
+执行不了的动作 —— 角色还是摔死。所以：
+
+- 在地面 → `pre_ride_fly`（能执行）
+- 在空中 → `turn_away`（能执行，至少别往崖里飞）
+- 下坠中 → `wait_landing`（接受现实，PREVENT_FALL 明确这是不可恢复状态）
+
+### 单测
+
+```bash
+go test ./internal/server/ -run SafetyAdvice -v -count=1
+```
+
+7 项全覆盖，重点验证「空中不给预骑」：
+
+```
+TestSafetyAdvice_CliffOnGround  → pre_ride_fly (mustOnGround=true)
+TestSafetyAdvice_CliffInAir     → turn_away   ← 关键
+TestSafetyAdvice_Falling        → wait_landing
+TestSafetyAdvice_Swimming       → swim_to_land
+TestSafetyAdvice_LowStamina     → ground_rest (critical)
+TestSafetyAdvice_OK             → none (low)
+TestSafetyAdvice_UrgencyOrder   → critical 在前
+```
+
+### 仍未实现的前置
+
+`PREVENT_FALL.md` 列的硬阻塞仍然存在，本层只是**产出正确的动作建议**，不负责执行：
+
+| 问题 | 状态 |
+|---|---|
+| 骑上飞行精灵的前置操作（呼出精灵面板+选精灵） | 未实现 |
+| 键位不能硬编码（官方无公开键表） | 未解决 |
+| 队伍无飞行精灵 | 阻塞 |
+
+即：**建议是对的，但「怎么骑上去」这一步还没做**。
