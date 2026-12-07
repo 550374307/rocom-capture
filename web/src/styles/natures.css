@@ -1,0 +1,21 @@
+/* 性格对照表（二开） */
+.nat-page { padding: 14px; max-width: 1000px; margin: 0 auto; }
+.nat-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.nat-title { font-weight: 700; font-size: 16px; }
+.nat-sub { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.nat-search { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: inherit; font-size: 13px; min-width: 180px; }
+.nat-search:focus { outline: none; border-color: #4f8ef7; }
+.nat-err { color: #ef4444; font-size: 13px; margin-bottom: 8px; }
+.nat-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.nat-chip { padding: 4px 12px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; transition: all .15s; }
+.nat-chip:hover { border-color: #4f8ef755; color: inherit; }
+.nat-chip.on { background: #4f8ef722; border-color: #4f8ef7; color: #7db4ff; font-weight: 600; }
+.nat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.nat-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+.nat-name { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.nat-eff { display: flex; gap: 6px; flex-wrap: wrap; }
+.nat-eff .up, .nat-eff .down { font-size: 11px; padding: 1px 7px; border-radius: 5px; font-weight: 600; }
+.nat-eff .up { background: #22c55e22; color: #4ade80; }
+.nat-eff .down { background: #ef444422; color: #f87171; }
+.nat-empty { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; }
+.nat-foot { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: var(--panel, #ffffff06); color: var(--muted); font-size: 11px; line-height: 1.7; }
