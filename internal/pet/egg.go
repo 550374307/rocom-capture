@@ -337,6 +337,10 @@ type EggView struct {
 
 	// 蛋壳内的隐藏属性(GoodsItem.egg_core，路径见 scene/eggcore.go)。
 	// 只有登录包带 goods_trans 时才有。
+	// 随机蛋(神奇的蛋)的候选物种: 按孵化时长反推, 实测有依据但通常不唯一。
+	// 见 gamedata.RandomEggCandidates 与 docs/eggs.md。
+	RandomCandidates []gamedata.RandomEggCandidate `json:"randomCandidates,omitempty"`
+	RandomPoolSize   int                           `json:"randomPoolSize,omitempty"`
 	HideCore   *EggHideCore `json:"hideCore,omitempty"`
 	Speciality string       `json:"speciality,omitempty"`
 	Blood      string       `json:"blood,omitempty"`
@@ -420,6 +424,12 @@ func ToEggView(e Egg, db *gamedata.DB) *EggView {
 		v.Name = "精灵蛋"
 	}
 	v.fillType(e, db)
+	// 随机蛋(conf_id=0): 按孵化时长反推候选物种(实测依据见 docs/eggs.md)。
+	if v.ConfID == 0 && v.MaxSecs > 0 && db != nil {
+		v.RandomPoolSize = db.RandomEggPoolSize()
+		v.RandomCandidates = db.RandomEggCandidates(v.MaxSecs, e.Height, e.Weight)
+	}
+
 	// 蛋壳里的隐藏属性: 映射到展示字段(来自 BagItem.egg_core)。
 	if e.Core != nil {
 		v.HideCore = &EggHideCore{

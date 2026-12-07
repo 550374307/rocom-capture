@@ -42,6 +42,8 @@ type Server struct {
 	lastWildsAll    map[string][]map[string]any
 	// lastAvatars 缓存同世界其他玩家(scene.PlayAvatar), 供 /api/online 联机页
 	lastAvatars     map[string][]scene.PlayAvatar
+	// petMeta: cfgId -> AOI 里见过的宠物属性(性格/变异), 供联机页补投掷宠
+	petMeta         map[int32]PetMeta
 	lastHome        map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
 	lastBattle      map[string]*battleLive
 	lastStamina     map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)

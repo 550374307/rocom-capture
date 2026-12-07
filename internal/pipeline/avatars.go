@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/scene"
+	"github.com/whoisnian/rocom-capture/internal/server"
 )
 
 // 同世界其他玩家的累积状态(二开新增)。
@@ -92,3 +93,34 @@ func (p *Pipeline) mergeAvatars(acc string, avs []scene.PlayAvatar) {
 	p.srv.SetLastAvatars(acc, out)
 	_ = time.Now()
 }
+
+// PetMeta 是从 AOI 实体(npcs)里抓到的一只宠物的可见属性。
+// 关键: 投掷记录(throwed_pet_infos)只有 gid+npcId, 不带性格/血脉;
+// 但同一只宠物的实体(ActorInfo.npc)带 npc_base, 里面有 nature/mutation_type/glass。
+// 所以按 npcId 建索引, 供联机页把「他丢出的精灵」补上性格。
+type PetMeta struct {
+	CfgID    int32  `json:"cfgId"`
+	Name     string `json:"name,omitempty"`
+	Level    int32  `json:"level,omitempty"`
+	NatureID uint32 `json:"natureId,omitempty"`
+	Mutation uint32 `json:"mutation,omitempty"`
+	GlassType  int32 `json:"glassType,omitempty"`
+	GlassValue int32 `json:"glassValue,omitempty"`
+	Voice    int32  `json:"voice,omitempty"`
+	BloodID  uint32 `json:"bloodId,omitempty"`
+}
+
+// RecordPetMeta 把 AOI 实体里野生宠的可见属性转交给 server 缓存(按 cfgId)。
+func (p *Pipeline) RecordPetMeta(metas []PetMeta) {
+	for _, m := range metas {
+		if m.CfgID != 0 {
+			p.srv.SetPetMeta(server.PetMeta{
+				CfgID: m.CfgID, Level: m.Level,
+				NatureID: m.NatureID, Mutation: m.Mutation,
+				GlassType: m.GlassType, GlassValue: m.GlassValue,
+			})
+		}
+	}
+}
+
+

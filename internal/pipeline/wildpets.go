@@ -194,6 +194,22 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	if avs := scene.ParseAvatars(body); len(avs) > 0 {
 		p.mergeAvatars(acc, avs)
 	}
+	// 记录 AOI 里每只宠物的可见属性(性格/变异), 供联机页补「他丢出的精灵」
+	{
+		var metas []PetMeta
+		for _, a := range actors {
+			if !a.IsWildPet() && a.Nature == 0 && a.Mutation == 0 {
+				continue
+			}
+			metas = append(metas, PetMeta{
+				CfgID: a.CfgID, Level: a.Lv,
+				NatureID: uint32(a.Nature), Mutation: uint32(a.Mutation),
+				GlassType: a.GlassType, GlassValue: a.GlassValue,
+				Voice: a.Voice,
+			})
+		}
+		p.RecordPetMeta(metas)
+	}
 	log.Printf("[OBS] snapshot=%v actors=%d wilds=%v", snapshot, len(actors), ts != nil)
 	for _, a := range actors {
 		// 每个野生实体都记一份近期缓存: 捕捉通知是独立包, 只有 actor_id,

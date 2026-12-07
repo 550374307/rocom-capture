@@ -72,6 +72,7 @@ type NpcActor struct {
 	Height     int32 // npc_base.height(÷100=米)
 	Weight     int32 // npc_base.weight(÷1000=千克)
 	Voice      int32 // npc_base.voice(嗓音,-100~100)
+	Nature     int32 // npc_base.nature(性格 id,1-30;见 NATURE_CONF)
 	Mutation   int32 // npc_base.mutation_type,位标志,见下 Mutation* 常量(与 PetData 同一套)
 	GlassType  int32 // npc_base.glass_info.glass_type(0=GT_NULL 非炫彩 / 1=普通炫彩 / 2=隐藏炫彩)
 	GlassValue int32 // npc_base.glass_info.glass_value(是哪一种炫彩,见 gamedata.DB.GlassDesc)
@@ -202,6 +203,8 @@ func parseActorInfo(b []byte) (NpcActor, bool) {
 				a.Height = int32(v)
 			case 12:
 				a.Weight = int32(v)
+			case 13:
+				a.Nature = int32(v) // npc_base.nature: 性格 id
 			case 14:
 				a.Mutation = int32(v)
 			case 31:

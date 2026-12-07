@@ -172,7 +172,44 @@ func (s *Server) buildThrowedPet(tp scene.PlayThrowedPet) ThrowedPetView {
 		v.Species = s.db.Species(uint32(cfg))
 	}
 	v.Name = v.Species
+	if tp.Level != 0 {
+		v.Level = tp.Level
+	}
+	// 用 AOI 实体里见过的属性补全(投掷记录本身只有 gid+npcId)。
+	// 注意: 这些是**那只宠物的实体**属性, 不是投掷瞬间专属; 同一 cfgId 会把
+	// 最近一次见到的性格带出来, 属近似(服务器不给投掷物的个体属性)。
+	if m, ok := s.PetMetaOf(cfg); ok {
+		v.Nature, v.NaturePos, v.NatureNeg = s.natureFields(m.NatureID)
+		if m.Mutation != 0 {
+			v.Polluted = scene.IsPollutedMutation(m.Mutation)
+			v.Shiny = m.Mutation&uint32(scene.MutationShiny) != 0
+		}
+		if m.GlassType != 0 {
+			v.Glass = s.db.GlassDesc(m.GlassType, m.GlassValue)
+		}
+	}
 	return v
+}
+
+// natureFields 把性格 id 转成「名称 / +10% 维度 / -10% 维度」。
+// 三条都为空时说明该 id 不在 NATURE_CONF(1-30), 多半是服务器没下发。
+func (s *Server) natureFields(natureID uint32) (name, pos, neg string) {
+	if natureID == 0 {
+		return "", "", ""
+	}
+	ni, ok := s.db.NatureInfoOf(natureID)
+	if !ok {
+		// 退回只查名字(短表)
+		return s.db.Nature(natureID), "", ""
+	}
+	name = ni.Name
+	if ni.Pos != 0 {
+		pos = attrDimName[ni.Pos]
+	}
+	if ni.Neg != 0 {
+		neg = attrDimName[ni.Neg]
+	}
+	return name, pos, neg
 }
 
 // fillPetMeta 把血脉/性格/奖牌补进展示结构。
@@ -268,4 +305,35 @@ func (s *Server) SetLastAvatars(account string, list []scene.PlayAvatar) {
 		s.lastAvatars = map[string][]scene.PlayAvatar{}
 	}
 	s.lastAvatars[account] = list
+}
+
+// PetMeta 是 AOI 实体里见过的宠物可见属性(供联机页补投掷宠信息)。
+type PetMeta struct {
+	CfgID     int32  `json:"cfgId"`
+	Level     int32  `json:"level,omitempty"`
+	NatureID  uint32 `json:"natureId,omitempty"`
+	Mutation  uint32 `json:"mutation,omitempty"`
+	GlassType int32  `json:"glassType,omitempty"`
+	GlassValue int32 `json:"glassValue,omitempty"`
+}
+
+// SetPetMeta 记录 AOI 里宠物实体属性(由管线调用)。
+func (s *Server) SetPetMeta(m PetMeta) {
+	if m.CfgID == 0 {
+		return
+	}
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	if s.petMeta == nil {
+		s.petMeta = map[int32]PetMeta{}
+	}
+	s.petMeta[m.CfgID] = m
+}
+
+// PetMetaOf 查某 cfgId 的可见属性。
+func (s *Server) PetMetaOf(cfgID int32) (PetMeta, bool) {
+	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	m, ok := s.petMeta[cfgID]
+	return m, ok
 }
