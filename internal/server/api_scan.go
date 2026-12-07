@@ -47,12 +47,16 @@ func (s *Server) handleScanPlan(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	acc := s.acct(r)
 
-	radius := 100.0
+	// radius 以**米**为单位(默认 100m); 内部统一按厘米算, 因为协议坐标
+	// Position 是 UE 世界坐标, 1 单位 = 1 厘米(docs/map.md)。
+	// 传错单位会让落点数翻几十倍, 是很容易踩的坑。
+	radiusM := 100.0
 	if v := q.Get("radius"); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil && f > 0 {
-			radius = f
+			radiusM = f
 		}
 	}
+	radius := radiusM * 100 // 米 -> 厘米
 	sceneID := int64(0)
 	if v := q.Get("scene"); v != "" {
 		sceneID, _ = strconv.ParseInt(v, 10, 64)
@@ -74,7 +78,7 @@ func (s *Server) handleScanPlan(w http.ResponseWriter, r *http.Request) {
 		"stops":   stops,
 		"points":  len(pts),
 		"covered": covered,
-		"radius":  radius,
+		"radius":  radiusM, "radiusCm": radius,
 		"scene":   sceneID,
 	})
 }
