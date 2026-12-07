@@ -476,6 +476,9 @@ func retFailed(b []byte) bool {
 
 // scanFields/subMsg 是 wire 包同名函数的包内别名(本包调用密集,免去处处带包名)。
 var (
-	scanFields = wire.ScanFields
-	subMsg     = wire.SubMsg
+	scanFields  = wire.ScanFields
+	subMsg      = wire.SubMsg
+	wireVarint  = wire.Varint
+	wireBytes   = wire.Bytes
+	wireSubs    = wire.Subs
 )

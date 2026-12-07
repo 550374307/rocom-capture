@@ -188,6 +188,13 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	if snapshot {
 		actors = scene.ParseSceneActors(body)
 	}
+	// 同世界其他玩家(avatar): 服务器会下发好友的角色/丢宠/捕捉状态。
+	// 单独抽出来观察, 不影响野生宠逻辑。
+	for _, av := range scene.ParseAvatars(body) {
+		log.Printf("[AVATAR] uin=%d actor=%d name=%s lv=%d pos=(%d,%d,%d) throwed=%d catch=%d battle=%v rel=%d/%d uins=(%d,%d)",
+			av.Uin, av.ActorID, av.Name, av.Level, av.Pos.X, av.Pos.Y, av.Pos.Z,
+			len(av.ThrowedPets), len(av.CatchRecord), av.InBattle, av.RelType, av.RelStatus, av.RelUin1, av.RelUin2)
+	}
 	log.Printf("[OBS] snapshot=%v actors=%d wilds=%v", snapshot, len(actors), ts != nil)
 	for _, a := range actors {
 		// 每个野生实体都记一份近期缓存: 捕捉通知是独立包, 只有 actor_id,
