@@ -40,6 +40,8 @@ type Server struct {
 	lastWild         map[string]any // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
 	// lastWildsAll 缓存「AOI 内全部可捕捉野怪」(不受 wildMatch 过滤), 供 /api/script/wilds
 	lastWildsAll    map[string][]map[string]any
+	// lastAvatars 缓存同世界其他玩家(scene.PlayAvatar), 供 /api/online 联机页
+	lastAvatars     map[string][]scene.PlayAvatar
 	lastHome        map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
 	lastBattle      map[string]*battleLive
 	lastStamina     map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
@@ -178,6 +180,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/skill/{id}", s.handleSkillDetail)
 	// 采集点(自动采矿脚本用;数据来自抓包累积)
 	s.mux.HandleFunc("GET /api/script/gathers", s.handleScriptGathers)
+	// 大世界联机(同世界其他玩家 + 同游捕捉)
+	s.mux.HandleFunc("GET /api/online", s.handleOnline)
 	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
 	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
 	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)

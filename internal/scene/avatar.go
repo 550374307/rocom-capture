@@ -47,9 +47,19 @@ type PlayAvatar struct {
 }
 
 // PlayThrowedPet 是好友丢出的精灵。
+//
+// 同时带上从 npc_base 解出的展示字段:血脉(id 23=污染 24=奇异)、变异位、
+// 性格。这些在**捕捉之前**就在 AOI 实体里下发,所以能看到「他会什么奇异技能」。
 type PlayThrowedPet struct {
 	Gid   uint64
 	NpcID uint32
+	Level int32  // npc_base 里的 lv(没有则 0)
+
+	BloodID  uint32 // npc_base.blood_id(或 blood_mix_skill_dam_type 映射)
+	NatureID uint32 // npc_base.nature
+	Mutation uint32 // npc_base.mutation_type(位标志)
+	GlassType   int32
+	GlassValue  int32
 }
 
 // PlayCatchRecord 是好友的捕捉记录(Raw 保留原字节供解包数据对照)。

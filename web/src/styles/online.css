@@ -1,0 +1,38 @@
+/* 大世界联机页(二开) */
+.online-page { padding: 14px; max-width: 900px; margin: 0 auto; }
+.online-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.online-title { font-weight: 700; font-size: 16px; }
+.ol-sub { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.ol-refresh { padding: 5px 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: inherit; font-size: 12px; cursor: pointer; }
+.ol-refresh:hover { border-color: #4f8ef7; }
+.ol-err { color: #ef4444; font-size: 13px; margin-bottom: 8px; }
+.ol-banner { padding: 10px 14px; border-radius: 10px; background: #f59e0b1a; border: 1px solid #f59e0b44; color: #fbbf24; font-size: 13px; margin-bottom: 12px; }
+.ol-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13px; line-height: 2; }
+.ol-list { display: flex; flex-direction: column; gap: 10px; }
+.ol-player { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); }
+.ol-player.together { border-color: #f59e0b66; background: #f59e0b0a; }
+.ol-player-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.ol-name { font-weight: 700; font-size: 15px; }
+.ol-lv { font-size: 12px; color: var(--muted); }
+.ol-pos { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; margin-bottom: 8px; }
+.ol-section { font-size: 11px; font-weight: 700; color: var(--muted); margin: 10px 0 6px; letter-spacing: 1px; }
+.ol-pets { display: flex; flex-direction: column; gap: 6px; }
+.ol-pet { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel, #ffffff06); }
+.ol-pet-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ol-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; margin-top: 4px; }
+.ol-key { color: var(--muted); font-size: 11px; }
+.ol-val { font-weight: 600; }
+.ol-tag { display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+.ol-tag.gold { background: #f59e0b22; color: #fbbf24; }
+.ol-tag.bad { background: #ef444422; color: #f87171; }
+.ol-tag.good { background: #22c55e22; color: #4ade80; }
+.ol-tag.warn { background: #f9731622; color: #fb923c; }
+.ol-tag.blue { background: #4f8ef722; color: #7db4ff; }
+.ol-tag.purple { background: #a855f722; color: #c084fc; }
+.ol-skill { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 7px; border-radius: 5px; background: #4f8ef71a; color: #7db4ff; }
+.ol-skill img { width: 16px; height: 16px; border-radius: 3px; }
+.ol-medal { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 7px; border-radius: 5px; background: #a855f71a; color: #c084fc; }
+.ol-medal img { width: 16px; height: 16px; border-radius: 3px; }
+.ol-catches { display: flex; flex-wrap: wrap; gap: 6px; }
+.ol-catch { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; background: #00000022; border: 1px solid var(--line); font-size: 12px; }
+.ol-foot { margin-top: 16px; padding: 10px 14px; border-radius: 8px; background: var(--panel, #ffffff06); color: var(--muted); font-size: 11px; line-height: 1.7; }

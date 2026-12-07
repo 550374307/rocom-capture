@@ -54,6 +54,8 @@ type DB struct {
 	buffNames    map[uint32]BuffName
 	buffTypes    map[uint32]string
 	typeChart    map[uint32]TypeChart
+	bloods       map[uint32]Blood
+	natures      map[uint32]NatureInfo
 	exploreTypes map[uint32]string
 	glass        glassData           // 炫彩外观与色卡素材(见 Glass / GlassDesc)
 	evoIndex     map[uint32][]uint32 // 进化链分组 -> 该链各 petbase_id
@@ -326,6 +328,8 @@ func Load() (*DB, error) {
 		buffNames:    loadBuffNames(),
 		buffTypes:    loadBuffTypes(),
 		typeChart:    loadTypeChart(),
+		bloods:       loadBloods(),
+		natures:      loadNatures(),
 		exploreTypes: loadExploreTypes(),
 		nestFurn:     nestFurn,
 	}

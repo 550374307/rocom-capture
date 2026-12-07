@@ -32,6 +32,12 @@ var buffFullRaw []byte
 //go:embed data/buff_types.json
 var buffTypesRaw []byte
 
+//go:embed data/pet_blood.json
+var petBloodRaw []byte
+
+//go:embed data/pet_nature.json
+var petNatureRaw []byte
+
 //go:embed data/type_chart.json
 var typeChartRaw []byte
 

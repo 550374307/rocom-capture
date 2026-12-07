@@ -36,6 +36,8 @@ type Pipeline struct {
 	// LOGIN_RSP 时解析 user_id 建映射。登录回包自身也带背包/队伍/奖牌快照,须先登记再归属。
 	// 从库中预热已知映射:配合会话密钥缓存,抓包服务重启后无需再等登录回包即可归属消息。
 	connAccount map[string]string
+	// avatarCache: 账号 -> actorID -> 同世界玩家累积状态(见 mergeAvatars)
+	avatarCache map[string]map[uint64]*scene.PlayAvatar
 	// ops: opcode 最后到达时间, 供脚本判定界面状态(背包/精灵编队/地图)
 	ops          *opSeen
 	tp           *teleportSeen

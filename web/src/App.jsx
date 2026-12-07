@@ -14,6 +14,7 @@ const NAV = [
   { to: '/eggs', label: '精灵蛋', icon: '🥚' },
   { to: '/map', label: '实时地图', icon: '🗺️' },
   { to: '/battles', label: '战斗记录', icon: '⚔️' },
+  { to: '/online', label: '联机', icon: '🌐' },
   { to: '/bag', label: '背包', icon: '🎒' },
 ]
 
