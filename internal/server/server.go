@@ -189,6 +189,8 @@ func (s *Server) routes() {
 	// 大范围扫描路线规划(AOI 覆盖)
 	s.mux.HandleFunc("GET /api/scan/plan", s.handleScanPlan)
 	s.mux.HandleFunc("GET /api/script/gather_points", s.handleScriptGatherPoints)
+	// 野怪刷新点库(自动寻路用;坐标靠 AOI 实测累积,配置表里没有)
+	s.mux.HandleFunc("GET /api/script/spawnpoints", s.handleScriptSpawnPoints)
 	s.mux.HandleFunc("POST /api/admin/clean_gathers", s.handleAdminCleanGathers)
 	s.mux.HandleFunc("POST /api/admin/clean_throws", s.handleAdminCleanThrows)
 	s.mux.HandleFunc("GET /api/script/gather_events", s.handleScriptGatherEvents)

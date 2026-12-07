@@ -415,6 +415,41 @@ CREATE TABLE IF NOT EXISTS map_mark (
 );
 CREATE INDEX IF NOT EXISTS idx_mark_scene ON map_mark(account, scene_res_id);
 
+-- === 野怪刷新点库(二开新增) ===
+-- 一行 = 一个已被实测确认的刷新点。坐标不在任何客户端配置里(AREA_SCENOBJ_CONF 为空,服务器
+-- 动态生成,见 docs/map.md 6.2),只能从 AOI 下发的实体位置累积;野怪 AI 跑在客户端且不过网,
+-- 故下发位置 ≈ 刷新点(误差是它自己绕的那几米)。详见 store/spawnpoint.go 的整体说明。
+-- 这张表是**世界数据**,不属于某个账号:同一场景的刷新点对所有角色都一样,故不设 account 列,
+-- 多账号的观测共同累积(source 记录来源,便于回溯是哪条通道喂进来的)。
+-- 坐标 (x,y,z) 是锚点即首次观测值,后续观测只在 SpawnMergeRadius(5m)内归并并累加 count,
+-- 故锚点永不漂移、重复写入必定命中同一行。主键即唯一索引,天然防重复。
+CREATE TABLE IF NOT EXISTS spawn_point (
+  scene_res_id INTEGER NOT NULL,
+  cfg_id INTEGER NOT NULL,
+  x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL,
+  name TEXT, refresh_id INTEGER, lv INTEGER,
+  count INTEGER NOT NULL DEFAULT 0,
+  first_seen INTEGER, last_seen INTEGER,
+  source TEXT, actor_id TEXT, updated_at INTEGER,
+  PRIMARY KEY(scene_res_id, cfg_id, x, y, z)
+);
+-- 按场景 + 种类查「这类野怪在图上有几个刷点」;按 count 排序在查询里做。
+CREATE INDEX IF NOT EXISTS idx_spawn_scene_cfg ON spawn_point(scene_res_id, cfg_id, count DESC);
+CREATE INDEX IF NOT EXISTS idx_spawn_count ON spawn_point(count DESC);
+
+-- 采集水位(断点续传):一条抓包连接一行,last_ms 是**已并入库**的最新消息时刻(UnixMilli)。
+-- 重启后重喂同一份 pcap、或同一份回放被再跑一遍时,早于它的包直接跳过,count 不会越加越大。
+-- 用包时刻而非墙钟:离线回放的包时刻是几小时前的,拿 time.Now() 当水位在回放场景下没有意义。
+CREATE TABLE IF NOT EXISTS spawn_watermark (
+  conn_id TEXT PRIMARY KEY,
+  account TEXT,
+  last_ms INTEGER NOT NULL DEFAULT 0,
+  packets INTEGER NOT NULL DEFAULT 0,
+  observations INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER
+);
+
 
 
 `)

@@ -54,6 +54,8 @@ type Pipeline struct {
 	warnedSole bool // 是否已提示过「回退到唯一已知账号」
 	conns      map[string]*connState
 	accts      map[string]*acctState
+	// spawns: 野怪刷新点采集态(见 spawnpoints.go)。只在这个 goroutine 里读写。
+	spawns *spawnCollector
 }
 
 // connState 是单条 GCP 连接的实时地图状态。场景 res 与区域只在切场景/跨触发体时下发、
@@ -124,6 +126,7 @@ func New(st *store.Store, db *gamedata.DB, srv *server.Server) *Pipeline {
 		conns:       map[string]*connState{},
 		accts:       map[string]*acctState{},
 	}
+	p.spawns = p.newSpawnCollector()
 	if saved, err := st.LoadSessionAccounts(); err == nil {
 		p.connAccount = saved
 	}
@@ -220,6 +223,8 @@ func (p *Pipeline) Run(eng *capture.Engine) {
 	for m := range eng.Out {
 		p.handle(m)
 	}
+	// 通道关闭(离线回放跑完):把还攒在内存里的观测强制落库,否则最后几秒的包会丢。
+	p.FlushSpawn(true)
 }
 
 func (p *Pipeline) handle(m capture.Message) {
@@ -261,6 +266,9 @@ func (p *Pipeline) handle(m capture.Message) {
 		p.settleLayer(m.Session, acc, m.Time)
 	}
 
+	// 刷新点攒批落库:限频检查(常态是两次整数比较),攒够行数或到间隔才真的写。
+	// 放在分发之前,保证高频的 AOI 通道(m=0x0414)不会被任何 return 提前跳过。
+	p.FlushSpawn(false)
 	// 精灵蛋与宠物、场景都相关(破壳回包同时带新宠物,收蛋通知也走奖励通道),
 	// 故不参与「消费即返回」的分发,单独过一遍。
 	p.handleEgg(m, acc)

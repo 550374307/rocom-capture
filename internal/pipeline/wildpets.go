@@ -191,9 +191,12 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	// 同世界其他玩家(avatar): 服务器会下发好友的角色/丢宠/捕捉状态。
 	// 单独抽出来观察, 不影响野生宠逻辑。
 	// 同世界其他玩家: 解析后缓存给 /api/online(联机页), 不刷日志(量大)
+	// 同世界其他玩家(avatar): 解析后缓存给 /api/online。
 	if avs := scene.ParseAvatars(body); len(avs) > 0 {
+		log.Printf("[AV] count=%d", len(avs))
 		p.mergeAvatars(acc, avs)
 	}
+
 	// 记录 AOI 里每只宠物的可见属性(性格/变异), 供联机页补「他丢出的精灵」
 	{
 		var metas []PetMeta
@@ -288,6 +291,9 @@ func (p *Pipeline) observeWilds(conn, acc string, body []byte, now time.Time, sn
 	p.paintSeen(conn, acc, cs.res, nil)
 	// 同步推送「全部可捕捉野怪」给 /api/script/wilds(自动捕捉用)
 	p.PushWildsAll(conn, acc, now)
+	// 顺手把本包已解析好的实体并进刷新点库:复用上面这份 actors,不再解析一次包
+	// (见 spawnpoints.go 的说明)。
+	p.HarvestSpawn(conn, acc, actors, now)
 
 	if changed {
 		p.pushWilds(conn, acc, now)

@@ -104,7 +104,10 @@ func ParseAvatars(body []byte) []PlayAvatar {
 			dive(val, depth-1)
 		})
 	}
-	dive(body, 3)
+	// 先试 body 本身就是 ActorInfo 的情况(进场快照的单条实体、测试构造)。
+	// 只遍历字段会让这种输入永远解析不出来 —— 曾因此导致联机页永久空。
+	add(body)
+	dive(body, 6)
 	return out
 }
 
