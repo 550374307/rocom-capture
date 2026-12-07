@@ -187,6 +187,14 @@ function EggCard({ egg, onPet }) {
               ? '双亲之一住学院小窝:蛋必定继承那只的性格'
               : '性格有概率继承双亲之一,没中就另滚(「其他」);蛋上没有性格字段')
             : '蛋上没有性格字段,双亲也没记下,破壳才知道'} />
+        {egg.hideCore && (
+          <>
+            {egg.blood ? <Row k="血脉" v={egg.blood} title="来自蛋壳里的 PetEggCore(服务器确实下发)" /> : null}
+            {egg.speciality ? <Row k="特长" v={egg.speciality} title="蛋壳里就有, 不用等破壳" /> : null}
+            {egg.gender ? <Row k="性别" v={egg.gender} title="蛋壳里就有" /> : null}
+            {egg.attrs?.length ? <Row k="六维" v={egg.attrs.join(' / ')} title="蛋壳里的个体属性" /> : null}
+          </>
+        )}
         <Row k="时间" v={timeNode(egg.obtainedAt)} title={`获得时间 ${fmtTime(egg.obtainedAt)}`} />
       </div>
 
@@ -196,6 +204,26 @@ function EggCard({ egg, onPet }) {
           <span className={p.pct >= 100 ? 'val-hot-hi' : undefined}>{p.pct >= 100 ? '可破壳' : p.pct + '%'}</span>
         </div>
       )}
+
+      {egg.randomCandidates?.length ? (
+        <div className="egg-cand">
+          <div className="egg-cand-head">
+            可能的孵出物种 <em>{egg.randomCandidates.length} 个候选</em>
+            <span className="egg-cand-hint" title="按孵化时长反推(有实测依据), 身高体重仅标注不剔除">?</span>
+          </div>
+          <div className="egg-cand-list">
+            {egg.randomCandidates.slice(0, 12).map((c) => (
+              <span key={c.conf} className={'egg-cand-item' + (c.sizeHit ? ' hit' : '')}
+                title={c.sizeHit ? '尺寸也落在该物种蛋区间内' : ''}>
+                {c.name}
+              </span>
+            ))}
+            {egg.randomCandidates.length > 12 && (
+              <span className="egg-cand-more">+{egg.randomCandidates.length - 12}</span>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <Parents p={egg.parents} onPet={onPet} />
     </div>

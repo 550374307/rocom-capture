@@ -131,3 +131,16 @@
 /* 从背包页跳来时的 itemId 过滤提示(见 EggList.jsx) */
 .eggs-filter-tip { display: flex; align-items: center; gap: 10px; padding: 6px 12px; margin-bottom: 8px;
   background: #4f8ef718; border: 1px solid #4f8ef744; border-radius: 8px; font-size: 12px; }
+
+/* 随机蛋候选物种(二开) */
+.egg-cand { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #ffffff08; border: 1px solid var(--line); }
+.egg-cand-head { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.egg-cand-head em { font-style: normal; color: #7db4ff; }
+.egg-cand-hint { display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; border-radius: 50%; background: var(--line); color: var(--muted);
+  font-size: 9px; cursor: help; }
+.egg-cand-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.egg-cand-item { font-size: 11px; padding: 1px 7px; border-radius: 5px;
+  background: #ffffff0a; color: var(--muted); border: 1px solid transparent; }
+.egg-cand-item.hit { background: #4f8ef722; color: #7db4ff; border-color: #4f8ef744; font-weight: 600; }
+.egg-cand-more { font-size: 10px; color: var(--muted); padding: 1px 6px; }

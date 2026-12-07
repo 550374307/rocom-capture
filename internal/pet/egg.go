@@ -13,6 +13,8 @@ import (
 	"math"
 	"slices"
 
+	"strconv"
+
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
@@ -444,6 +446,26 @@ func ToEggView(e Egg, db *gamedata.DB) *EggView {
 		for _, a := range e.Core.Attrs {
 			v.HideCore.Attrs = append(v.HideCore.Attrs, [2]int32{int32(a.Type), a.Value})
 		}
+		// 文本化: 血脉/性格/特长/性别/六维
+		if e.Core.BloodID != 0 {
+			v.Blood = dbBloodName(db, e.Core.BloodID)
+		}
+		if e.Core.Nature != 0 {
+			v.Natures = []string{dbNatureName(db, e.Core.Nature)}
+			v.NatureSure = true // 蛋壳里直接给了性格, 不是推测
+		}
+		if e.Core.Speciality != 0 {
+			v.Speciality = dbSpecialityName(db, e.Core.Speciality)
+		}
+		switch e.Core.Gender {
+		case 1:
+			v.Gender = "♂"
+		case 2:
+			v.Gender = "♀"
+		}
+		for _, a := range e.Core.Attrs {
+			v.Attrs = append(v.Attrs, attrDimName[int32(a.Type)]+" "+itoa32(a.Value))
+		}
 	}
 	return v
 
@@ -722,4 +744,35 @@ type EggHideCore struct {
 	Mutation   uint32     `json:"mutation,omitempty"`
 	GlassType  int32      `json:"glassType,omitempty"`
 	Attrs      [][2]int32 `json:"attrs,omitempty"`
+}
+
+// 下面几个只在 hideCore 有值时用, 避免把 gamedata 依赖铺得到处都是。
+func dbBloodName(db *gamedata.DB, id uint32) string {
+	if db == nil {
+		return ""
+	}
+	return db.BloodName(id)
+}
+
+func dbNatureName(db *gamedata.DB, id uint32) string {
+	if db == nil {
+		return ""
+	}
+	if ni, ok := db.NatureInfoOf(id); ok {
+		return ni.Name
+	}
+	return db.Nature(id)
+}
+
+func dbSpecialityName(db *gamedata.DB, id uint32) string {
+	if db == nil {
+		return ""
+	}
+	return db.Speciality(id)
+}
+
+var attrDimName = map[int32]string{1: "生命", 2: "物攻", 3: "魔攻", 4: "物防", 5: "魔防", 6: "速度"}
+
+func itoa32(v int32) string {
+	return strconv.Itoa(int(v))
 }
