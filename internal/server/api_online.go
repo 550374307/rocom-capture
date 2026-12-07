@@ -263,6 +263,9 @@ func (s *Server) SetLastAvatars(account string, list []scene.PlayAvatar) {
 		return
 	}
 	s.posMu.Lock()
+	defer s.posMu.Unlock()
+	if s.lastAvatars == nil {
+		s.lastAvatars = map[string][]scene.PlayAvatar{}
+	}
 	s.lastAvatars[account] = list
-	s.posMu.Unlock()
 }

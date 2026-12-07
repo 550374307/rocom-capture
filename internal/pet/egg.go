@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protowire"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
+	"github.com/whoisnian/rocom-capture/internal/scene"
 	"github.com/whoisnian/rocom-capture/internal/wire"
 )
 
@@ -38,6 +39,9 @@ type Egg struct {
 	ItemID     uint32 // 蛋物品 id(107028…),查 gamedata.EggItemInfo 得显示名/图标/物种
 	Num        uint64 // bag_item.num:这件物品的数量。蛋不可堆叠,恒为 1;**归零即离包**(见 ParseChangedEggs)
 	UpdateTime int32  // bag_item.update_time:进包/最后变更时刻,即「获得时间」
+	// 蛋壳里的隐藏属性(BagItem.egg_core); 无则为 nil
+	Core *scene.EggCore
+
 	// 以下来自 egg_data(PetEggBrief)
 	ConfID      uint32 // 物种 conf_id;随机蛋(神奇的蛋)为 0
 	Height      int32  // ÷100 米(下蛋时定死)
@@ -218,6 +222,12 @@ func parseBagItemEgg(b []byte) (Egg, bool) {
 		case num == 15 && typ == protowire.BytesType: // egg_data(PetEggBrief)
 			got = true
 			parseEggBrief(val, &e)
+		case num == 16 && typ == protowire.BytesType: // egg_core(PetEggCore)
+			if c, ok := scene.ParseEggCoreRaw(val); ok {
+				e.Core = &c
+			}
+		case num == 14 && typ == protowire.VarintType:
+			// type(14) 是 BagItem 的类型标记, 蛋=8; 只用于判定
 		}
 	})
 	if !got || e.Gid == 0 {
@@ -325,6 +335,13 @@ type EggView struct {
 	Quality   int32  `json:"quality,omitempty"`   // 物品品质(4/5;珍贵蛋按 5 算,同客户端)
 	SortID    int32  `json:"sortId,omitempty"`    // 物品排序号(同品质时的次级键)
 
+	// 蛋壳内的隐藏属性(GoodsItem.egg_core，路径见 scene/eggcore.go)。
+	// 只有登录包带 goods_trans 时才有。
+	HideCore   *EggHideCore `json:"hideCore,omitempty"`
+	Speciality string       `json:"speciality,omitempty"`
+	Blood      string       `json:"blood,omitempty"`
+	Gender     string       `json:"gender,omitempty"`
+	Attrs      []string     `json:"attrs,omitempty"`
 	Shiny    bool `json:"shiny,omitempty"`    // 异色蛋(品类 2/3):用全站统一的异色标记显示
 	Colorful bool `json:"colorful,omitempty"` // 炫彩蛋(品类 3/6/7)
 
@@ -403,7 +420,23 @@ func ToEggView(e Egg, db *gamedata.DB) *EggView {
 		v.Name = "精灵蛋"
 	}
 	v.fillType(e, db)
+	// 蛋壳里的隐藏属性: 映射到展示字段(来自 BagItem.egg_core)。
+	if e.Core != nil {
+		v.HideCore = &EggHideCore{
+			BloodID:    e.Core.BloodID,
+			Nature:     e.Core.Nature,
+			Speciality: e.Core.Speciality,
+			Voice:      e.Core.Voice,
+			Gender:     e.Core.Gender,
+			Mutation:   e.Core.Mutation,
+			GlassType:  e.Core.GlassType,
+		}
+		for _, a := range e.Core.Attrs {
+			v.HideCore.Attrs = append(v.HideCore.Attrs, [2]int32{int32(a.Type), a.Value})
+		}
+	}
 	return v
+
 }
 
 // fillType 定下蛋的品类(异色/炫彩/珍贵…)与排序键。
@@ -664,3 +697,19 @@ func SortHatchingEggs(eggs []*EggView) {
 }
 
 func round3(v float64) float64 { return math.Round(v*1000) / 1000 }
+
+// EggHideCore 是蛋壳里预置的个体属性(PetEggCore)。
+//
+// 实测 2026-12-07: 服务器确实把性格/特长/六维/血脉下发到了蛋上,
+// 路径 PlayerInfo.svr_data_info(11).goods_trans(88) -> GoodsItem.egg_core(20)。
+// 此前只解析 PetEggBrief(egg_info), 所以这些全丢了。
+type EggHideCore struct {
+	BloodID    uint32     `json:"bloodId,omitempty"`
+	Nature     uint32     `json:"nature,omitempty"`
+	Speciality uint32     `json:"speciality,omitempty"`
+	Voice      int32      `json:"voice,omitempty"`
+	Gender     uint32     `json:"gender,omitempty"`
+	Mutation   uint32     `json:"mutation,omitempty"`
+	GlassType  int32      `json:"glassType,omitempty"`
+	Attrs      [][2]int32 `json:"attrs,omitempty"`
+}
