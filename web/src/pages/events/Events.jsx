@@ -188,9 +188,12 @@ function BattleRow({ battle, account, rules, mode }) {
         </div>
         <div className="pet-sub">
           {p.nature || '未知'}
+          {p.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
+          {p.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p.weightPct)}>{p.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>
           {' · V '}<span className={voiceHot(p.voice)}>{p.voice ?? '-'}</span>
         </div>
+        <AttrGrid p={p} />
       </div>
     </div>
   )
