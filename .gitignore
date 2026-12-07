@@ -21,6 +21,11 @@
 /battles/
 *.bin.tmp
 
+# 地形数据(运行时从磁盘加载,非 go:embed;缺文件时 API 返回 503 降级)
+# 由 scripts/terrain/decode.py 从解包的 HeightMap 生成,体积 12MB,不入库
+/internal/gamedata/data/heightfield.*
+/internal/gamedata/data/waterfield.*
+
 # 运行时数据
 *.db
 *.db-journal
