@@ -11,6 +11,54 @@ import { locTag, fmtTime, voiceHot, pctHot } from '../../utils/format'
 import { sanitizeRules, isHighlight, NOTABLE_BLOODS } from './highlight'
 import RulePanel from './RulePanel'
 
+// 六维与性格加成(二开)。数据来自事件快照里的 PetData:
+//   每维 = { value, talentLv(个体值 0-10), nature(+1 性格加成 / -1 性格减益 / 0 无) }
+// 与宠物列表的展示同源。
+const DIMS = [
+  ['hp', '生命'], ['attack', '物攻'], ['spAttack', '魔攻'],
+  ['defense', '物防'], ['spDefense', '魔防'], ['speed', '速度'],
+]
+
+// dimTone 把 nature 增减转成颜色类: 1=加成(绿) / -1=减益(红) / 0=无
+function dimTone(v) {
+  if (v > 0) return ' up'
+  if (v < 0) return ' down'
+  return ''
+}
+
+// talentTone 个体值分级上色(10 满, 0 最低)
+function talentTone(t) {
+  if (t >= 10) return ' perfect'
+  if (t >= 8) return ' great'
+  if (t > 0) return ' some'
+  return ''
+}
+
+// AttrGrid 六维小表:值 + 个体值 + 性格增减箭头
+function AttrGrid({ p }) {
+  const rows = DIMS.filter(([k]) => p && p[k] && typeof p[k] === 'object')
+  if (!rows.length) return null
+  return (
+    <div className="ev-attrs">
+      {rows.map(([k, label]) => {
+        const d = p[k]
+        return (
+          <span key={k} className={'ev-attr' + dimTone(d.nature)} title={
+            `${label} ${d.value}` +
+            (d.talentLv ? ` · 个体值 ${d.talentLv}` : '') +
+            (d.nature > 0 ? ' · 性格加成 +10%' : d.nature < 0 ? ' · 性格减益 -10%' : '')
+          }>
+            <em>{label}</em>
+            <b>{d.value}</b>
+            {d.talentLv > 0 && <i className={'ev-tal' + talentTone(d.talentLv)}>{d.talentLv}</i>}
+            {d.nature !== 0 && <u>{d.nature > 0 ? '▲' : '▼'}</u>}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function Events() {
   const account = useContext(AccountContext)
   const [events, setEvents] = useState([])
@@ -168,10 +216,12 @@ function EventItem({ ev, seq, hl, onOpen }) {
         <div className="pet-sub">
           {p?.nature}
           {p?.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
+          {p?.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p?.weightPct)}>{p?.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>
           {' · V '}<span className={voiceHot(p?.voice)}>{p?.voice ?? '-'}</span>
           {' · '}{locTag(p)}
         </div>
+        <AttrGrid p={p} />
       </div>
     </div>
   )

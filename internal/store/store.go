@@ -180,6 +180,15 @@ CREATE TABLE IF NOT EXISTS eggs (
 -- 孵蛋器槽位:权威顺序来自 PetBackpackInfo.egg_gid / 0x0312 的 egg_gid[],数组下标即槽位(1 起)。
 -- 客户端 GetPlayerBackpackEggInfo 保持原序、UMG_PetHatching 直接按下标填九宫格,蛋自己的
 -- start_hatch_time 排不出这个顺序(同秒入孵的几颗尤其,见 docs/eggs.md)。每份权威快照整表替换。
+-- 蛋壳隐藏属性(二开新增): 按蛋物种 egg_conf 存, 见 store/eggcore.go。
+CREATE TABLE IF NOT EXISTS egg_core (
+  account TEXT NOT NULL, egg_conf INTEGER NOT NULL,
+  blood_id INTEGER, nature INTEGER, speciality INTEGER,
+  voice INTEGER, gender INTEGER, mutation INTEGER,
+  glass_type INTEGER, glass_value INTEGER,
+  PRIMARY KEY(account, egg_conf)
+);
+
 CREATE TABLE IF NOT EXISTS egg_hatch_slot (
   account TEXT NOT NULL, gid INTEGER, slot INTEGER,
   PRIMARY KEY(account, gid)

@@ -59,3 +59,19 @@
 }
 .battle-event .battle-hint { font-size: 13px; }
 .battle-event.done { opacity: .55; filter: grayscale(.75); }
+
+/* 捕获事件的六维小表(二开) */
+.ev-attrs { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 4px; }
+.ev-attr { display: inline-flex; align-items: baseline; gap: 2px; font-size: 10px;
+  padding: 0 5px; border-radius: 4px; background: #ffffff08; color: var(--muted); }
+.ev-attr em { font-style: normal; font-size: 9px; opacity: .75; }
+.ev-attr b { font-weight: 600; color: inherit; }
+.ev-attr .ev-tal { font-style: normal; font-size: 9px; opacity: .85; }
+.ev-attr .ev-tal.some { color: #94a3b8; }
+.ev-attr .ev-tal.great { color: #22c55e; }
+.ev-attr .ev-tal.perfect { color: #fbbf24; font-weight: 700; }
+.ev-attr u { text-decoration: none; font-size: 8px; }
+.ev-attr.up { background: #22c55e1a; color: #4ade80; }
+.ev-attr.up u { color: #22c55e; }
+.ev-attr.down { background: #ef44441a; color: #f87171; }
+.ev-attr.down u { color: #ef4444; }

@@ -42,7 +42,6 @@ type bagSweep struct {
 
 // handleBag 处理背包分页回包。
 func (p *Pipeline) handleBag(m capture.Message, acc string) bool {
-
 	if m.Opcode != scene.OpBagItemInfoByPageRsp {
 		return false
 	}
