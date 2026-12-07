@@ -193,6 +193,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/terrain/blocked", s.handleTerrainBlocked)
 	s.mux.HandleFunc("GET /api/terrain/water", s.handleTerrainWater)
 	s.mux.HandleFunc("GET /api/terrain/waterpath", s.handleTerrainWaterPath)
+	s.mux.HandleFunc("GET /api/terrain/probe", s.handleTerrainProbe)
 	// 世界点位库(8 大类)
 	s.mux.HandleFunc("GET /api/world/points", s.handleWorldPoints)
 	s.mux.HandleFunc("GET /api/regions/progress", s.handleRegionProgress)
