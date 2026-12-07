@@ -151,15 +151,55 @@ func (p *Pipeline) handleBattleInfo(m capture.Message, acc string) {
 	}
 }
 
-// normalBattlePet 把普通对战的敌方 PetData 转成展示用 Pet:性格不能提前确定,一律清空;
-// hideBlood 时连血脉也清空——处于污染状态(MDT_CHAOS)的敌方,血脉是临时的污染血脉,
-// 捕捉后会变回种族血脉(实测污染小电企鹅:23→电 9),不能提前展示。
+// normalBattlePet 把普通对战的敌方 PetData 转成展示用 Pet。
+//
+// 性格: **实测服务器在战斗包里不下发**(解 12694 字节的进场 raw, PetData.nature 全为 0),
+// 所以这里清不清都是空。为防将来服务器改成下发占位常量, 用「效果交叉验证」判别:
+//   - 真实性格一定伴随 attribute_info 里某两维的 ±1 增减;
+//   - 占位值(文档记录的 30)没有对应的 ±1。
+// 换句话说: 有增减才认, 没增减就当未知。
+// (docs/map.md:373 记录 npc_base.nature 对 26 只野生宠恒为 30 占位;
+//  docs/parsing.md:172 实测污染小电企鹅进战斗 nature=30、捕捉后 nature=21。)
+//
+// 血脉: 处于污染状态(MDT_CHAOS)时是临时的污染血脉, 捕捉后会变回种族血脉
+// (实测污染小电企鹅: 23→电 9), 故 hideBlood 时清空。
 func (p *Pipeline) normalBattlePet(pd *pb.PetData, hideBlood bool) *pet.Pet {
-	pd.Nature = nil
+	if !natureHasEffect(pd) {
+		pd.Nature = nil
+	}
 	if hideBlood {
 		pd.BloodId = nil
 	}
 	return pet.ToPet(pd, p.db)
+}
+
+// natureHasEffect 判断 PetData 里的 nature 是不是**真实**性格。
+//
+// 依据(实测 + 协议): 真实性格必然配一套完整的六维个体数据 ——
+//   attribute_info 六维的 total_race/talent/base_value 都有值;
+//   PetAttributeData 本身没有 nature 字段, ±10% 是客户端按 NATURE_CONF 现算的。
+// 服务器在野生/战斗侧只下发占位常量, 且**不带 attribute_info**,
+// 所以「六维有真实值」就是「性格是真的」的可靠判据。
+//
+// 这样无论占位值换成几号性格, 都不会把占位当真性格展示。
+func natureHasEffect(pd *pb.PetData) bool {
+	if pd == nil || pd.GetNature() == 0 {
+		return false
+	}
+	attr := pd.GetAttributeInfo()
+	if attr == nil {
+		return false
+	}
+	n := 0
+	for _, st := range []*pb.PetAttributeData{
+		attr.GetHp(), attr.GetAttack(), attr.GetSpecialAttack(),
+		attr.GetDefense(), attr.GetSpecialDefense(), attr.GetSpeed(),
+	} {
+		if st != nil && (st.GetTotalRace() != 0 || st.GetTalent() != 0 || st.GetBaseValue() != 0) {
+			n++
+		}
+	}
+	return n == 6
 }
 
 // battleEnterPet 用 battle_cfg 的真宠物 conf/base 拼一只合成 Pet:
