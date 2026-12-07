@@ -343,6 +343,42 @@ gid 单独返回,交给 `pipeline.removeEggs` 当场删行。三个条件一起�
 本次就是商店街上的路人。`from_player_name`/`from_pet_name` 那组仍旧全空 ——
 它们只在赐福时才填(见 1)。
 
+### 「蛋里有没有性格/六维/特长」——查证与最终结论(2026-12-08)
+
+一度以为 `PetEggCore`(17 字段,含 `nature`/`speciality_id`/`attr_list`/`blood_id`)是蛋的隐藏属性,
+服务器把它和 `PetEggBrief` 并列下发、只是没解析。**实测推翻了这一点**,故留档避免再走弯路。
+
+逐字节核对(回放真实登录包 + 背包包):
+
+1. **登录包里没有 `bag_info`**:`ZoneLoginRsp.player_info(2)` 顶层字段只有
+   1/2/4/6/7/8/11/12/13/14/15/16/17/18/19/20/21 —— **没有 `bag_info(3)`,也没有 `goods_trans(88)`**。
+   蛋只在**打开背包**时下发(`0x1344`),重新登录拿不到。
+2. 蛋的路径:`ZoneGetBagItemInfoByPageRsp.bag_info(4).item_list(3).items(2)` = `BagItem`。
+3. 384 颗蛋的 `BagItem` 逐字节只有 **6 个字段**:
+   `1:gid` `2:id` `3:num` `4:update_time` `14:type` `15:egg_data` —— **没有 `egg_core`**。
+   (`BagItem.field16` 按描述符是 `fruit_active_timestamp`,与蛋无关,曾误认过。)
+4. `egg_data` 只有 **20 字节**,字段 1/2/3/4/5/6/10 —— 对应 `PetEggBrief` 的
+   `conf_id/height/weight/hatched_secs/last_hatch_update_sec/max_hatched_secs/src`。**无性格/六维/特长/血脉。**
+
+**最终结论**:
+
+| 属性 | 蛋阶段 | 破壳时 | 谁决定 |
+| --- | --- | --- | --- |
+| 种类 | 有 | — | 下蛋时确定 |
+| 身高/体重 | 有 | 原样保留 | 下蛋时确定 |
+| 性格 | 仅能推(双亲) | 最终值 | 服务器破壳算 |
+| 嗓音 | 仅能推(双亲均值) | 最终值 | 服务器破壳算 |
+| 六维/个体值 | **无** | 最终值 | 服务器破壳算 |
+| 特长 | **无** | 最终值 | 服务器破壳算 |
+| 血脉 | **无** | 最终值 | 服务器破壳算 |
+
+`PetEggCore` 这个类型在描述符里存在,但**本游戏版本未在任何下发消息里使用它**。
+破壳是服务器行为:`ZoneCrackEggRsp` 只有 `ret_info` + `hatched_pet_gid`(一个 id,不带属性),
+宠物完整数据随后经 `GoodsItem.pet_data(8)` / `GoodsChangeItem.pet_data(6)` 下发。
+
+**能确定推出来的只有两样**,且都是客户端规则(见上「学院小窝」):
+性格(`parentNatures`)、嗓音(`floor(双亲均值)`)。所以蛋页面显示的是「候选」而不是「确定值」。
+
 ## 2. 在本项目里落地成了什么
 
 | 面向 | 落点 |

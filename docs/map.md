@@ -582,6 +582,61 @@ ACD_NONE = 0   ACD_NEAR = 80   ACD_DEFAULT = 90   ACD_LONG = 150   ACD_LONGEST =
 `BASIC_QUALITY_CONFIG_CONF` 里的 `aoi.PlayerMaxNpcNum{,PC,Moblile}`(50/125)是**客户端画质 cvar**
 (按机型限制同屏 NPC 渲染数),与协议下发无关——抓包看到的是服务器给的全量,比客户端画出来的可能更多。
 
+### 6.1 别把「画面设置的加载距离」当 AOI(2026-12-08 逆向)
+
+想靠调画质扩大野怪发现范围时,最先会怀疑设置里的「加载距离」挡位(低/中/高/超高)。
+逆向结论:**它与 AOI 无关,改它不会让野怪提前出现。**
+
+- 该选项是 `BASIC_QUALITY_CONFIG_CONF` 的 `ViewDistanceQuality` 组(25 项),全部是**美术资源流送**:
+  `WorldTileTool.AddDistance`(16000/20000/24000/28000 cm)、`SetLayer Landscape`(51200/76800)、
+  `SetLayer BuildingsB`/`EnvRock`(18000–30000)、`SetLayer {2x2,4x4,8x8}_hlod` 的 LOD 切换。
+  **一项 NPC 都没有。**
+- `group=AOI` 那 6 项也**全是数量上限**,没有距离:
+  `aoi.PlayerMaxNpcNumPC`/`aoi.PlayerMaxNpcNum`=125、`aoi.PlayerMaxNpcNumMoblile`=40/50/60、
+  `*Advanced`=10/5。它们按机型限制**客户端同屏渲染数**(画质 cvar),与协议下发无关
+  ——上一节已用抓包证实「服务器给的是全量」。
+- 真正的距离写在**服务器侧**的 `NPC_GLOBAL_CONFIG`(客户端只拿到部分字段):
+
+| 配置项 | 值 | 说明 |
+| --- | --- | --- |
+| `visible_range_1`…`_15` | 5000 cm = **50 m** | 基础可见档 |
+| `visible_range_16` | 7000 cm = **70 m** | 分级加成 |
+| `visible_range_17` | 10000 cm = **100 m** | 分级加成 |
+| `behavior_tree_stop_range` | 7500 cm = **75 m** | 超出即停 AI |
+| `bt_response_range_1/2/3` | 50 / 75 / 75 m | 行为树响应档 |
+| `bt_response_range_11…14` | 100 / 200 / 300 / **1000 m** | 最高档响应范围 |
+
+这与上一节「每个 NPC 各自配半径」互相印证:`NPC_CONF.aoi_distance` 的枚举
+`AoiCullDistance`(80/90/150/200)就是每个 NPC 的**水平圆半径**,而
+`visible_range*` / `bt_response_range*` 是 AI 侧的感知档位(决定它发不发觉你,决定不了它给不给你)。
+
+**结论:改客户端解包数据无效**——下发与否由服务器按 `aoi_distance` 判定,客户端那份 JSON 里
+连这一列都没有。
+
+### 6.2 大范围扫描的落点规划(`GET /api/scan/plan`)
+
+要「传一遍全图找异色/炫彩」时,需要一串尽量少的落点,使它们的覆盖圆并集盖住所有候选位置。
+后端 `internal/server/api_scan.go`:贪心集合覆盖 + 最近邻排序 + 2-opt 收敛。
+落点之间不必连续走(可传送/飞行),所以按 TSP 近似而不是寻路。
+
+参数:`scene`(scene_res_id)、`radius`(**米**,默认 100)。**坐标单位是厘米**
+(协议 `Position` = UE 世界坐标,1 单位 = 1 cm),接口按米收、内部换算——写反了会多出 4 倍落点。
+
+实测(场景 10003,366 个已采集的采集点):
+
+| radius | 落点数 |
+| --- | --- |
+| 50 m | 109 |
+| **100 m** | **63** |
+| 150 m | 41 |
+| 200 m | 29 |
+| 300 m | 17 |
+| 500 m | 8 |
+
+**限制**:野怪刷新点的坐标不在任何客户端配置里(`AREA_SCENEOBJ_CONF` 为空,坐标由服务器动态生成),
+所以当前规划的输入只有实测累积的采集点(`gather_point`),不是野怪点。要真正覆盖全图,
+得先跑几趟把野生宠的 `actor_enter` 位置攒成刷新点库。
+
 ## 7. 涂地(实时地图页「已扫过的区域」)
 
 遍历大地图找异色/炫彩时,想知道的是「哪片我已经扫过了」。判据不用距离,用**实际下发的实体**:

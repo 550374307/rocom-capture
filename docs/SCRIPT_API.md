@@ -428,6 +428,71 @@ while True:
 
 > 本节补齐上面未覆盖的 14 个脚本接口。全部为 `GET`，全部只读。
 
+## 24. 性格对照表 `natures`
+
+每种性格固定 +10% 一维 / -10% 另一维，与个体无关。玩家记不住，脚本里也用得上。
+
+```
+GET /api/natures
+```
+
+```json
+{
+  "count": 30,
+  "natures": [
+    {"id": 2, "name": "固执", "pos": "attack", "neg": "spAttack", "posName": "物攻", "negName": "魔攻"},
+    {"id": 28, "name": "平和", "pos": "hp", "neg": "spAttack", "posName": "生命", "negName": "魔攻"}
+  ]
+}
+```
+
+`pos`/`neg` 是六维键名（`hp/attack/spAttack/defense/spDefense/speed`），`*Name` 是中文。
+映射来自 `NATURE_CONF` 的 79–84 编码，已用 800 只宠物实测反推校验，详见 [NATURE_ONLINE.md](NATURE_ONLINE.md)。
+
+> 注意 `NATURE_CONF` 有 31 行，第 31 行重名「平和」且 pos/neg 与 28 号互换；
+> 接口按 1–30 截断并按名去重，返回的就是游戏内那 30 种。
+
+## 25. 扫描路线规划 `/api/scan/plan`
+
+想「传一遍全图找异色/炫彩」时，给一串尽量少的落点，让它们的覆盖圆盖住所有候选位置。
+
+```
+GET /api/scan/plan?scene=10003&radius=100
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `scene` | `scene_res_id`（如 10003） |
+| `radius` | 覆盖半径，**单位米**（默认 100）。坐标内部是厘米，接口按米收 |
+
+```json
+{
+  "points": 366, "covered": 366, "radius": 100, "radiusCm": 10000, "scene": 10003,
+  "stops": [{"x": 360311, "y": 555600, "count": 3}]
+}
+```
+
+算法：贪心集合覆盖 + 最近邻排序 + 2-opt。落点之间不必连续走（可传送/飞行），故按 TSP 近似。
+
+实测（场景 10003，366 个采集点）：50m→109 落点、**100m→63**、150m→41、200m→29、300m→17、500m→8。
+
+```python
+import requests
+BASE = "http://192.168.5.222:4939"
+acc = "UID:436266821"
+
+d = requests.get(f"{BASE}/api/scan/plan", params={
+    "account": acc, "scene": 10003, "radius": 100,
+}).json()
+
+print(f"{d['points']} 个候选点 -> {len(d['stops'])} 个落点（{d['radius']}m）")
+for i, st in enumerate(d["stops"], 1):
+    print(f"{i:3d}. ({st['x']}, {st['y']})  覆盖 {st['count']} 个")
+```
+
+> **限制**：野怪刷新点坐标不在任何客户端配置里（`AREA_SCENEOBJ_CONF` 为空，服务器动态生成），
+> 所以当前输入是实测累积的采集点，不是野怪点。跑的趟数多了规划才准。
+
 ## 关于请求频率（重要）
 
 **服务端目前没有任何限流机制。** 没有令牌桶、没有 429、没有并发上限。
