@@ -2460,3 +2460,79 @@ func ParseTeams(body []byte) []TeamEntry {
 
 **先搜 `internal/scene/` 和 `internal/pet/`，再猜协议字段。**
 
+
+## 27. 飞行状态切换机制（2026-12-06 用户说明 + 实测）
+
+### 27.1 前置条件：出战编队里必须有飞行宠物
+
+**必须先乘骑一只飞行宠物**，否则无法进入飞行状态。
+
+判定方法：`/api/teams` 的 `slots` 里 `gid` 对应的精灵，需查其 `NpcPetBase` 是否具备飞行能力
+（游戏内「飞行」标签，具体配置字段待逆向）。
+
+### 27.2 两种切换路径
+
+**路径 A：精灵自带跳跃技能**
+
+```
+按跳跃键（A = SpaceBar = IA_AbilitySlotJump）两次 → 进入飞行
+```
+
+**路径 B：精灵无跳跃技能**（如 火神、蹦蹦花）
+
+```
+1. 按跳跃键 → 无反应
+2. 按精灵技能键（B = RButton = IA_PetRiddingSkillStart_OnPet）→ 悬空
+3. 悬空达到一定高度后，按跳跃键 → 进入飞行
+```
+
+**共同条件：角色必须离地一定高度。** 在地面按跳跃不会切飞行。
+
+### 27.3 自动退出飞行
+
+```
+飞行中下降到距地面一定高度 → 自动取消飞行
+```
+
+**这意味着飞行是有下限的**，不能贴地飞行。具体高度阈值待测。
+
+### 27.4 实测记录
+
+**2026-12-06 测飞行失败的原因**：
+
+- 当时角色 `riding=True` 但 `moveMode=1`（GROUND_STATIC）
+- 用「满推前进 + A 起跳」试图进入飞行，`z` 从 3081 降到 2063（下落 1000cm）
+- **`moveMode` 始终为 1，`speedZ` 始终为 0**
+
+**根因分析**：
+
+`/api/script/position` 读的是「最后一次收到的移动包」快照。滑动/飞行期间的包如果没被这个接口反映，
+就会一直显示旧值。**要准确判断飞行状态必须用实时 dump 或 SSE，不能轮询快照。**
+
+**另一个可能原因**：当时骑的精灵未必具备飞行能力，或者起跳高度不够。
+
+### 27.5 相关协议
+
+| opcode | 名称 | 飞行相关 |
+|---|---|---|
+| `0x0133` | `ZONE_SCENE_MOVE_REQ` | `move_mode` 4-7 是飞行四态 |
+| `0x0159` | `ZONE_SCENE_SYNC_PLAYER_STATUS_REQ` | `WPST_GLIDING(1)` / `WPST_GLIDING_ASCENDING(9)` |
+
+**`SceneMoveType` 飞行四态：**
+
+```
+4  FLY_UP       上升
+5  FLY_DOWN     下降
+6  FLY_GLIDING  滑翔
+7  FLY_STATIC   悬停
+```
+
+**`WorldPlayerStatusType` 飞行相关：**
+
+```
+0  WPST_RIDING             乘骑
+1  WPST_GLIDING            滑翔
+9  WPST_GLIDING_ASCENDING  滑翔上升
+10 WPST_BALLOON_ASCENDING  气球上升
+```
+

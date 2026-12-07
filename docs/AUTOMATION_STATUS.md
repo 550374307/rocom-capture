@@ -165,3 +165,27 @@ mag=32767       -> 5.66m   ★ 只有推满才正常
 5. **theta 累加会振荡** → 必须每段重算 `want - heading`
 6. **位置读数延迟 0.5~1s** → 单段不要超过 400ms，否则冲过头
 7. **`PrintWindow` 对 UE5 窗口返回 0** → 必须用屏幕 `BitBlt`
+
+## 战斗退出结论（2026-12-06 续）
+
+- 逃跑弹窗「是/否」按钮渲染在窗口外的问题依旧（DPad up/down + A 确认均无效）
+- **解法：不逃跑，打赢** —— 战斗里连按技能键（DPad up/left/right/down = 技能 1-4）
+  轮流释放，16 秒结束战斗（vs 对手自动出手）。已实测 3 次循环成功退出。
+- 自动捕捉流程必须带 inBattle 轮询：丢球命中即进战斗，需打赢/逃掉才能继续抓下一只。
+  autocatch.py 已加 can_throw() 的 inBattle 检查与战斗阻塞等待。
+
+
+## 逃跑弹窗根因修复（2026-12-06 晚）
+
+**根因确认**: GameUserSettings.ini 里 LastConfirmedFullscreenMode=2(无边框窗口),
+窗口实际 1295×757 但 UI 按 2560×1440 布局 → 逃跑确认弹窗的「是」按钮渲染在窗口外。
+
+**已改配置**: ResolutionSizeX=2560, LastUserConfirmedResolutionSizeY=1440,
+LastConfirmedFullscreenMode=1(独占全屏)。原配置备份 .bak-20261206。
+**需重启游戏生效** —— 重启后逃跑弹窗按钮应回到可视区，届时 B→3s→A 即可逃跑。
+
+**逃跑按键序列（正确节奏，用户指正）**: 战斗中按 B（Esc 映射）→ 间隔 3-4s → A 确认。
+此前 1.2s 间隔太短，弹窗还没加载完就按了确认。
+
+**兜底**: 若珍惜精灵在场不可打死 —— 逃跑优先；普通精灵可打赢(16s, 技能 DPad 轮流)。
+autocatch.py 已整合: inBattle 检测 → 自动打赢兜底 → 继续捕捉。
