@@ -21,13 +21,13 @@ func TestPlayerStateLiveSnapshot(t *testing.T) {
 				"moveMode": int32(8), "riding": true, "stop": false,
 				"speedX": 100.5, "speedY": 200.0,
 				"layer": map[string]any{"id": int32(7)},
-				"tsMs":   time.Now().UnixMilli(),
+				"tsMs":  time.Now().UnixMilli(),
 			},
 		},
 		lastStamina: map[string]*staminaLive{acc: {Cur: 400, Max: 2000, State: 1}},
 		lastBattle:  map[string]*battleLive{acc: {inBattle: true, rowID: 99, cfgID: 12, mode: 2, round: 3}},
 	}
-	st, has := s.playerStateFor(acc)
+	st, has := s.playerStateFor(acc, 0, 0)
 	if !has || !st.HasData || !st.HasPosition {
 		t.Fatalf("live: has=%v HasData=%v HasPosition=%v", has, st.HasData, st.HasPosition)
 	}
@@ -39,11 +39,11 @@ func TestPlayerStateLiveSnapshot(t *testing.T) {
 		"sceneSource": "position",
 		"x":           float64(426850), "y": float64(661780), "z": float64(1753),
 		"moveModeLabel": "乘骑", "moveModeName": "FLY_GLIDING",
-		"heading":      float64(-97), "riding": true, "flying": true, "moving": true,
-		"staminaOk":    true, "staminaCur": float64(400), "staminaMax": float64(2000),
-		"staminaLow":   true, "staminaCritical": false,
-		"inBattle":     true, "battleId": float64(99), "battleRound": float64(3),
-		"online":       true, "uiState": "world",
+		"heading": float64(-97), "riding": true, "flying": true, "moving": true,
+		"staminaOk": true, "staminaCur": float64(400), "staminaMax": float64(2000),
+		"staminaLow": true, "staminaCritical": false,
+		"inBattle": true, "battleId": float64(99), "battleRound": float64(3),
+		"online": true, "uiState": "world",
 	}
 	for k, v := range want {
 		if m[k] != v {
@@ -66,7 +66,7 @@ func TestPlayerStateSessionSceneFallback(t *testing.T) {
 	}
 	acc := "UID:436266821"
 	s := &Server{db: db, fallbackScene: map[string]int32{acc: 10003}}
-	st, has := s.playerStateFor(acc)
+	st, has := s.playerStateFor(acc, 0, 0)
 	if !has {
 		t.Fatal("fallback: 有兜底场景就算 hasData")
 	}
@@ -86,7 +86,7 @@ func TestPlayerStateSessionSceneFallback(t *testing.T) {
 		t.Fatalf("fallback: 本次无包, uiState 应为 unknown, 实得 %q", st.UIState)
 	}
 
-	empty, _ := s.playerStateFor("UID:NONE")
+	empty, _ := s.playerStateFor("UID:NONE", 0, 0)
 	if empty.HasData || empty.HasPosition || empty.SceneSource != "" || empty.SceneName != "" {
 		t.Fatalf("无兜底账号不该有数据: %+v", empty)
 	}

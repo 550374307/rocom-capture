@@ -49,6 +49,10 @@ var (
 
 // heightFieldPaths 是数据文件的候选路径(照 scene3d.json 的做法)。
 func heightFieldPaths() []string {
+	// ROCOM_TERRAIN_DIR 可覆盖数据目录(测试与非常规部署用)。
+	if d := os.Getenv("ROCOM_TERRAIN_DIR"); d != "" {
+		return []string{filepath.Join(d, "heightfield.raw")}
+	}
 	exeDir := filepath.Dir(os.Args[0])
 	return []string{
 		"internal/gamedata/data/heightfield.raw",

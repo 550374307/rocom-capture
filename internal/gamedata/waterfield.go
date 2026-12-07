@@ -77,6 +77,9 @@ func LoadWaterField() *WaterField {
 
 // waterFieldPaths 是水域数据的候选路径(与高度场同一套布局)。
 func waterFieldPaths() []string {
+	if d := os.Getenv("ROCOM_TERRAIN_DIR"); d != "" {
+		return []string{filepath.Join(d, "waterfield.raw")}
+	}
 	exeDir := filepath.Dir(os.Args[0])
 	return []string{
 		"internal/gamedata/data/waterfield.raw",

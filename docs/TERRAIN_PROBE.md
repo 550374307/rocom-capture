@@ -172,3 +172,54 @@ GET /api/terrain/probe?x=&y=&tx=&ty=&step=200&account=UID:xxx
 | `heightfield.json` | 470 B |
 | `waterfield.raw` | 740 KB |
 | `waterfield.json` | 290 B |
+## 九、合并进玩家状态(2026-12-07)
+
+之前 `NearbyThreats` 只列野怪实体，地形风险要另调 `/api/terrain/probe`。
+现在合并进 `/api/script/player_state`，一次调用拿全。
+
+```
+GET /api/script/player_state?account=UID:xxx&tx=&ty=
+  → {..., nearbyThreats: [...], terrainAhead: {
+       lookM, bearing, towardTarget, verdict,
+       dropM, climbM, worstSlopePct, firstRisk, riskCount
+     }}
+```
+
+- 不传 `tx`/`ty`：按角色当前 `heading` 向前探 30m
+- 传 `tx`/`ty`：按朝目标方向探（那才是真正要走的路），`towardTarget=true`
+- `terrainAhead` 为 null 表示地形数据没装或坐标越界 —— 前端应显示「无地形数据」，**不能当 ok**
+
+### 判定逻辑只有一份
+
+`ProbePath` 是唯一实现，HTTP 接口与本地脚本都调它。
+
+`terrainAhead` 走 `ProbePathBearing`（方位+距离）而不是自己换算终点 —— 因为取整误差会让两边的采样点集合不同。实测同样的「向北 100m」：
+
+| 做法 | 最陡段 | 最大落差 |
+|---|---|---|
+| 自己换算终点再调 ProbePath | 999.50% | 38.61m |
+| 统一走 ProbePathBearing | 623.50% | 30.27m |
+
+差 8 米落差、376 个百分点。换算必须收在一处。
+
+### 判据对齐 NAV_SAFETY.md
+
+悬崖沿用 `docs/NAV_SAFETY.md` 的既有定义：**落差 > 5m 且陡降**。同时保留单段坡度判据 —— 两者取或。
+
+为什么不能只用累计落差：玩家站在斜坡上时，30m 内爬升 11m（38% 坡，21°）完全正常，按累计落差判会导致**四面八方全报走不通**（实测）。
+
+### 测试
+
+```bash
+ROCOM_TERRAIN_DIR=/root/hm/out go test ./internal/server/ -run TerrainAhead -v -count=1
+```
+
+`ROCOM_TERRAIN_DIR` 是数据目录覆盖（测试与非常规部署用，见 `heightfield.go`）。测试不依赖运行中的客户端，直接给坐标和方位验证。
+
+实测结果：
+
+```
+北向 30m: verdict=caution climb=7.39m slope=70%
+东向 30m: verdict=caution slope=62%
+北向 100m: verdict=blocked slope=1000% drop=38.61m
+```

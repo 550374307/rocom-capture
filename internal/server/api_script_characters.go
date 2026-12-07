@@ -70,7 +70,7 @@ func (s *Server) handleScriptCharacters(w http.ResponseWriter, r *http.Request) 
 
 // newCharacterRow 组装一行角色状态。
 func (s *Server) newCharacterRow(acc, name string, petCount int) characterRow {
-	st, _ := s.playerStateFor(acc)
+	st, _ := s.playerStateFor(acc, 0, 0)
 	return characterRow{
 		Account: acc, Name: name, PetCount: petCount,
 		scriptPlayerState: st,

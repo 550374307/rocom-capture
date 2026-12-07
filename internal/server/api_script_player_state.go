@@ -15,6 +15,7 @@ package server
 // 只读、无副作用、字段只增不改。
 
 import (
+	"strconv"
 	"math"
 	"net/http"
 )
@@ -93,6 +94,11 @@ type scriptPlayerState struct {
 	BattleChess bool  `json:"battleChess"`
 
 	NearbyThreats []scriptThreat `json:"nearbyThreats"`
+	// TerrainAhead 是前方地形风险(悬崖/水域/屏障), 由 ProbePath 计算。
+	// 之前 NearbyThreats 只列野怪实体, 地形风险另要单独调 /api/terrain/probe;
+	// 现在合并进一次调用, 脚本侧不必再拼。
+	// 判据见 docs/NAV_SAFETY.md + docs/TERRAIN_PROBE.md。
+	TerrainAhead *TerrainAhead `json:"terrainAhead,omitempty"`
 }
 
 type scriptThreat struct {
@@ -183,14 +189,14 @@ func staminaDrains(m int32) bool {
 //
 //	GET /api/script/player_state?account=UID:xxx
 func (s *Server) handleScriptPlayerState(w http.ResponseWriter, r *http.Request) {
-	st, _ := s.playerStateFor(r.URL.Query().Get("account"))
+	st, _ := s.playerStateFor(r.URL.Query().Get("account"), qTx(r), qTy(r))
 	writeJSON(w, st)
 }
 
 // playerStateFor 组装某账号的角色状态,并报告本次是否真的抓到过数据。
 //
 // /api/script/player_state 与 /api/script/characters 共用它, 保证两边字段同源。
-func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
+func (s *Server) playerStateFor(acc string, tx, ty int32) (scriptPlayerState, bool) {
 	pos := s.scriptPositionFor(acc)
 	if pos == nil { // 兜底: scriptPositionFor 现在总会返回结构体, 但别让调用方踩空指针
 		return scriptPlayerState{Account: acc}, false
@@ -416,6 +422,20 @@ func (s *Server) playerStateFor(acc string) (scriptPlayerState, bool) {
 			n++
 		}
 	}
+	// 地形风险: 按朝向探 30m。目标点由脚本用 tx/ty 传入(可选)。
+	// 判据全在 ProbePath 里, 这里只做一次调用。
+	if out.HasPosition {
+		bearing := out.Heading
+		toward := false
+		if tx != 0 || ty != 0 {
+			bearing = math.Atan2(float64(ty-out.Y), float64(tx-out.X)) * 180 / math.Pi
+			toward = true
+		}
+		out.TerrainAhead = s.terrainAhead(pos.Account, out.X, out.Y, bearing, 30)
+		if out.TerrainAhead != nil {
+			out.TerrainAhead.TowardTarget = toward
+		}
+	}
 	return out, hasData
 }
 
@@ -494,4 +514,73 @@ func (s *Server) currentThrowSlot(account string) (int32, int32, string, int32) 
 		return 1, int32(row.Gid), name, count
 	}
 	return kind, 0, "", count
+}
+
+// TerrainAhead 是角色前方的地形风险摘要(2026-12-07 合并进玩家状态)。
+//
+// 之前的缺口: NearbyThreats 只有野怪实体, 地形风险(悬崖/水/墙)要另调
+// /api/terrain/probe。脚本每轮导航都要拼两次, 现在合并。
+//
+// 计算方式: 按角色当前朝向 heading 向前探 lookM 米, 走 ProbePath。
+// 若给了目标点, 用「朝目标」而不是当前朝向 —— 那才是真正要走的路。
+type TerrainAhead struct {
+	// LookM 是探测距离(米)。
+	LookM float64 `json:"lookM"`
+	// Bearing 是探测方位(度)。有目标时朝目标, 否则用 heading。
+	Bearing float64 `json:"bearing"`
+	// TowardTarget 为 true 表示这次是按目标方向探的。
+	TowardTarget bool `json:"towardTarget"`
+	// Verdict: blocked | caution | ok, 与 /api/terrain/probe 同一套。
+	Verdict string `json:"verdict"`
+	// DropM / ClimbM 是沿途最大落差/爬升(米)。
+	DropM  float64 `json:"dropM"`
+	ClimbM float64 `json:"climbM"`
+	// WorstSlopePct 是沿途最陡一段的坡度百分比(100 = 45°)。
+	WorstSlopePct float64 `json:"worstSlopePct"`
+	// FirstRisk 是最近的一处风险(没有则为 nil)。
+	FirstRisk *ProbeReason `json:"firstRisk,omitempty"`
+	// RiskCount 是风险条数。
+	RiskCount int `json:"riskCount"`
+}
+
+// terrainAhead 按方位探一段, 给玩家状态用。
+//
+// bearingDeg 是要走的方向(度, 0=世界+X)。lookM 是探测距离(米)。
+// 数据缺失时返回 nil(前端显示「无地形数据」, 不显示 ok)。
+func (s *Server) terrainAhead(account string, x, y int32, bearingDeg, lookM float64) *TerrainAhead {
+	if lookM <= 0 || lookM > 200 {
+		lookM = 30
+	}
+	res := ProbePathBearing(x, y, bearingDeg, lookM, 200, s.blockedIndex(account))
+	if res == nil {
+		return nil
+	}
+	out := &TerrainAhead{
+		LookM: round2(lookM), Bearing: round2(bearingDeg),
+		Verdict: res.Verdict, DropM: res.MaxDrop, ClimbM: res.MaxClimb,
+		WorstSlopePct: res.WorstSlopePct, RiskCount: len(res.Reasons),
+	}
+	// 只取「会挡路」的第一处, 水域这种可绕的不优先报。
+	for i := range res.Reasons {
+		r := res.Reasons[i]
+		if r.Kind == "cliff" || r.Kind == "blocked" || r.Kind == "slope" {
+			out.FirstRisk = &r
+			break
+		}
+	}
+	if out.FirstRisk == nil && len(res.Reasons) > 0 {
+		out.FirstRisk = &res.Reasons[0]
+	}
+	return out
+}
+
+// qTx/qTy 从 query 取目标点(世界坐标厘米)。缺省返回 0 —— 默认按朝向探。
+func qTx(r *http.Request) int32 {
+	v, _ := strconv.ParseInt(r.URL.Query().Get("tx"), 10, 32)
+	return int32(v)
+}
+
+func qTy(r *http.Request) int32 {
+	v, _ := strconv.ParseInt(r.URL.Query().Get("ty"), 10, 32)
+	return int32(v)
 }
