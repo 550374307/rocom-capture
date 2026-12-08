@@ -7,6 +7,7 @@ import { useWakeLock, wakeLockSupported } from '../../hooks/useWakeLock'
 import { Avatar } from '../../components/avatar'
 import { Marks, Blood, Gender } from '../../components/badges'
 import { PetDetailModal } from '../../components/PetDetailModal'
+import { StatRange } from '../../components/stats'
 import { locTag, fmtTime, voiceHot, pctHot } from '../../utils/format'
 import { sanitizeRules, isHighlight, NOTABLE_BLOODS } from './highlight'
 import RulePanel from './RulePanel'
@@ -217,7 +218,8 @@ function BattleRow({ battle, account, rules, mode }) {
           {p.nature ? <NatureGain name={p.nature} /> : null}
           {p.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p.talentRank ? ` · ${p.talentRank}` : ''}
-          {' · W '}<span className={pctHot(p.weightPct)}>{p.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>
+          {' · W '}<span className={pctHot(p.weightPct)}><StatRange value={p.weightKg} min={p.weightMin} max={p.weightMax} pct={p.weightPct} unit=" kg" stacked /></span>
+          {' · H '}<span className={pctHot(p.heightPct)}><StatRange value={p.heightM} min={p.heightMin} max={p.heightMax} pct={p.heightPct} unit=" m" stacked /></span>
           {' · V '}<span className={voiceHot(p.voice)}>{p.voice ?? '-'}</span>
         </div>
         <AttrGrid p={p} />
@@ -248,7 +250,8 @@ function EventItem({ ev, seq, hl, onOpen }) {
           {p?.nature ? <NatureGain name={p.nature} /> : null}
           {p?.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p?.talentRank ? ` · ${p.talentRank}` : ''}
-          {' · W '}<span className={pctHot(p?.weightPct)}>{p?.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'}</span>
+          {' · W '}<span className={pctHot(p?.weightPct)}><StatRange value={p?.weightKg} min={p?.weightMin} max={p?.weightMax} pct={p?.weightPct} unit=" kg" stacked /></span>
+          {' · H '}<span className={pctHot(p?.heightPct)}><StatRange value={p?.heightM} min={p?.heightMin} max={p?.heightMax} pct={p?.heightPct} unit=" m" stacked /></span>
           {' · V '}<span className={voiceHot(p?.voice)}>{p?.voice ?? '-'}</span>
           {' · '}{locTag(p)}
         </div>

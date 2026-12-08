@@ -35,7 +35,7 @@ function wildTitle(p, collected) {
   if ((p.kinds || []).includes('chess')) {
     return head.join(' ') + (p.stale ? ' (已离开视野)' : '')
   }
-  const w = p.weightPct != null ? `${Math.round(p.weightPct)}%` : '-'
+  const w = p.weightPct != null ? `${p.weightPct.toFixed(2)}%` : '-'
   let s = `${head.join(' ')} W ${w} V ${p.voice}`
   if (p.stale) s += ' (已离开视野)'
   if (collected) s += ' · 已收集(盒子里有同进化链的雌性满声音个体)'

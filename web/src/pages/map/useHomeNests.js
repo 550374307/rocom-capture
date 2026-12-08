@@ -37,7 +37,8 @@ export function nestTitle(n) {
   const p = n.pet
   const who = [p.name || p.species, p.gender, p.level ? `Lv.${p.level}` : '']
   const stat = []
-  if (p.weightPct != null) stat.push(`W ${Math.round(p.weightPct)}%`)
+  if (p.weightPct != null) stat.push(`W ${p.weightPct.toFixed(2)}%`)
+  if (p.heightPct != null) stat.push(`H ${p.heightPct.toFixed(2)}%`)
   stat.push(`V ${p.voice ?? 0}`, p.nature)
   return [who, stat, [academy]].map((g) => g.filter(Boolean).join(' ')).filter(Boolean).join(' · ')
 }

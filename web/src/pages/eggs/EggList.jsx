@@ -286,7 +286,7 @@ function Parents({ p, onPet }) {
           {x.img ? <img src={imgURL(x.img)} alt="" draggable={false} /> : <span className="egg-parent-noimg">🐾</span>}
           <span className="egg-parent-txt">
             <Gender g={role} /> {x.name}
-            {x.weightPct != null && <span className={pctHot(x.weightPct)}> W {Math.round(x.weightPct)}%</span>}
+            {x.weightPct != null && <span className={pctHot(x.weightPct)}> W {x.weightPct.toFixed(2)}%</span>}
             {x.voice != null && ` V ${x.voice}`}
             {x.nature ? ` ${x.nature}` : ''}
             {p.ambiguous && role === '♂' && <span className="egg-amb">?</span>}
