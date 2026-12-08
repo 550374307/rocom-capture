@@ -214,6 +214,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/terrain/water", s.handleTerrainWater)
 	s.mux.HandleFunc("GET /api/terrain/waterpath", s.handleTerrainWaterPath)
 	s.mux.HandleFunc("GET /api/terrain/probe", s.handleTerrainProbe)
+
+	// 参考数据(2026-12-09): 抓包拿不到的静态数据
+	// 注: 这些是交叉校验基准, 不是主数据源 —— 会变的数值以抓包反推为准
+	s.mux.HandleFunc("GET /api/ref/term", s.handleRefTerm)
+	s.mux.HandleFunc("GET /api/ref/habitat", s.handleRefHabitat)
+	s.mux.HandleFunc("GET /api/ref/items", s.handleRefItems)
+	s.mux.HandleFunc("GET /api/ref/reviewgold", s.handleRefReviewGold)
 	// 世界点位库(8 大类)
 	s.mux.HandleFunc("GET /api/world/points", s.handleWorldPoints)
 	s.mux.HandleFunc("GET /api/regions/progress", s.handleRegionProgress)
