@@ -72,7 +72,19 @@ MODE_FLY_STATIC = 8
 KEY_R = "r"          # 乘骑(只能上, 不能下 —— 乘骑中按 R 无效)
 KEY_SPACE = " "      # 起跳 / 起飞 / 维持 / 下落
 KEY_X = "x"          # 取消乘坐 / 取消攀爬(唯一的「下来」键)
-KEY_SKILL = "shift"  # 坐骑技能键(二段跳精灵起跳用)
+# 坐骑技能键。**用右键, 不用 LShift**。
+#
+# 2026-12-09 用户实测确认(GAME_KEYMAPPING.md 2.4 节):
+#   鼠标右键 = 万能坐骑技能键(飞行/陆地/水行精灵都能触发)
+#   LShift   = 主坐骑技能, 效果取决于精灵种类
+#
+# 关键差异(名古龙类飞行精灵):
+#   右键  -> 飞行(向上飞一段距离)  <- 这才是要的
+#   LShift -> 悬停(持续扣体力), 不是飞行
+#
+# 所以二段跳精灵起跳必须用右键 —— 用 shift 会变成悬停。
+# 对应手柄 East(B) -> RButton(见 tools/scene_ops.py 的 rightclick 约定)
+KEY_SKILL = "b"      # 手柄 B / 鼠标右键(RButton)
 
 # 陆地乘骑是 Released 触发, 需按住足够久
 RIDE_HOLD_MS = 120
@@ -305,7 +317,7 @@ def plan_action(st, move_mode, want_fly=False, want_land=False,
         if st.riding:
             if want_fly:
                 k = KEY_SKILL if has_double_jump else KEY_SPACE
-                why = ("二段跳精灵: 按坐骑技能键起跳" if has_double_jump
+                why = ("二段跳精灵: 按右键起跳(左shift 会变悬停)" if has_double_jump
                        else "按空格起跳(空中再按一次切飞行)")
                 return {"action": "jump", "key": k, "holdMs": 0, "reason": why}
             if stamina_ok and stamina_ratio < 0.25:
