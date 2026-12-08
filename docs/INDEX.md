@@ -36,6 +36,7 @@
 | [CALIBRATION_TODO.md](CALIBRATION_TODO.md) | **待真机标定清单**：A移动/B跳跃/C丢球/D采集/E传送，含优先级 | 开机测试前必读 |
 | [FAST_THROW.md](FAST_THROW.md) | **无后摇丢球**：机制还原 + 手柄参数实测（390ms 周期）+ 协议时序 | 做丢球自动化 |
 | [REF_DATASET.md](REF_DATASET.md) | **参考数据集**：克制表交叉验证（113/113）、回顾值规律、术语/栖息地/物品 | 查静态数据 |
+| [RKCCTL_VERDICT.md](RKCCTL_VERDICT.md) | **rkcctl 归档判定**：49 文件的保留/淘汰/并入清单（29 保留 / 17 淘汰 / 3 并入） | 处理分叉归档 |
 | [PETS_ALL.md](PETS_ALL.md) | **精灵全量权威映射**：1315 形态 / 7423 实例 / 804 可骑乘（冲刺/飞行/悬停） | 选坐骑/查精灵 |
 | [GAME_KEYMAPPING.md](GAME_KEYMAPPING.md) | **按键权威表**：手柄→键盘→IA 三层映射、空格四种含义、完整操作链 | 查按键/写自动化 |
 | [SESSION_2026_12_09.md](SESSION_2026_12_09.md) | **2026-12-09 实测汇总**：飞行脉冲/体力双峰/落体伤害/魔力值/三维地形/惯性 | 查最近校准数据 |
