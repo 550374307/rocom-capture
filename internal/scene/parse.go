@@ -39,6 +39,13 @@ const (
 	OpMapMarkOperateRsp   = 0x0277 // ZONE_MAP_MARK_OPERATE_RSP, s2c(带回 mark_entry)
 	OpTeleportNotify      = 0x015c // ZONE_SCENE_TELEPORT_NOTIFY(348), s2c,传送(to_scene_cfg_id/to_scene_res_cfg_id)
 	OpPlayActsNotify      = 0x0414 // ZONE_SCENE_PLAY_ACTS_NOTIFY(1044), s2c,区域进/出等动作(见 ParseAreaActs)
+
+	// 魔力值(角色血量, 2026-12-09 接入)
+	//   0x0208 客户端上报变化量(sub_val/sub_reason/has_half_injure)
+	//   0x0415 复活传送 —— 与 0x0208 配对判定摔死(6/6 命中)
+	OpSubRoleHpReq        = 0x0208 // ZONE_SUB_ROLE_HP_REQ(520), c2s
+	OpSubRoleHpRsp        = 0x0209 // ZONE_SUB_ROLE_HP_RSP(521), s2c(只有 ret_info)
+	OpReviveTeleport      = 0x0415 // ZONE_SCENE_REVIVE_TELEPORT_NOTIFY(1045), s2c
 )
 
 // Position 是场景世界坐标(UE 单位,1=1 厘米;玩家 z 为脚底高度,角色中心+85)。

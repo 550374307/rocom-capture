@@ -289,6 +289,11 @@ func (p *Pipeline) handle(m capture.Message) {
 	if p.handleReport(m, acc) {
 		return
 	}
+	// 魔力值(角色血量, 2026-12-09 接入): 0x0208 变化 / 0x0415 复活传送。
+	// 此前 scene 层解析完整但 pipeline 0 处引用, 抓到了不落库。
+	if p.handleMagicHp(m, acc) {
+		return
+	}
 	// 战斗信息只广播、不消费消息,放在场景/宠物分发之前(0x132c 两处都要看)。
 	p.handleBattleInfo(m, acc)
 

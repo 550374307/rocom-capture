@@ -104,6 +104,7 @@ func (s *Store) initSchema() error {
 	migrateBattleLogTeam(s.db)
 	migrateThrowBroken(s.db)
 	ensureGatherKind(s.db) // 旧库补 owner/team 列
+	_, _ = s.db.Exec(schemaMagicHp) // 魔力值表(幂等)
 	_, err := s.db.Exec(`
 -- 宠物当前状态。列大多是 data(整只宠物的 JSON)里挑出来供筛选/排序用的冗余投影。
 -- base_conf_id 是当前形态的 petbase(进化后随之变化):与 conf_id、shiny 一起够经 gamedata

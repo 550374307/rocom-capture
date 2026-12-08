@@ -211,6 +211,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/terrain/height", s.handleTerrainHeight)
 	s.mux.HandleFunc("GET /api/terrain/profile", s.handleTerrainProfile)
 	s.mux.HandleFunc("GET /api/terrain/blocked", s.handleTerrainBlocked)
+	s.mux.HandleFunc("GET /api/magic/hp", s.handleMagicHp)
 	s.mux.HandleFunc("GET /api/terrain/water", s.handleTerrainWater)
 	s.mux.HandleFunc("GET /api/terrain/waterpath", s.handleTerrainWaterPath)
 	s.mux.HandleFunc("GET /api/terrain/probe", s.handleTerrainProbe)
