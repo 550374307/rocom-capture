@@ -44,7 +44,7 @@ class Path:
 
 
 def find_path(grid, start_cell, goal_cell, avoid_water=True, max_expand=MAX_EXPAND,
-              blocked=None):
+              blocked=None, prefer=None):
     """A* 求路。返回 Path 或 None。
 
     start_cell / goal_cell 是 (col, row)。若终点不可站立会自动找最近可站立格。
@@ -114,6 +114,12 @@ def find_path(grid, start_cell, goal_cell, avoid_water=True, max_expand=MAX_EXPA
                     continue
                 if grid.step_cost(c0, r0, c0, r0 + dr, avoid_water) is None:
                     continue
+            # prefer 折扣(2026-12-09): 别人走过 N 次的格子成本下降。
+            # 系数 = 1/(1+min(visits,10)*0.15): visits=1->0.87, visits=10->0.40
+            if prefer is not None:
+                v = prefer.get((nc, nr), 0)
+                if v > 0:
+                    step = step / (1.0 + min(int(v), 10) * 0.15)
             ng = g + step * dist
             if ng < gscore.get((nc, nr), 1e18):
                 gscore[(nc, nr)] = ng
@@ -139,11 +145,11 @@ def _nearest_passable(grid, c, r, radius=12):
 
 
 def find_path_world(grid, start_xy, goal_xy, avoid_water=True, max_expand=MAX_EXPAND,
-                    blocked=None):
+                    blocked=None, prefer=None):
     """世界坐标(cm)版。返回 Path 或 None。"""
     return find_path(grid, grid.to_cell(*start_xy), grid.to_cell(*goal_xy),
                      avoid_water=avoid_water, max_expand=max_expand,
-                     blocked=blocked)
+                     blocked=blocked, prefer=prefer)
 
 def find_path_segmented(grid, start_xy, goal_xy, seg_cm=60000.0, avoid_water=True,
                         log=None):

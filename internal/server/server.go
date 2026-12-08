@@ -3,11 +3,11 @@
 package server
 
 import (
-	"sort"
 	"embed"
 	"encoding/json"
 	"io/fs"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 
@@ -39,19 +39,19 @@ type Server struct {
 	lastHbMu         sync.Mutex
 	lastWild         map[string]any // 账号 -> 最近一次野生宠物标记(同上,免得进页面要等下一条 AOI 通知)
 	// lastWildsAll 缓存「AOI 内全部可捕捉野怪」(不受 wildMatch 过滤), 供 /api/script/wilds
-	lastWildsAll    map[string][]map[string]any
+	lastWildsAll map[string][]map[string]any
 	// lastAvatars 缓存同世界其他玩家(scene.PlayAvatar), 供 /api/online 联机页
-	lastAvatars     map[string][]scene.PlayAvatar
+	lastAvatars map[string][]scene.PlayAvatar
 	// petMeta: cfgId -> AOI 里见过的宠物属性(性格/变异), 供联机页补投掷宠
-	petMeta         map[int32]PetMeta
-	lastHome        map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
-	lastBattle      map[string]*battleLive
-	lastStamina     map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
-	lastTeleports   map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
-	lastMapBlocks   map[string][]int32               // 账号 -> 已解锁地图区块
+	petMeta       map[int32]PetMeta
+	lastHome      map[string]any // 账号 -> 最近一次家园小窝图层(同上;不在家园时为空列表)
+	lastBattle    map[string]*battleLive
+	lastStamina   map[string]*staminaLive          // 账号 -> 最近一次体力快照(飞行耗尽会摔死,脚本必须监控)
+	lastTeleports map[string][]scene.TeleportEntry // 账号 -> 已解锁传送点(打开地图时抓 0x01df)
+	lastMapBlocks map[string][]int32               // 账号 -> 已解锁地图区块
 	// lastBlocked 是账号 -> 已确认的阻挡点(屏障/墙), 见 SetBlockedPoint。
-	lastBlocked    map[string]map[[2]int32]blockedPointRec
-	lastTeleportRsp map[string]*teleportRspRec       // 账号 -> 最近一次传送响应(区分被拒/点歪)
+	lastBlocked     map[string]map[[2]int32]blockedPointRec
+	lastTeleportRsp map[string]*teleportRspRec // 账号 -> 最近一次传送响应(区分被拒/点歪)
 	// 账号 -> 正在参观的那个世界的花种(见 api_flowers.go)。只在内存里:参观是临时状态,
 	// 离开即弃,绝不能混进自己那套(库里的 flower_seed)。
 	visitFlowers map[string]visitFlowerSet
@@ -233,6 +233,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/script/mark_groups", s.handleScriptMarkGroups)
 	s.mux.HandleFunc("GET /api/script/marks", s.handleScriptMarks)
 	s.mux.HandleFunc("GET /api/script/stamina", s.handleScriptStamina)
+	s.mux.HandleFunc("GET /api/script/passable", s.handleScriptPassable)
 	s.mux.HandleFunc("GET /api/script/progress", s.handleProgress)
 	s.mux.HandleFunc("GET /api/script/teleports", s.handleScriptTeleports)
 	s.mux.HandleFunc("GET /api/script/mana_unlocked", s.handleScriptManaUnlocked)
