@@ -1,8 +1,8 @@
 package pipeline
 
 import (
-	"math"
 	"log"
+	"math"
 	"time"
 
 	"github.com/whoisnian/rocom-capture/internal/gamedata"
@@ -45,6 +45,8 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		// 采集物也走 AOI 增量：玩家走近矿物/果树时服务器才补发 actor_enter，
 		// 之前只接快照会漏掉这些，见 gather.go observeGathers 的说明。
 		p.observeGathers(m, acc, m.AppBody, false)
+		// 玩家轨迹(2026-12-09): server_move 落库, 供「别人走过的路=可通行」聚合
+		p.recordPlayerTracks(acc, m.AppBody)
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpNpcPendantInteractReq:
 		p.onPendantReq(m)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpNpcPendantInteractRsp:
@@ -55,6 +57,7 @@ func (p *Pipeline) handleScene(m capture.Message, acc string) bool {
 		// 采集物主通道: 0x0414 实测 6546 次/会话, 采集物实体全在这里下发。
 		// 早前只挂在 0x0413(OpPlayActsBatchNotify, 仅 146 次)上, 导致 gather_point 永不更新。
 		p.observeGathers(m, acc, m.AppBody, false)
+		p.recordPlayerTracks(acc, m.AppBody)
 	case m.Direction == gcp.C2S && m.Opcode == scene.OpNpcNextActReq:
 		p.onNpcInteract(m.Session, m.AppBody, m.Time)
 	case m.Direction == gcp.S2C && m.Opcode == scene.OpBattleFinishNotify:
