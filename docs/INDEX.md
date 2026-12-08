@@ -8,7 +8,8 @@
 |---|---|---|
 | ✅ 最新 | `AUDIT_PLAYBACK.md` | **移动状态/乘骑/手柄映射的权威来源**（2242 行） |
 | ✅ 最新 | `SCRIPT_API.md` | 20 个脚本接口全部覆盖（822 行） |
-| ⚠️ 部分过时 | `INPUT_SYSTEM.md` | 只讲游戏侧 IMC，缺 WeGame 层 |
+| ✅ **最新** | `SESSION_2026_12_09.md` | **2026-12-09 实测成果汇总**（飞行/落体伤害/魔力值/三维地形/惯性）|
+| ⚠️ 部分过时 | `INPUT_SYSTEM.md` | 第零节「按键语义权威表」**最新最准**；第一~六节 IMC 表部分与实操不符 |
 | ⚠️ 部分过时 | `AUTOMATION.md` | 手柄映射表缺长按（Y→X 等） |
 | ⚠️ 部分过时 | `WEGAME_PAD_MAPPING.md` | 基于 2026-11 旧快照，缺 ChordedPress+LB 与 turbo |
 | ✅ 有效 | 其余文档 | 见下方分类 |
@@ -29,6 +30,8 @@
 | [PATHING_RESEARCH.md](PATHING_RESEARCH.md) | **自动寻路调研**：BetterGI 的 MoveTo 六技巧、Steering Behaviors、我们缺什么 | 做跑图自动化 |
 | [CALIBRATION_TODO.md](CALIBRATION_TODO.md) | **待真机标定清单**：A移动/B跳跃/C丢球/D采集/E传送，含优先级 | 开机测试前必读 |
 | [FAST_THROW.md](FAST_THROW.md) | **无后摇丢球**：机制还原 + 手柄参数实测（390ms 周期）+ 协议时序 | 做丢球自动化 |
+| [SESSION_2026_12_09.md](SESSION_2026_12_09.md) | **2026-12-09 实测汇总**：飞行脉冲/体力双峰/落体伤害/魔力值/三维地形/惯性 | 查最近校准数据 |
+| [MAGIC_HP.md](MAGIC_HP.md) | **魔力值（角色血量）**：0x0208 协议、摔死判据 | 做血量功能 |
 | [KNOWLEDGE.md](KNOWLEDGE.md) | **知识库说明书**：知识写在代码里，文档只是说明书 |
 
 ---
