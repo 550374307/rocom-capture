@@ -27,6 +27,24 @@
     极端做法: X 取消快速下落, 快落地时 R/空格 乘骑飞行精灵
       **该操作没操作好容易摔死**
 
+## 按键语义全表(用户实测校正)
+
+| 键 | 作用 | 备注 |
+|----|------|------|
+| **R** | 乘骑(陆地/水中) | **只能上, 不能下** —— 乘骑中按 R 无效 |
+| **X** | 取消乘坐 / 取消攀爬 | **唯一的「下来」键** |
+| **空格** | 起跳 / 起飞 / 维持飞行 / 缓慢下落 / 跳跃攀爬 | 含义随状态变 |
+| **W** | 前进; 靠近墙自动攀爬; 攀爬中继续向上 | 攀爬无专用键 |
+| **坐骑技能键** | 二段跳精灵的起跳 | 有二段跳就没空格起跳 |
+
+## 攀爬(无专用按键)
+
+- 靠近墙面**按 W 前进**自动攀爬
+- 攀爬中按 **X** 取消
+- 攀爬中按 **空格** 跳跃攀爬一段距离(更快, 额外扣体力)
+- 攀爬**持续消耗体力**
+- **乘坐精灵时无法触发攀爬**
+
 ## 由此得出的结构
 
 同一个空格在不同状态下含义完全不同:
@@ -51,9 +69,9 @@ MODE_FLY_GLIDING = 7
 MODE_FLY_STATIC = 8
 
 # ── 键 ──────────────────────────────────────────────────
-KEY_R = "r"          # 乘骑 / 收起
+KEY_R = "r"          # 乘骑(只能上, 不能下 —— 乘骑中按 R 无效)
 KEY_SPACE = " "      # 起跳 / 起飞 / 维持 / 下落
-KEY_X = "x"          # 取消乘坐(快速下落)
+KEY_X = "x"          # 取消乘坐 / 取消攀爬(唯一的「下来」键)
 KEY_SKILL = "shift"  # 坐骑技能键(二段跳精灵起跳用)
 
 # 陆地乘骑是 Released 触发, 需按住足够久
@@ -142,7 +160,7 @@ class RideState:
 
 def plan_action(st, move_mode, want_fly=False, want_land=False,
                 stamina_ratio=1.0, stamina_ok=True,
-                ground_z=None, cur_z=None, has_double_jump=False,
+                ground_z=None, cur_z=None, has_double_jump=False, want_climb_fast=False,
                 now_ms=None):
     """决定这一轮按什么键。
 
@@ -201,7 +219,7 @@ def plan_action(st, move_mode, want_fly=False, want_land=False,
                        else "按空格起跳(空中再按一次切飞行)")
                 return {"action": "jump", "key": k, "holdMs": 0, "reason": why}
             if stamina_ok and stamina_ratio < 0.25:
-                return {"action": "unride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
+                return {"action": "unride", "key": KEY_X, "holdMs": 0,
                         "reason": "体力 %.0f%% < 25%%, 收起坐骑站着回复" % (stamina_ratio * 100)}
             return {"action": "none", "key": None, "holdMs": 0, "reason": "骑乘中"}
 
@@ -216,8 +234,23 @@ def plan_action(st, move_mode, want_fly=False, want_land=False,
         return {"action": "ride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
                 "reason": "按 R 乘骑(步行太慢: 满体力仅跑 360m)"}
 
-    # ── 4. 攀爬 ──────────────────────────────────────
+    # ── 4. 攀爬(11-14) ────────────────────────────────
+    # 攀爬**没有专用按键** —— 靠近墙面按 W 前进就自动攀爬。
+    # 攀爬中:
+    #   W      继续向上
+    #   X      取消攀爬(下来)
+    #   空格   跳跃攀爬一段距离(更快, 但额外扣体力)
+    # 攀爬持续消耗体力; 乘坐精灵时**无法**触发攀爬。
     if is_climb_mode(move_mode):
-        return {"action": "none", "key": None, "holdMs": 0, "reason": "攀爬中"}
+        # 体力见底就别硬爬了, 按 X 下来
+        if stamina_ok and stamina_ratio < 0.15:
+            return {"action": "cancel", "key": KEY_X, "holdMs": 0,
+                    "reason": "攀爬中体力 %.0f%% < 15%%, 按 X 取消攀爬" % (stamina_ratio * 100)}
+        # 要快点上去: 空格跳跃攀爬(省时间但更耗体力)
+        if want_climb_fast and stamina_ok and stamina_ratio > 0.4:
+            return {"action": "climb_jump", "key": KEY_SPACE, "holdMs": 0,
+                    "reason": "空格跳跃攀爬(更快, 体力 %.0f%% 充足)" % (stamina_ratio * 100)}
+        return {"action": "climb", "key": None, "holdMs": 0,
+                "reason": "攀爬中(W 继续向上, 空格跳爬, X 取消)"}
 
     return {"action": "none", "key": None, "holdMs": 0, "reason": "模式 %d 无动作" % move_mode}
