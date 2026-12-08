@@ -47,6 +47,16 @@
 .char-tag.bad { background: rgba(239, 68, 68, .14); color: var(--red); }
 .char-shiny { margin-left: 5px; }
 
+/* 「静止中」提示(2026-12-09):
+   客户端在角色静止时根本不发 0x0133 位置包, 所以坐标/移动面板会看起来「卡住」。
+   用后端给的 ageMs > 2s 标一个小徽标, 让用户一眼分清「页面卡了」和「我没动」。
+   只靠颜色会看不清, 所以文字用约定的金色(--gold), 与 warn 系一致但不抢眼。 */
+.char-stale {
+  margin-right: 6px; padding: 0 6px; border-radius: 5px; font-size: 10px;
+  line-height: 15px; background: rgba(245, 158, 11, .12); color: var(--gold);
+  vertical-align: 1px;
+}
+
 /* 体力条:配色阈值与后端 staminaLow(25%)/ staminaCritical(10%) 对齐 */
 .char-bar { height: 10px; border-radius: 6px; background: var(--bg-3); overflow: hidden; }
 .char-bar-fill { height: 100%; background: var(--green); transition: width .3s ease; }

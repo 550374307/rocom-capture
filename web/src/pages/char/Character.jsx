@@ -97,6 +97,15 @@ function CharDetail({ st }) {
   // 无场景名)。这时的坐标/速度/朝向都是「没有」而不是「是 0」,统一换成破折号。
   const blank = !st.heartbeatMs && !st.ageMs && !st.sceneName
   const show = (s) => (blank ? '—' : s)
+  // 数据新鲜度(2026-12-09): 客户端在角色静止时**根本不发** 0x0133,
+  // 所以 ageMs 会自然涨到几秒甚至十几秒 —— 这不是页面卡住, 而是协议特性。
+  // 用 ageMs 给坐标/移动面板标一个「静止中」, 让用户一眼分清「卡了」和「没动」。
+  // 阈值 2000ms: 走动时实测中位 190ms, 静止时 P90 已到 2s, 超过 2s 基本就是静止。
+  const staleMs = typeof st.ageMs === 'number' ? st.ageMs : 0
+  const stale = !blank && staleMs > 2000
+  const staleTag = stale
+    ? <span className="char-stale" title={'距上一个位置包 ' + (staleMs / 1000).toFixed(1) + 's; 角色静止时客户端不发包'}>静止中</span>
+    : null
   // 中文直接用服务端算好的 moveModeLabel: 前端再翻译一遍必然与后端不一致
   // (历史上 SPURT 在一处叫「冲刺」、另一处叫「跑步」就是这么来的)。
   // moveModeName 只用来看协议原值, 不参与显示。
@@ -116,7 +125,7 @@ function CharDetail({ st }) {
         <KV k="界面" v={UI_CN[st.uiState] || st.uiState || '未知'} hint={st.uiReason || '由心跳 + 界面专属包判定'} />
       </Card>
 
-      <Card title="场景与坐标" extra={st.layerId ? '分层 ' + st.layerId : ''}>
+      <Card title="场景与坐标" extra={<span className="char-inline">{staleTag}{st.layerId ? '分层 ' + st.layerId : ''}</span>}>
         <KV k="场景" v={st.sceneName || '—'} hint={st.sceneResId ? 'sceneResId ' + st.sceneResId : '尚未抓到场景包'} />
         <KV k="X / Y / Z" v={show([st.x, st.y, st.z].join(' / '))} hint="世界坐标" />
         <KV k="U / V" v={hasUV ? pct(st.u) + ' / ' + pct(st.v) : '—'}
@@ -126,7 +135,7 @@ function CharDetail({ st }) {
         <KV k="相机俯仰" v={hasCam ? num(st.camPitch, 1) + "°" : "—"} hint="相机垂直视角(度), 即 3D 视角的俯仰角; 抬头为正、低头为负; 角色静止时不发位置包" />
       </Card>
 
-      <Card title="移动" extra={'协议 moveMode ' + (st.moveMode || 0)}>
+      <Card title="移动" extra={<span className="char-inline">{staleTag}{'协议 moveMode ' + (st.moveMode || 0)}</span>}>
         <KV k="模式" v={st.riding ? '乘骑·' + mode : mode} hint={st.moveModeName || '尚无位置包'} />
         <KV k="速度" v={show(num(st.speed, 2))}
           hint="世界速度向量的模长(speedX / speedY 的合速度);服务端未给单位,原样呈现" />
