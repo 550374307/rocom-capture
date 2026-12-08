@@ -257,3 +257,90 @@ def blocked_cells(account=None, radius_cm=200.0, grid=None):
             for dr in range(-r, r + 1):
                 out.add((c0 + dc, r0 + dr))
     return out
+
+
+# ============================================================
+# 传送接驳规划(2026-12-09 由 B 会话并入)
+# 场景: A 和 B 在**不同连通域**(隔海/隔山), 直接 A* 无解。
+# 方案: 找与 A 同域的传送点 t1, 与 B 同域的 t2, 走->传->走。
+# ============================================================
+
+class TransferLeg:
+    """一段需要传送接驳的路径。"""
+
+    def __init__(self, walk1, t1, t2, walk2):
+        self.walk1 = walk1      # Path: 起点 -> 传送点1
+        self.t1 = t1            # (x, y) 传送点1
+        self.t2 = t2            # (x, y) 传送点2
+        self.walk2 = walk2      # Path: 传送点2 -> 目标
+
+    def describe(self):
+        return "走%.0fm -> 传(%.0f,%.0f)->(%.0f,%.0f) -> 走%.0fm" % (
+            (self.walk1.length_cm(self._g) / 100.0) if self.walk1 else 0,
+            self.t1[0], self.t1[1], self.t2[0], self.t2[1],
+            (self.walk2.length_cm(self._g) / 100.0) if self.walk2 else 0)
+
+
+def plan_with_transfer(planner, a_xy, b_xy, teleports, log=None):
+    """规划 A->B, 允许用传送点接驳。
+
+    teleports: [(cfg_id, x, y), ...] 可用传送点
+    返回 (Path | TransferLeg | None, 说明)。
+    """
+    lg = log or (lambda *x: None)
+    g = planner.grid
+
+    # 1) 直接连通?
+    same, la, lb = planner.same_component(a_xy, b_xy)
+    if same:
+        ok, why = planner.reachable(a_xy, b_xy)
+        if ok is not False:
+            p = find_path_world(g, a_xy, b_xy)
+            return p, ("直接 A* %d格" % len(p.cells)) if p else "A* 失败"
+
+    lg("    连通域不同(A=%d B=%d), 尝试传送接驳" % (la, lb))
+
+    # 2) 找与 A 同域的传送点 / 与 B 同域的传送点
+    def comp_of(xy):
+        c, r = g.to_cell(*xy)
+        dc, dr, cell = _nearest_passable(g, c, r, radius=15)
+        if cell is None:
+            return -1
+        return int(planner._label[cell[1], cell[0]])
+
+    lb_now = comp_of(b_xy)
+    cand_a = []   # 与 A 同域, 按距离排序
+    cand_b = []
+    for cfg, tx, ty in teleports:
+        tc = comp_of((tx, ty))
+        if tc <= 0:
+            continue
+        da = math.hypot(tx - a_xy[0], ty - a_xy[1])
+        if tc == la:
+            cand_a.append((da, cfg, tx, ty))
+        if tc == lb_now:
+            cand_b.append((math.hypot(tx - b_xy[0], ty - b_xy[1]), cfg, tx, ty))
+
+    cand_a.sort()
+    cand_b.sort()
+    if not cand_a or not cand_b:
+        return None, "无匹配传送点(A侧%d个 B侧%d个)" % (len(cand_a), len(cand_b))
+
+    # 3) 试最近的几个组合
+    for da, cfg1, t1x, t1y in cand_a[:4]:
+        for db, cfg2, t2x, t2y in cand_b[:4]:
+            if cfg1 == cfg2:
+                continue   # 同一个传送点没意义
+            pw1 = find_path_world(g, a_xy, (t1x, t1y))
+            if pw1 is None:
+                continue
+            pw2 = find_path_world(g, (t2x, t2y), b_xy)
+            if pw2 is None:
+                continue
+            leg = TransferLeg(pw1, (t1x, t1y), (t2x, t2y), pw2)
+            leg._g = g
+            return leg, "传送接驳: 走到(%.0f,%.0f) -> 传 -> 从(%.0f,%.0f)走" % (
+                t1x, t1y, t2x, t2y)
+
+    return None, "传送接驳也失败(试了 %d x %d 组合)" % (
+        min(4, len(cand_a)), min(4, len(cand_b)))
