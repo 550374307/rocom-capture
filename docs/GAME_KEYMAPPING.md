@@ -205,7 +205,7 @@ source = "North"         # 手柄 Y   -> R       -> 乘骑（短按）/ X 取消
 游戏 IA：`IA_PetRiddingSkillStart_OnPet <- LeftShift / RightMouseButton`
 （两个绑定等价，所以手柄 B 能触发坐骑技能）
 
-**实战用途**：`FAST_THROW_new.md` 记录「丢球后必须用坐骑技能键（手柄 B）打断 ThrowBuff 动画，
+**实战用途**：`FAST_THROW_new.md`（手柄实现版，`FAST_THROW.md` 是其上游的机制还原版）记录「丢球后必须用坐骑技能键（手柄 B）打断 ThrowBuff 动画，
 否则要等约 1 秒，期间连发全被丢弃」。实测最优周期 390ms，2.6 发/秒。
 
 #### 哪些精灵有冲刺技能（2026-12-09 已解决）
@@ -480,6 +480,9 @@ RideState                  # 跟踪 riding/kind/airborne + 两个静默期
 
 已固化的 join 结果：`navdata/keybinding_resolved.json`（63 个动作）
 
+> 该文件与本仓库同目录（`/opt/src/rocom-capture/navdata/`），已提交 git。
+> 同目录还有 `button_setting_conf.json`（原始动作定义）与 `game_keymapping.json`（原始 Mapping[225]）。
+
 ### 已确认的关键动作（与设置界面截图交叉验证）
 
 | 动作id | 功能 | 键 |
@@ -527,7 +530,7 @@ RideState                  # 跟踪 riding/kind/airborne + 两个静默期
 
 ```
 INPUT_SYSTEM.md      已写完整按键表（含骑乘中 19 条绑定）
-FAST_THROW_new.md    已写「B = 坐骑技能」及打断动画机制
+FAST_THROW_new.md    已写「B = 坐骑技能」及打断动画机制（FAST_THROW.md 是其机制还原上游）
 AUDIT_PLAYBACK.md    第 22/23 节有完整大世界映射表
 
 我却在重新逆向 IMC_*.json + WeGame config.toml，
