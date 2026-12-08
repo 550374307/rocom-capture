@@ -158,6 +158,78 @@ right_stick: mode=Mouse deadzone=0.15  sens=0.2   exp=1
 
 **这不是键位映射，是状态机。** 写死一个映射必然有一半场景失效。
 
+### 2.4 坐骑技能：LShift vs 右键 vs 空格（证据 A，用户逐个精灵实测 2026-12-08）
+
+**三条规律**：
+
+```
+Space    = 跳跃 / 飞行起飞（所有精灵通用）
+LShift   = 主坐骑技能（具体是什么取决于精灵种类）
+鼠标右键  = 万能坐骑技能键（飞行/陆地/水行精灵都能触发）
+```
+
+**关键洞察：右键是万能键。** LShift 的效果取决于精灵，右键在所有类型上都能触发坐骑技能。
+
+#### 实测样本（用户逐个验证）
+
+| 精灵 | 类型 | Space | LShift | 右键 |
+|---|---|---|---|---|
+| 岚鸟 | 飞行 | 双击起飞；飞行中按可向上 | 飞行技能 | 飞行技能（向上推力）|
+| 火神 | 陆地 | 普通跳跃 | 二段跳 | 二段跳 |
+| 蹦蹦花 | 陆地 | 普通跳跃 | 二段跳 | 二段跳 |
+| 游蛇魔使 | 水陆 | 普通跳跃 | 持续冲刺加速 | 持续冲刺 |
+| 迪莫 | 陆地 | 普通跳跃 | 精灵视野 | 精灵视野 |
+| **名古龙类** | **飞行** | 普通跳跃 | **悬停**（持续扣体力）| **飞行**（≠ LShift）|
+
+> ⚠️ **名古龙是例外**：右键 = 飞行，LShift = 悬停，两者功能不同。
+> 因为 LShift（悬停）没有手柄映射，右键走的是飞行主技能。
+> 影响不大（飞行够用），但悬停当前无法用手柄触发。
+
+#### 「右键 == LShift」的边界
+
+```
+火神 / 蹦蹦花 / 游蛇魔使 / 迪莫:  右键 == LShift（同一技能）
+岚鸟:                          右键 == LShift（都是飞行技能）
+名古龙:                        右键 = 飞行，LShift = 悬停   ≠  例外
+```
+
+#### 手柄怎么按（WeGame 层）
+
+```toml
+# config.toml 大世界
+source = "East"          # 手柄 B   -> RButton -> IA_PetRiddingSkillStart_OnPet
+source = "South"         # 手柄 A   -> Space   -> 跳跃/起飞
+source = "North"         # 手柄 Y   -> R       -> 乘骑（短按）/ X 取消（长按）
+``'
+
+游戏 IA：`IA_PetRiddingSkillStart_OnPet <- LeftShift / RightMouseButton`
+（两个绑定等价，所以手柄 B 能触发坐骑技能）
+
+**实战用途**：`FAST_THROW_new.md` 记录「丢球后必须用坐骑技能键（手柄 B）打断 ThrowBuff 动画，
+否则要等约 1 秒，期间连发全被丢弃」。实测最优周期 390ms，2.6 发/秒。
+
+#### 哪些精灵有冲刺技能（逆向 804 只精灵的数据）
+
+见 `docs/RIDE_SKILLS.md`。核心数字：
+
+```
+804 只坐骑精灵中：
+  353 只（44%）  wangyuanjing  望远景/精灵视野  <- 对跑图无提速
+   50 只（ 6%）  冲刺类（海冲刺/陆蓄力冲刺）     <- 真正提速
+   54 只（ 7%）  振翅飞行
+```
+
+**这解释了为什么多数精灵 LShift 都是视野/二段跳。**
+
+冲刺精灵举例：
+
+```
+陆蓄力冲刺: 绅士鸡 邪眼巨魔 星光狮 星光狮月光 呼呼猪 徘徊爪爪 陨星虫
+           机甲小子 赫拉 慈母鼠 棋骑士(白/黑) 秩序鱿墨 画间沉铁兽 迷迷箱怪
+海冲刺:     恶魔狼 鸭吉吉x4 咔咔壳 音速犬 蓝蝶鲨 帕尔萨斯 海盔虫x2
+           海枝枝x4 月牙雪熊 水星龙弦 针叶巡林 水蛇锁 加油蟹x2 克莱因龙 呼呼猪
+```
+
 ---
 
 ## 三、完整操作链（证据 A，用户原话整理）
@@ -368,6 +440,69 @@ RideState                  # 跟踪 riding/kind/airborne + 两个静默期
 
 ---
 
+## 七点五、键位表是怎么 join 出来的（含一个致命偏移）
+
+### 三个数据源
+
+```
+源A  动作定义（功能名 + numList 索引）
+     NRC/Content/ScriptC/Data/Bin/BinDataCompressed/BUTTON_SETTING_CONF.json
+     -> RocoDataRows{ id: {id, sort_id, button_action_name, numList[]} }
+
+源B  当前绑定（实际按键）
+     C:/Users/<用户名>/AppData/Local/NRC/Saved/NrcCustomKeyMapping.json
+     -> Mapping[225]  索引 0 起
+
+源C  功能描述文本（中文）
+     NRC/Content/ScriptC/Data/Bin/BinLocalize/zh_Hans/BUTTON_SETTING_CONF.json
+     -> LocalizationStrings{ id: 描述 }
+```
+
+### ★ 致命偏移：numList 是 1-based，Mapping 是 0-based
+
+```python
+功能 = 源A.button_action_name
+键   = 源B.Mapping[ numList[i] - 1 ]     # 必须减 1
+```
+
+**不减 1 的后果**：
+
+```
+用 Mapping[n]   -> id=2 向前移动 得到 S   （整体移一位，WASD 全乱）
+用 Mapping[n-1] -> id=2 向前移动 得到 W   （正确）
+```
+
+已固化的 join 结果：`navdata/keybinding_resolved.json`（63 个动作）
+
+### 已确认的关键动作（与设置界面截图交叉验证）
+
+| 动作id | 功能 | 键 |
+|---|---|---|
+| 2-5 | 前/后/左/右移动 | W / S / A / D |
+| **6** | 跳跃；快捷骑乘；飞行骑乘技能 | **SpaceBar** |
+| **7** | 冲刺；使用骑乘技能 | **LeftShift** |
+| 8 | 切换行走/跑步 | LeftControl（双击）|
+| **10** | 交互；拾取 | **F** |
+| **11** | **取消骑乘**/攀爬/变形 | **X** |
+| 12 | 选择咕噜球/装备食物 | E |
+| 13 | 选择魔法 | Q |
+| **14** | **进入骑乘状态**；骑乘技能 | **R** |
+| 15 | 下蹲/呼唤/铲除植物 | C |
+| 23 | 打开菜单界面/退出 | Escape |
+| 26 | 打开地图界面 | M |
+| 29 | 打开背包界面 | B |
+| 27 | 打开精灵界面 | P |
+| 28 | 打开任务界面 | J |
+
+### 已知数据瑕疵
+
+```
+动作7（冲刺）的 numList 里有 226，但 Mapping 长度只有 225（最大索引 224）
+=> 越界。说明游戏的 numList 与 Mapping 数组不完全对齐，个别动作可能失效。
+```
+
+---
+
 ## 八、数据来源
 
 | 层 | 源文件 | 状态 |
@@ -377,6 +512,58 @@ RideState                  # 跟踪 riding/kind/airborne + 两个静默期
 | IMC | `NRC/Content/Input/Mappings/IMC_*.json`（111 个） | 可查，但**与实测有出入** |
 | 跳跃参数 | `RIDE_SKILL_UI_CONF` / `RIDE_BASIC_MOVEMENT` | 可查 |
 | 实操 | 用户确认 + dump 数据 | **最高优先级** |
+
+---
+
+## 八点五、踩过的坑（全部真实发生过）
+
+### 坑 0：没先查项目已有文档（最严重，浪费最多时间）
+
+```
+INPUT_SYSTEM.md      已写完整按键表（含骑乘中 19 条绑定）
+FAST_THROW_new.md    已写「B = 坐骑技能」及打断动画机制
+AUDIT_PLAYBACK.md    第 22/23 节有完整大世界映射表
+
+我却在重新逆向 IMC_*.json + WeGame config.toml，
+并得出「坐骑技能无法用手柄触发」的错误结论。
+```
+
+**改按键相关代码前，先 grep 这几个文件。**
+
+### 坑 1：只看 WeGame 映射，不看游戏键位
+
+```
+错：查 config.toml 看到 North->R，就直接说「上坐骑=R」
+缺：还要确认游戏里 R 真的绑到「进入骑乘状态」
+对：查 BUTTON_SETTING_CONF.json 的动作id=14 确认
+```
+
+### 坑 2：numList 是 1-based（见七点五）
+
+### 坑 3：OCR 长截图会臆断
+
+```
+从长截图 OCR 读出「V = 进入骑乘」，实际是「R = 进入骑乘」。
+OCR 调用超时后没看清结果就下了结论。
+长截图拼接后字很小，优先用局部高清图。
+```
+
+### 坑 4：DLL 里没有内嵌映射表
+
+```
+pad_map_tool64.dll 只有 toml++ 解析器和错误串，
+真正的表在游戏目录的 rail_gamepad_config/<wegame_id>/Xbox/config.toml。
+```
+
+### 坑 5：LB 不存在于 WeGame 大世界 source 列表
+
+```
+实测大世界 action_set 的 source 全集:
+  East West North South DPadUp/Down/Left/Right RB LT RT Start Back L3 R3
+
+没有 LB！LT 是左扳机（长按呼出径向菜单），不是 LB。
+曾错误地写成 lb -> LT 并试图用它映射冲刺。
+```
 
 ---
 
