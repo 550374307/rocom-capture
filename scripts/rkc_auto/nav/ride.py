@@ -1,34 +1,46 @@
-"""坐骑能力 —— 按移动状态选键召唤/收起坐骑。
+"""坐骑与飞行状态机 —— 按用户实际操作校正(2026-12-08)。
 
-2026-12-08 新增。之前跑图全程步行, 实测数据说明这不可行:
+**重要**: 此前按 INPUT_SYSTEM.md 的 IMC 绑定写成「水中 E / 空中 E」是**错的**。
+用户实际操作说明:
 
-  GAME_MECHANICS.md 实测队伍:
-    魔力猫 800cm/s 26/s 续航 38s 跑 308m
-    火神   720cm/s 20/s 续航 50s 跑 360m
-    步行   ~377cm/s(跑步档), 不耗体力但极慢
+  陆地:     按 R 乘骑
+  水中:     按 R 乘骑(不是 E)
+  空中:     按空格 —— 不是召唤, 是飞行推进
 
-  纯靠腿跑图: 4km 路线要 17 分钟; 骑火神约 5.5 分钟(含体力回复)。
+## 完整的按键语义(用户原话)
 
-## 关键: 骑乘键随移动状态变化(INPUT_SYSTEM.md 实测)
+  陆地 -> 空中:
+    按空格起跳
+      * 部分精灵有二段跳技能, 就没有空格起跳能力, 改用坐骑技能键起跳
+    到空中后**再按一次空格** -> 自动切换乘坐飞行精灵起飞
+    之后**每隔几秒按空格** -> 触发飞行提供限时向上的力, 维持飞行
 
-  | 场景 | IMC                        | 键 | Trigger  |
-  |------|----------------------------|----|----------|
-  | 陆地 | IMC_PlayerAbilityNormal    | R  | Released |
-  | 水中 | IMC_PlayerAbilityWater     | E  | Pressed  |
-  | 空中 | IMC_PlayerAbilityAir       | E  | Pressed  |
-  | 攀爬 | IMC_PlayerAbilityClimb     | E  | Pressed  |
+  水中乘骑 -> 空中:
+    按空格起跳到空中
+    再按空格 -> 切飞行精灵起飞
+    之后同样每隔几秒按空格维持
 
-三条推论(踩过的坑):
-  1. 水里按 R 无效, 必须按 E
-  2. 陆地是 **Released** 触发 —— 短按可能因按住时间不足失效
-  3. 骑乘中再按 R 是**收起**(IMC_PlayerAbilityOnPet)
+  空中 -> 陆地:
+    飞行状态下**按空格** -> 缓慢下落
+    快速落地: 按 X 取消乘坐
+    快速下落技巧: X 取消 -> 快落地时按 R 或空格重新乘骑, **交替按**可快速下落
+    极端做法: X 取消快速下落, 快落地时 R/空格 乘骑飞行精灵
+      **该操作没操作好容易摔死**
 
-WeGame 映射: R -> North(长按 X), E -> DPadRight
+## 由此得出的结构
+
+同一个空格在不同状态下含义完全不同:
+
+  地面骑乘 -> 起跳
+  空中(未飞) -> 切飞行精灵起飞
+  空中(已飞) -> 维持高度 / 缓慢下落
+
+所以这不是「键位映射」, 是**状态机**。写死映射必然错。
 """
 
 import time
 
-# ── 移动模式(SceneMoveType, 见 docs/protocol.md) ──────────
+# ── 移动模式(SceneMoveType) ──────────────────────────────
 MODE_STATIC = 1
 MODE_GROUND = 2
 MODE_SPURT = 3
@@ -38,17 +50,24 @@ MODE_FLY_DOWN = 6
 MODE_FLY_GLIDING = 7
 MODE_FLY_STATIC = 8
 
-# 游戏内按键(不是 WeGame 手柄键)
-KEY_RIDE_LAND = "r"      # 陆地: 召唤/收起, Released 触发
-KEY_RIDE_OTHER = "e"     # 水/空/攀爬: 召唤
+# ── 键 ──────────────────────────────────────────────────
+KEY_R = "r"          # 乘骑 / 收起
+KEY_SPACE = " "      # 起跳 / 起飞 / 维持 / 下落
+KEY_X = "x"          # 取消乘坐(快速下落)
+KEY_SKILL = "shift"  # 坐骑技能键(二段跳精灵起跳用)
 
-# 陆地骑乘是 Released 触发, 按下要保持足够久才生效。
-# 实测: 短于 80ms 的点击客户端可能识别不到。
+# 陆地乘骑是 Released 触发, 需按住足够久
 RIDE_HOLD_MS = 120
+
+# 飞行维持: 每隔几秒按一次空格补充向上力。
+# **这个间隔没有精确实测** —— 用户说「每隔几秒」, 先取 2s, 需实测校准。
+FLAP_INTERVAL_MS = 2000
+
+# 落地保护: 距地面低于这个高度才允许 X 取消, 否则容易摔死
+SAFE_CANCEL_HEIGHT_CM = 1500
 
 
 def is_ground_mode(m):
-    """是否在地面(可召唤陆地坐骑)。"""
     return m in (MODE_STATIC, MODE_GROUND, MODE_SPURT)
 
 
@@ -60,79 +79,145 @@ def is_air_mode(m):
     return m in (MODE_FLY_UP, MODE_FLY_DOWN, MODE_FLY_GLIDING, MODE_FLY_STATIC)
 
 
-def ride_key_for(move_mode):
-    """按移动状态选骑乘键。
+def is_climb_mode(m):
+    return 11 <= m <= 14
 
-    这是本模块存在的核心理由 —— 写死一个键必然有一半场景失效。
-    返回 (key, hold_ms, reason)。
-    """
-    if is_ground_mode(move_mode):
-        return KEY_RIDE_LAND, RIDE_HOLD_MS, "陆地: R(Released 触发, 需按住 %dms)" % RIDE_HOLD_MS
-    if is_water_mode(move_mode):
-        return KEY_RIDE_OTHER, 0, "水中: E(陆地按 R 无效)"
-    if is_air_mode(move_mode):
-        return KEY_RIDE_OTHER, 0, "空中: E(但空中无法召唤, 见 PREVENT_FALL)"
-    # 攀爬 11-14
-    if 11 <= move_mode <= 14:
-        return KEY_RIDE_OTHER, 0, "攀爬: E"
-    return KEY_RIDE_LAND, RIDE_HOLD_MS, "未知模式 %d, 按陆地处理" % move_mode
+
+# ── 坐骑种类 ────────────────────────────────────────────
+KIND_NONE = "none"
+KIND_LAND = "land"
+KIND_WATER = "water"
+KIND_FLY = "fly"
+
+
+def ride_key(move_mode):
+    """召唤坐骑的键。陆地和水里都是 R。"""
+    if is_ground_mode(move_mode) or is_water_mode(move_mode):
+        return KEY_R, RIDE_HOLD_MS
+    # 空中不能召唤(见 PREVENT_FALL.md: 高空无法召唤)
+    return None, 0
 
 
 class RideState:
-    """跟踪坐骑状态, 避免重复召唤。"""
+    """跟踪坐骑/飞行状态。"""
 
     def __init__(self):
         self.riding = False
-        # -1e9 而不是 0: 初始状态必须允许立即切换。
-        # 用 0 的话, 传入的 now_ms 若小于 SETTLE_MS(如测试里的 1000),
-        # 会被误判为「刚切换过」。
+        self.kind = KIND_NONE       # land / water / fly
+        self.airborne = False       # 是否已离地
         self.last_toggle_ms = -1_000_000_000
-        # 刚切换后的静默期: 协议是事件驱动的, 状态变化要等下一个移动包才上报,
-        # 这期间重复按键会「召唤了又收起」。
-        self.SETTLE_MS = 1200
+        self.last_flap_ms = -1_000_000_000
+        self.SETTLE_MS = 1200       # 切换后的静默期(等协议上报)
 
-    def observe(self, ride_move, now_ms=None):
-        """吃一个移动包的 ride_move 字段(1=乘骑), 更新内部状态。"""
+    def observe(self, ride_move, move_mode, now_ms=None):
+        """吃一个移动包, 更新状态。"""
         self.riding = (ride_move == 1)
+        self.airborne = is_air_mode(move_mode)
+        if not self.riding:
+            self.kind = KIND_NONE
+        elif is_water_mode(move_mode):
+            self.kind = KIND_WATER
+        elif is_air_mode(move_mode):
+            # 空中还骑着 = 已经是飞行精灵(或正在切)
+            self.kind = KIND_FLY
+        elif is_ground_mode(move_mode):
+            self.kind = KIND_LAND
         return self.riding
 
     def can_toggle(self, now_ms=None):
-        """现在能不能再按骑乘键(避开切换后的静默期)。"""
         now = now_ms if now_ms is not None else int(time.time() * 1000)
         return (now - self.last_toggle_ms) >= self.SETTLE_MS
 
-    def mark_toggled(self, now_ms=None):
+    def mark_toggle(self, now_ms=None):
         self.last_toggle_ms = now_ms if now_ms is not None else int(time.time() * 1000)
 
+    def need_flap(self, now_ms=None):
+        """飞行中是否需要补一次空格维持高度。"""
+        now = now_ms if now_ms is not None else int(time.time() * 1000)
+        return (now - self.last_flap_ms) >= FLAP_INTERVAL_MS
 
-def plan_ride(move_mode, riding, stamina_ratio, stamina_ok=True):
-    """决定这一轮要不要动坐骑。
+    def mark_flap(self, now_ms=None):
+        self.last_flap_ms = now_ms if now_ms is not None else int(time.time() * 1000)
 
-    返回 dict: {action, key, holdMs, reason}
-      action: "ride" | "unride" | "none"
 
-    判据:
-      - 已在骑乘 -> 不动(除非体力见底要下马回复)
-      - 未骑乘 + 在地面 + 体力够 -> 召唤
-      - 未骑乘 + 在水中 -> 召唤水系(若队伍有)
-      - 体力 < 25% -> 下马回复(骑乘也耗体力, 不如站地面)
+def plan_action(st, move_mode, want_fly=False, want_land=False,
+                stamina_ratio=1.0, stamina_ok=True,
+                ground_z=None, cur_z=None, has_double_jump=False,
+                now_ms=None):
+    """决定这一轮按什么键。
+
+    参数:
+      want_fly    是否要飞过去(前方有悬崖/水, 或目标很远)
+      want_land   是否要落地
+      ground_z    脚下地面高度(厘米), 给落地保护用
+      cur_z       当前高度(厘米)
+      has_double_jump  该坐骑是否有二段跳技能(有二段跳就没有空格起跳)
+
+    返回 {action, key, holdMs, reason}
+      action: ride | unride | jump | takeoff | flap | descend | cancel | none
     """
-    key, hold, why = ride_key_for(move_mode)
+    now = now_ms if now_ms is not None else int(time.time() * 1000)
 
-    if riding:
-        # 骑乘中体力见底: 下马站着回(回复 20/次, 延迟 150s, 比骑着耗光强)
+    # ── 1. 空中 ──────────────────────────────────────
+    if st.airborne or is_air_mode(move_mode):
+        # 1a. 还没切飞行精灵 -> 按空格起飞
+        if st.kind != KIND_FLY:
+            return {"action": "takeoff", "key": KEY_SPACE, "holdMs": 0,
+                    "reason": "空中按空格 -> 切飞行精灵起飞"}
+
+        # 1b. 要落地
+        if want_land:
+            h = None
+            if ground_z is not None and cur_z is not None:
+                h = cur_z - ground_z
+            if h is not None and h < SAFE_CANCEL_HEIGHT_CM:
+                return {"action": "cancel", "key": KEY_X, "holdMs": 0,
+                        "reason": "离地 %.1fm < %.1fm, 可安全按 X 取消" % (h / 100, SAFE_CANCEL_HEIGHT_CM / 100)}
+            return {"action": "descend", "key": KEY_SPACE, "holdMs": 0,
+                    "reason": "按空格缓慢下落(高 %.1fm, 暂不取消)" % ((h or 0) / 100)}
+
+        # 1c. 维持飞行: 每隔几秒补一次
+        if st.need_flap(now):
+            return {"action": "flap", "key": KEY_SPACE, "holdMs": 0,
+                    "reason": "维持飞行(每 %dms 补一次)" % FLAP_INTERVAL_MS}
+        return {"action": "none", "key": None, "holdMs": 0, "reason": "飞行中, 等下一次维持"}
+
+    # ── 2. 水中 ──────────────────────────────────────
+    if is_water_mode(move_mode):
+        if not st.riding:
+            return {"action": "ride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
+                    "reason": "水中按 R 乘骑水系坐骑"}
+        if want_fly:
+            return {"action": "jump", "key": KEY_SPACE, "holdMs": 0,
+                    "reason": "水中按空格起跳到空中(再按一次切飞行)"}
+        return {"action": "none", "key": None, "holdMs": 0, "reason": "水中骑乘中"}
+
+    # ── 3. 地面 ──────────────────────────────────────
+    if is_ground_mode(move_mode):
+        if st.riding:
+            if want_fly:
+                k = KEY_SKILL if has_double_jump else KEY_SPACE
+                why = ("二段跳精灵: 按坐骑技能键起跳" if has_double_jump
+                       else "按空格起跳(空中再按一次切飞行)")
+                return {"action": "jump", "key": k, "holdMs": 0, "reason": why}
+            if stamina_ok and stamina_ratio < 0.25:
+                return {"action": "unride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
+                        "reason": "体力 %.0f%% < 25%%, 收起坐骑站着回复" % (stamina_ratio * 100)}
+            return {"action": "none", "key": None, "holdMs": 0, "reason": "骑乘中"}
+
+        # 未骑乘
+        if want_fly:
+            # 要飞: 先 R 骑上, 下一轮再起跳
+            return {"action": "ride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
+                    "reason": "要飞: 先按 R 骑上, 下一轮起跳"}
         if stamina_ok and stamina_ratio < 0.25:
-            return {"action": "unride", "key": KEY_RIDE_LAND, "holdMs": RIDE_HOLD_MS,
-                    "reason": "体力 %.0f%% < 25%%, 下马回复" % (stamina_ratio * 100)}
-        return {"action": "none", "key": None, "holdMs": 0, "reason": "已在骑乘"}
+            return {"action": "none", "key": None, "holdMs": 0,
+                    "reason": "体力 %.0f%% 不足, 先回复" % (stamina_ratio * 100)}
+        return {"action": "ride", "key": KEY_R, "holdMs": RIDE_HOLD_MS,
+                "reason": "按 R 乘骑(步行太慢: 满体力仅跑 360m)"}
 
-    # 未骑乘
-    if not is_ground_mode(move_mode) and not is_water_mode(move_mode):
-        return {"action": "none", "key": None, "holdMs": 0,
-                "reason": "当前模式 %d 不能召唤(空中/攀爬)" % move_mode}
+    # ── 4. 攀爬 ──────────────────────────────────────
+    if is_climb_mode(move_mode):
+        return {"action": "none", "key": None, "holdMs": 0, "reason": "攀爬中"}
 
-    if stamina_ok and stamina_ratio < 0.25:
-        return {"action": "none", "key": None, "holdMs": 0,
-                "reason": "体力 %.0f%% 不足, 先站着回复" % (stamina_ratio * 100)}
-
-    return {"action": "ride", "key": key, "holdMs": hold, "reason": why}
+    return {"action": "none", "key": None, "holdMs": 0, "reason": "模式 %d 无动作" % move_mode}
