@@ -196,3 +196,40 @@ class SafetyGuard:
         self.reason = ""
         self.level = 0
         self._hits = 0
+
+# ══ 细粒度检查委托（2026-12-09 由 rkcctl/safety.py 并入）══════════
+#
+# 分工:
+#   safety_checks  单项检查（10 个 check_*），返回 Risk 列表，可单测
+#   safety_client  聚合决策（SafetyGuard），跑图循环里直接用
+#
+# 本文件的 SafetyGuard 走「快速路径」——只查最关键的两项（前方阻断+体力）。
+# 需要完整评估时调 detailed()。
+
+def detailed(st=None, pos=None, target=None, battle=None, wilds=None,
+             terrain=None):
+    """完整七项检查。委托给 safety_checks.assess。
+
+    与 SafetyGuard 的区别:
+      SafetyGuard  跑图循环里每帧用的轻量版（只查 2 项，带去抖）
+      detailed     需要完整诊断时用（10 项检查，返回 Risk 列表）
+
+    参数全部可选 —— 传 None 的项会自动跳过或用 state() 补齐。
+    """
+    from . import safety_checks as SC
+    s = st if st is not None else state()
+    if pos is None:
+        pos = s if s.get("hasPosition") else None
+    if battle is None:
+        battle = {"inBattle": s.get("inBattle")}
+    risks = SC.assess(pos=pos, target=target, battle=battle,
+                      wilds=wilds, terrain=terrain)
+    return risks
+
+
+def worst_risk(st=None):
+    """返回最严重的一项 Risk（无风险返回 None）。"""
+    risks = detailed(st)
+    if not risks:
+        return None
+    return max(risks, key=lambda r: getattr(r, "level", 0))
