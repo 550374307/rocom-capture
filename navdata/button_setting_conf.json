@@ -1,0 +1,705 @@
+{
+ "RocoDataRows": {
+  "1": {
+   "id": 1,
+   "sort_id": 100,
+   "button_action_name": "呼出鼠标",
+   "button_type": 1,
+   "numList": [
+    35
+   ]
+  },
+  "2": {
+   "id": 2,
+   "sort_id": 200,
+   "button_action_name": "向前移动",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    1
+   ]
+  },
+  "3": {
+   "id": 3,
+   "sort_id": 300,
+   "button_action_name": "向后移动",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    2
+   ]
+  },
+  "4": {
+   "id": 4,
+   "sort_id": 400,
+   "button_action_name": "向左移动",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    3
+   ]
+  },
+  "5": {
+   "id": 5,
+   "sort_id": 500,
+   "button_action_name": "向右移动",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    4
+   ]
+  },
+  "6": {
+   "id": 6,
+   "sort_id": 600,
+   "button_action_name": "跳跃；特定操作模式下向上移动；快捷骑乘；使用飞行骑乘技能（空格）",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    5,
+    6,
+    134,
+    8,
+    146,
+    169,
+    170,
+    198
+   ]
+  },
+  "7": {
+   "id": 7,
+   "sort_id": 700,
+   "button_action_name": "冲刺；使用骑乘技能；使用飞行骑乘技能（LShift）",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    7,
+    9,
+    10,
+    11,
+    19,
+    131,
+    132,
+    133,
+    135,
+    136,
+    226
+   ]
+  },
+  "8": {
+   "id": 8,
+   "sort_id": 800,
+   "button_action_name": "切换行走/跑步状态",
+   "button_type": 3,
+   "numList": [
+    20
+   ],
+   "special_input_action": 1
+  },
+  "10": {
+   "id": 10,
+   "sort_id": 900,
+   "button_action_name": "交互；拾取",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    28,
+    119
+   ]
+  },
+  "11": {
+   "id": 11,
+   "sort_id": 1000,
+   "button_action_name": "取消骑乘/同行状态/攀爬/变形状态",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    16,
+    142,
+    18,
+    74,
+    86,
+    141,
+    197
+   ]
+  },
+  "12": {
+   "id": 12,
+   "sort_id": 1200,
+   "button_action_name": "选择咕噜球/家园：装备食物和种植种子",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    147,
+    148,
+    176,
+    177
+   ]
+  },
+  "13": {
+   "id": 13,
+   "sort_id": 1300,
+   "button_action_name": "选择魔法",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    15,
+    120
+   ]
+  },
+  "14": {
+   "id": 14,
+   "sort_id": 1400,
+   "button_action_name": "进入骑乘状态；骑乘技能；对自己施法；旋转道具",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    12,
+    13,
+    14,
+    130,
+    137,
+    144,
+    145,
+    207,
+    208
+   ]
+  },
+  "15": {
+   "id": 15,
+   "sort_id": 1500,
+   "button_action_name": "草丛中下蹲或站起/家园中呼唤/农场中铲除植物",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    17,
+    175,
+    159
+   ]
+  },
+  "16": {
+   "id": 16,
+   "sort_id": 1600,
+   "button_action_name": "快速切换队伍",
+   "button_type": 3,
+   "special_input_action": 2
+  },
+  "17": {
+   "id": 17,
+   "sort_id": 1700,
+   "button_action_name": "选择精灵/魔法1",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    21,
+    121
+   ]
+  },
+  "18": {
+   "id": 18,
+   "sort_id": 1800,
+   "button_action_name": "选择精灵/魔法2",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    22,
+    122
+   ]
+  },
+  "19": {
+   "id": 19,
+   "sort_id": 1900,
+   "button_action_name": "选择精灵/魔法3",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    23,
+    123
+   ]
+  },
+  "20": {
+   "id": 20,
+   "sort_id": 2000,
+   "button_action_name": "选择精灵/魔法4",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    24,
+    124
+   ]
+  },
+  "21": {
+   "id": 21,
+   "sort_id": 2100,
+   "button_action_name": "选择精灵/魔法5",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    25,
+    125
+   ]
+  },
+  "22": {
+   "id": 22,
+   "sort_id": 2200,
+   "button_action_name": "选择精灵/魔法6",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    26,
+    126
+   ]
+  },
+  "23": {
+   "id": 23,
+   "sort_id": 2300,
+   "button_action_name": "打开菜单界面/退出",
+   "button_type": 3,
+   "numList": [
+    36
+   ]
+  },
+  "24": {
+   "id": 24,
+   "sort_id": 2400,
+   "button_action_name": "打开roleplay界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    37
+   ]
+  },
+  "25": {
+   "id": 25,
+   "sort_id": 2500,
+   "button_action_name": "进入拍照模式",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    105,
+    106
+   ]
+  },
+  "26": {
+   "id": 26,
+   "sort_id": 2600,
+   "button_action_name": "打开地图界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    41,
+    82
+   ]
+  },
+  "27": {
+   "id": 27,
+   "sort_id": 2700,
+   "button_action_name": "打开精灵界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    43,
+    83
+   ]
+  },
+  "28": {
+   "id": 28,
+   "sort_id": 2800,
+   "button_action_name": "打开任务界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    44,
+    85
+   ]
+  },
+  "29": {
+   "id": 29,
+   "sort_id": 2900,
+   "button_action_name": "打开背包界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    42,
+    76
+   ]
+  },
+  "30": {
+   "id": 30,
+   "sort_id": 3000,
+   "button_action_name": "打开教学手册",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    47,
+    79
+   ]
+  },
+  "31": {
+   "id": 31,
+   "sort_id": 3100,
+   "button_action_name": "打开好友界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    46,
+    78
+   ]
+  },
+  "32": {
+   "id": 32,
+   "sort_id": 3200,
+   "button_action_name": "打开赛季界面/快捷发言打开聊天频道",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    48,
+    75,
+    200
+   ]
+  },
+  "33": {
+   "id": 33,
+   "sort_id": 3300,
+   "button_action_name": "打开活动界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    50,
+    77,
+    118
+   ]
+  },
+  "34": {
+   "id": 34,
+   "sort_id": 3400,
+   "button_action_name": "打开魔法手册界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    49,
+    81
+   ]
+  },
+  "35": {
+   "id": 35,
+   "sort_id": 3500,
+   "button_action_name": "打开图鉴界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    45,
+    80
+   ]
+  },
+  "36": {
+   "id": 36,
+   "sort_id": 3600,
+   "button_action_name": "打开商店界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    51,
+    84
+   ]
+  },
+  "37": {
+   "id": 37,
+   "sort_id": 3700,
+   "button_action_name": "打开皮卡商店界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    138,
+    140
+   ]
+  },
+  "38": {
+   "id": 38,
+   "sort_id": 3800,
+   "button_action_name": "打开家具图鉴",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    164,
+    165
+   ]
+  },
+  "39": {
+   "id": 39,
+   "sort_id": 3900,
+   "button_action_name": "打开装饰模式",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    166,
+    167
+   ]
+  },
+  "40": {
+   "id": 40,
+   "sort_id": 4000,
+   "button_action_name": "离开守护地/小游戏",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    52
+   ]
+  },
+  "41": {
+   "id": 41,
+   "sort_id": 4100,
+   "button_action_name": "打开互访管理弹窗",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    53
+   ]
+  },
+  "42": {
+   "id": 42,
+   "sort_id": 4200,
+   "button_action_name": "查看任务详情",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    38,
+    117
+   ]
+  },
+  "43": {
+   "id": 43,
+   "sort_id": 4300,
+   "button_action_name": "查看新信息",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    39
+   ]
+  },
+  "44": {
+   "id": 44,
+   "sort_id": 4400,
+   "button_action_name": "打开便捷换装界面",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    143,
+    149
+   ]
+  },
+  "45": {
+   "id": 45,
+   "sort_id": 4500,
+   "button_action_name": "打开场景气泡聊天",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    163
+   ]
+  },
+  "46": {
+   "id": 46,
+   "sort_id": 4600,
+   "button_action_name": "选择技能/精灵/道具/球1/魔法",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    54,
+    111
+   ]
+  },
+  "47": {
+   "id": 47,
+   "sort_id": 4700,
+   "button_action_name": "选择技能/精灵/道具/球2",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    55,
+    112
+   ]
+  },
+  "48": {
+   "id": 48,
+   "sort_id": 4800,
+   "button_action_name": "选择技能/精灵/道具/球3",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    56,
+    113
+   ]
+  },
+  "49": {
+   "id": 49,
+   "sort_id": 4900,
+   "button_action_name": "选择技能/精灵/道具/球4",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    57,
+    114
+   ]
+  },
+  "50": {
+   "id": 50,
+   "sort_id": 5000,
+   "button_action_name": "选择精灵/道具/球5",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    58,
+    115
+   ]
+  },
+  "51": {
+   "id": 51,
+   "sort_id": 5100,
+   "button_action_name": "选择球6",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    59,
+    116
+   ]
+  },
+  "52": {
+   "id": 52,
+   "sort_id": 5200,
+   "button_action_name": "切换到背包界面",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    61,
+    107
+   ]
+  },
+  "53": {
+   "id": 53,
+   "sort_id": 5300,
+   "button_action_name": "切换到捕捉界面",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    62,
+    108
+   ]
+  },
+  "54": {
+   "id": 54,
+   "sort_id": 5400,
+   "button_action_name": "切换到更换精灵界面",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    63,
+    109
+   ]
+  },
+  "55": {
+   "id": 55,
+   "sort_id": 5500,
+   "button_action_name": "切换到技能界面",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    64,
+    110
+   ]
+  },
+  "56": {
+   "id": 56,
+   "sort_id": 5600,
+   "button_action_name": "切换释放技能的精灵",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    65
+   ]
+  },
+  "57": {
+   "id": 57,
+   "sort_id": 5700,
+   "button_action_name": "查看对战记录",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    66
+   ]
+  },
+  "58": {
+   "id": 58,
+   "sort_id": 5800,
+   "button_action_name": "聚能；战斗内获取咕噜球；战斗内选择首领信物时返回上一页",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    67,
+    68,
+    128,
+    129,
+    199,
+    213,
+    214
+   ]
+  },
+  "59": {
+   "id": 59,
+   "sort_id": 5900,
+   "button_action_name": "清空技能链",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    69
+   ]
+  },
+  "60": {
+   "id": 60,
+   "sort_id": 6000,
+   "button_action_name": "向左选择",
+   "button_type": 4,
+   "numList": [
+    70
+   ]
+  },
+  "61": {
+   "id": 61,
+   "sort_id": 6100,
+   "button_action_name": "向右选择",
+   "button_type": 4,
+   "numList": [
+    71
+   ]
+  },
+  "62": {
+   "id": 62,
+   "sort_id": 6200,
+   "button_action_name": "确认选择",
+   "button_type": 4,
+   "numList": [
+    72
+   ]
+  },
+  "63": {
+   "id": 63,
+   "sort_id": 6300,
+   "button_action_name": "战斗中打开聊天界面",
+   "button_type": 4,
+   "button_ischangeable": true,
+   "numList": [
+    174
+   ]
+  },
+  "64": {
+   "id": 64,
+   "sort_id": 1100,
+   "button_action_name": "取消手持状态",
+   "button_type": 3,
+   "button_ischangeable": true,
+   "numList": [
+    209
+   ]
+  }
+ }
+}
