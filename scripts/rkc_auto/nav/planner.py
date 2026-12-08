@@ -17,7 +17,7 @@ from collections import deque
 
 import numpy as np
 
-from .astar import _nearest_passable, find_path_world, Path
+from .astar import _nearest_passable, find_path_world, path_fall_risk, Path
 
 SEG_CM = 80000.0        # 分段长度(800m)。实测 600~1000m 之间最优
 
@@ -34,15 +34,23 @@ class Planner:
         self._build_labels()
 
     def _build_passable(self):
-        """预计算可通行位图(相邻高差 <= MAX_STEP_CM)。"""
-        from .grid import MAX_STEP_CM
+        """预计算可通行位图(相邻高差 <= JUMP_MAX_CM)。
+
+        为什么用 JUMP_MAX_CM 而不是 CLIMB_STEP_CM:
+          连通性预检必须比 A* 宽松 —— 否则会出现「预检说连通, A* 找不到路」。
+          JUMP_MAX_CM(160cm) 是「跳一下能过去」的上限, A* 再用两档代价细分。
+
+        【2026-12-09 修复】此前引用 MAX_STEP_CM, 但该常量在改成两档判定时
+        已被删除 —— Planner 一初始化就 ImportError。这里补上, 改用 JUMP_MAX_CM。
+        """
+        from .grid import JUMP_MAX_CM
         z = self.grid.z
         valid = self.grid.valid
         dz_x = np.zeros_like(z, dtype=np.float32)
         dz_y = np.zeros_like(z, dtype=np.float32)
         dz_x[:, 1:] = np.abs(np.diff(z, axis=1))
         dz_y[1:, :] = np.abs(np.diff(z, axis=0))
-        self._ok = valid & (dz_x <= MAX_STEP_CM) & (dz_y <= MAX_STEP_CM)
+        self._ok = valid & (dz_x <= JUMP_MAX_CM) & (dz_y <= JUMP_MAX_CM)
 
     def _build_labels(self):
         """预计算全图连通域标记。
@@ -136,7 +144,26 @@ class Planner:
         d = math.hypot(b_xy[0] - a_xy[0], b_xy[1] - a_xy[1])
         if d <= SEG_CM:
             p = find_path_world(self.grid, a_xy, b_xy, blocked=blocked)
-            return p, ("A* %d格" % len(p.cells)) if p else "A*失败"
+            if not p:
+                return None, "A*失败"
+            # 落差风险检查（2026-12-09 接入）
+            drop, risk = path_fall_risk(self.grid, p)
+            if risk == "death":
+                lg("  ⚠ 路径落差 %.1fm，会摔死，拒绝" % (drop/100))
+                return None, "落差%.0fm摔死" % (drop/100)
+            note = "A* %d格" % len(p.cells)
+            if risk == "hurt":
+                note += " (落差%.0fm会扣血)" % (drop/100)
+                lg("  ⚠ 路径落差 %.1fm，会扣血，尝试绕行" % (drop/100))
+                # 尝试用更大的过渡罚重算
+                p2 = find_path_world(self.grid, a_xy, b_xy, blocked=blocked,
+                                     avoid_water=True)
+                if p2 is not None and p2 is not p:
+                    d2, r2 = path_fall_risk(self.grid, p2)
+                    if r2 != "hurt" and r2 != "death":
+                        note = "A* %d格 (绕开落差)" % len(p2.cells)
+                        p = p2
+            return p, note
         n = int(math.ceil(d / SEG_CM))
         cells = []
         cur = a_xy
@@ -150,9 +177,20 @@ class Planner:
                 if not cells:
                     return None, "第%d段失败" % (i + 1)
                 return Path(cells, 0.0, 0), "走到第%d段后受阻" % i
-            cells.extend(p.cells[1:] if cells else p.cells)
+            cells.extend(p.cells[1:] if p.cells else [])
             cur = wp
-        return Path(cells, 0.0, 0), "分段%d段" % n
+        full = Path(cells, 0.0, 0)
+        # 分段路径也要查落差（2026-12-09）
+        # 单段落差小但连续下坡会累积。
+        drop, risk = path_fall_risk(self.grid, full)
+        if risk == "death":
+            lg("  ⚠ 分段路径落差 %.1fm，会摔死" % (drop/100))
+            return None, "落差%.0fm摔死" % (drop/100)
+        note = "分段%d段" % n
+        if risk == "hurt":
+            note += " (落差%.0fm会扣血)" % (drop/100)
+            lg("  ⚠ 分段路径落差 %.1fm，会扣血" % (drop/100))
+        return full, note
 
     def plan_route(self, start_xy, waypoints, log=None, account=None):
         """规划整条路线。返回 (legs, skipped)。"""
