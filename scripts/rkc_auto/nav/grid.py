@@ -21,14 +21,40 @@ DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", 
 
 NODATA = 0xFFFF
 
-# 可通行判定阈值(本模块专属)
-MAX_STEP_CM = 200.0     # 相邻格最大高差(单步跨越能力)。200cm 间距下 200cm 高差 = 45度
-MAX_SLOPE = 1.00        # 最大坡度(高差/间距), 1.0 = 45度
-# 注: 早期设 120cm/0.6(31度) 过严 —— 实测航点间有 5866cm 落差的陡坡,
-# 按 31 度会判为不可通行导致 A* 完全找不到路。放宽到 45 度后
-# 陡坡仍能走, 只是代价高(A* 会优先选缓坡)。
-WATER_PENALTY = 8.0     # 走水格的代价倍数(游泳耗体力, 尽量绕开)
+# ── 可通行判定阈值 ──────────────────────────────────────
+# 2026-12-08 重定: 之前 MAX_STEP_CM=200(45度) 允许直接爬悬崖, 实测角色会
+# 卡在陡坡中间体力耗尽, 不上不下。改成两档:
+#
+#   走上去   <= CLIMB_STEP_CM    正常行走可越过的高差
+#   跳上去   <= JUMP_MAX_CM      按跳跃键可越过的额外高差(扣体力)
+#   过不去   >  JUMP_MAX_CM      不可通行
+#
+# JUMP_MAX_CM 的实测依据(dump 84431 个移动包筛地面模式下的 z 上升):
+#   单包 dz 中位 33cm, P90 92cm, 最大 167cm
+# 与 ADVANCED_OPS.md 的陆跳参数吻合(初速 520cm/s -> 理论最高 138cm,
+# 跑动起跳叠加初速后可达 167cm)。取 160cm 留 7cm 余量。
+CLIMB_STEP_CM = 120.0   # 正常行走能越过的高差(约 31 度)
+JUMP_MAX_CM   = 160.0   # 跳跃能越过的高差(实测最大 167)
+JUMP_STEP_CM  = 160.0   # 单次跳跃可跨越的高差上限
+
+# 跳跃的额外代价: 跳跃要按空格+扣体力, 能走就别跳。
+# 1.5 表示「跳一格相当于走 1.5 格」, 让 A* 优先选可走的路。
+JUMP_PENALTY = 1.5
+
+# 涉水代价。2026-12-08 从 8.0 提到 50.0 —— 实测 A* 会为了省几步路直接游河,
+# 而桥往往就在不远处。50 倍让「绕桥」远比「游泳」划算:
+#   过河游 2000cm 代价 = 10 格 x 50 = 500
+#   绕桥多走 3000cm   = 15 格 x 1  = 15
+# 只要桥在 50 格(100m)内, A* 都会选桥。
+WATER_PENALTY = 50.0
+
 SOFT_STEP_CM = 60.0     # 超过此高差算「吃力」, 额外加代价
+
+# 体力预算: 爬坡/跳跃/游泳都从同一个池扣。
+# GAME_MECHANICS.md: 飞行 24/秒, 游泳 17/秒, 攀爬也在扣(ON_UPDATE_VITALITY_COST)。
+# 跳跃一次扣多少没有精确实测, 按「一次跳 = 0.5 秒攀爬」估 = 12 点。
+STAMINA_PER_JUMP = 12.0
+STAMINA_PER_CLIMB_100CM = 4.0   # 每爬升 100cm 的体力
 
 
 class Grid:
@@ -89,23 +115,69 @@ class Grid:
         return self.height(c, r) is not None
 
     def step_cost(self, c0, r0, c1, r1, avoid_water=True):
-        """相邻格移动代价。None = 不可通行(高差/坡度超限)。"""
+        """相邻格移动代价。None = 不可通行。
+
+        两档判定(2026-12-08 重定):
+          |dz| <= CLIMB_STEP_CM   正常走上去
+          |dz| <= JUMP_MAX_CM     需要跳跃(代价 x JUMP_PENALTY)
+          |dz| >  JUMP_MAX_CM     过不去
+
+        旧版 MAX_STEP_CM=200 把「跳才能上」和「走就能上」混为一谈,
+        结果 A* 会规划直接爬 45 度陡坡, 角色爬到一半体力耗尽卡住。
+        """
         z0 = self.height(c0, r0)
         z1 = self.height(c1, r1)
         if z0 is None or z1 is None:
             return None
-        dz = z1 - z0
-        # 只用高差判定, **不再叠加坡度** —— 200cm 间距下 200cm 高差已等于 45 度,
-        # 再加一道 MAX_SLOPE 会让 A* 比连通性预检更严格, 出现
-        # 「预检说连通但 A* 找不到路」的不一致(实测踩过)。
-        if abs(dz) > MAX_STEP_CM:
+        adz = abs(z1 - z0)
+
+        if adz > JUMP_MAX_CM:
             return None
+
         cost = 1.0
-        if abs(dz) > SOFT_STEP_CM:
-            cost += (abs(dz) - SOFT_STEP_CM) / SOFT_STEP_CM * 0.8
+        if adz > CLIMB_STEP_CM:
+            # 必须跳: 加代价, 让 A* 优先选能走的路
+            cost *= JUMP_PENALTY
+        elif adz > SOFT_STEP_CM:
+            cost += (adz - SOFT_STEP_CM) / SOFT_STEP_CM * 0.8
+
         if avoid_water and self.is_water(c1, r1):
             cost *= WATER_PENALTY
         return cost
+
+    def step_kind(self, c0, r0, c1, r1):
+        """这一步的动作类型: "walk" / "jump" / None(不可通行)。
+
+        跑图脚本据此决定按不按跳跃键 —— 光有代价不够, 执行层要知道动作。
+        """
+        z0 = self.height(c0, r0)
+        z1 = self.height(c1, r1)
+        if z0 is None or z1 is None:
+            return None
+        adz = abs(z1 - z0)
+        if adz > JUMP_MAX_CM:
+            return None
+        return "jump" if adz > CLIMB_STEP_CM else "walk"
+
+    def step_stamina(self, c0, r0, c1, r1):
+        """这一步要扣多少体力(跳跃 + 爬升 + 游泳)。
+
+        体力是全局共享池(飞行/游泳/攀爬/跳跃同池), 跑图要算总账。
+        """
+        z0 = self.height(c0, r0)
+        z1 = self.height(c1, r1)
+        if z0 is None or z1 is None:
+            return 0.0
+        dz = z1 - z0
+        adz = abs(dz)
+        st = 0.0
+        if adz > CLIMB_STEP_CM:
+            st += STAMINA_PER_JUMP
+        if dz > 0:
+            st += (dz / 100.0) * STAMINA_PER_CLIMB_100CM
+        if self.is_water(c1, r1):
+            st += 17.0 * 1.7   # 游泳 17/秒, 一格 200cm 约 1.7 秒
+        return st
 
     def stats(self):
         n_valid = int(self.valid.sum())
