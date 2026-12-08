@@ -16,6 +16,8 @@ import { useWorldMap } from './useWorldMap'
 import { useGathers } from './useGathers'
 import { useMarks } from './useMarks'
 import GatherCanvas from './GatherCanvas'
+import TrackCanvas from './TrackCanvas'
+import useTrack from './useTrack'
 import { useRoutes } from './useRoutes'
 import RoutePanel, { RouteDrawBar } from './RoutePanel'
 import { useGatherLib } from './useGatherLib'
@@ -148,6 +150,10 @@ export default function MapPage() {
   const flowers = useFlowers(account, pos && pos.sceneResId)
   const world = useWorldMap(account)
   const gathers = useGathers(account, pos && pos.sceneResId)
+
+  // 玩家轨迹热力(2026-12-09): 别人走过的格子聚合, 60s 刷新
+  const track = useTrack(account)
+  const [showTrackRough, setShowTrackRough] = useState(false)
   const marks = useMarks(account, pos && pos.sceneResId)
   const routes = useRoutes(account, pos && pos.sceneResId)
   const gatherLib = useGatherLib(account)
@@ -574,6 +580,19 @@ export default function MapPage() {
                 zoom={view.zoom || 1}
                 vp={view.vp}
                 onPick={setPickedPoi}
+              />
+            )}
+            {/* 玩家轨迹热力(2026-12-09): 别人走过的格子 = 实测可通行。
+                静态地形推不出「这条路通不通」, 但走过就是证据。
+                visits 越深越常走, actors>=2 是多玩家交叉验证。 */}
+            {track.cells.length > 0 && (
+              <TrackCanvas
+                cells={Object.assign(track.cells, { __gridCm: track.stats.gridCm })}
+                mapPx={mapPx}
+                focusRef={focusRef}
+                zoom={view.zoom || 1}
+                vp={view.vp}
+                showRough={showTrackRough}
               />
             )}
             {/* 玩家自定义标记(0x0277):画成小旗, 正在追踪的高亮。 */}
