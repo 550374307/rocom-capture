@@ -143,6 +143,20 @@ class Grid:
 
         if avoid_water and self.is_water(c1, r1):
             cost *= WATER_PENALTY
+
+        # 下坡落差代价（2026-12-09 接入）
+        # 依据 gamedata/falldamage.go 的实测模型:
+        #   落差 < 15m    不扣血
+        #   15 ~ 17m      扣 1（开始扣血）
+        #   17 ~ 42m      线性 1 -> 4
+        #   42 ~ 47m      线性 4 -> 6
+        #   >= 47m        扣满 6 = 摔死
+        # A* 是逐步搜索，单步落差很小，但连续下坡会累积。
+        # 这里只对单步下坡 > 2m 加价，让 A* 偏好缓坡绕开陡降。
+        # 注意用带符号的 dz = z1 - z0（adz 是绝对值，看不出上下）。
+        dz = z1 - z0
+        if dz < -200:
+            cost += (abs(dz) - 200) / 100.0 * 0.5
         return cost
 
     def step_kind(self, c0, r0, c1, r1):

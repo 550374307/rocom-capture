@@ -181,3 +181,43 @@ def find_path_segmented(grid, start_xy, goal_xy, seg_cm=60000.0, avoid_water=Tru
         all_cells.extend(p.cells[1:] if all_cells else p.cells)
         cur = wp
     return Path(all_cells, 0.0, 0)
+
+
+def path_fall_risk(grid, path, death_cm=4700.0, hurt_cm=1500.0):
+    """检查一条路径的最大连续下坡落差（2026-12-09 接入）。
+
+    为什么要做: A* 逐步搜索时单步落差都很小，但**连续下坡累积**起来
+    可能到 40m+ —— 那就是摔死。单步惩罚抓不到这种情况。
+
+    依据 gamedata/falldamage.go 的实测模型:
+      落差 < 15m   不扣血
+      >= 47m       扣满 6 = 摔死
+
+    返回 (max_drop_cm, risk)：
+      risk = 'death'  >= death_cm（会摔死）
+             'hurt'    >= hurt_cm（会扣血）
+             'ok'      安全
+    """
+    if not path or not path.cells:
+        return 0.0, 'ok'
+    zs = []
+    for c, r in path.cells:
+        z = grid.height(c, r)
+        zs.append(z)
+
+    best = 0.0
+    peak = None
+    for z in zs:
+        if z is None:
+            continue
+        if peak is None or z > peak:
+            peak = z
+        drop = peak - z
+        if drop > best:
+            best = drop
+
+    if best >= death_cm:
+        return best, 'death'
+    if best >= hurt_cm:
+        return best, 'hurt'
+    return best, 'ok'
