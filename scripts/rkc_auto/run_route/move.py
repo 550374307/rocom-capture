@@ -30,6 +30,8 @@ from ..common import (position, player_state, to180, real_heading, TURN_RATE,
                      STICK_RUN, STICK_WALK)
 from ..common import battle as B
 from ..common import pad
+from ..nav import safety_client as S
+from ..nav import ride as R
 
 # ── 本模块专属常量 ──────────────────────────────
 FORWARD_LY = 28000      # 正 = 上推 = W = 前进
@@ -79,12 +81,66 @@ def stop_now():
     pad.neutral()
 
 
+def ensure_ride(log=print, stamina_min=0.25):
+    """需要时自动召唤坐骑（2026-12-09 接入）。
+
+    为什么要做: 纯腿跑图满体力只跑 360m（GAME_MECHANICS.md 实测），
+    4km 路线步行 17 分钟，骑火神约 5.5 分钟。
+
+    键位依据 GAME_KEYMAPPING.md:
+      陆地/水中召唤 = R（Released 触发，需按住 120ms）
+      取消        = X（**按 R 无效**）
+
+    返回 (ok, reason)。
+    """
+    st = S.state()
+    if st.get("riding"):
+        return True, "已在骑乘"
+
+    should, why = S.ride_advice(st)
+    if not should:
+        return False, why
+
+    mode = st.get("moveMode") or 0
+    key, hold = R.ride_key(mode)
+    if not key:
+        return False, "模式 %d 无法召唤" % mode
+
+    log("  [坐骑] 按 %s 召唤（%s）" % (key, why))
+    pad.press(key, ms=max(hold, 120))
+    time.sleep(0.6)
+
+    st2 = S.state()
+    if st2.get("riding"):
+        log("  [坐骑] 已上坐骑")
+        return True, "召唤成功"
+    return False, "召唤后仍未骑乘"
+
+
+def unride(log=print):
+    """下坐骑。**用 X，不是 R** —— 乘骑中按 R 无效（实测）。"""
+    st = S.state()
+    if not st.get("riding"):
+        return True, "未在骑乘"
+    log("  [坐骑] 按 X 下坐骑")
+    pad.press(R.KEY_X, ms=120)
+    time.sleep(0.5)
+    return True, "已下坐骑"
+
+
+def flight_budget(st=None):
+    """剩余体力能飞多久（秒）。飞之前先算，别飞一半掉下来。"""
+    s = st if st is not None else S.state()
+    cur = s.get("staminaCur") or 0
+    return R.flight_seconds(cur)
+
+
 def in_battle():
     return B.in_battle()
 
 
 def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
-           max_ms=25000):
+           max_ms=25000, safety_guard=None, slow_on_danger=True):
     """**连续**走到 (tx,ty)。
 
     一次推杆保持到底(HOLD_MS), 循环里只做转向/到达检测/战斗检测,
@@ -109,6 +165,12 @@ def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
             # 1) 战斗检测(赋值跳变) —— 命中立即跳过后续移动与转向
             if g.poll():
                 log("    [中断] %s, 停止移动与转向" % g.reason)
+                interrupted = True
+                break
+            # 1b) 地形安全检测(2026-12-09 接入) —— 前方悬崖/水/屏障就停
+            #     此前 safety/terrainAhead 服务端已算好但脚本从不读, 等于没用
+            if safety_guard is not None and safety_guard.poll():
+                log("    [安全] %s" % safety_guard.reason)
                 interrupted = True
                 break
             # 2) 到达检测
@@ -144,7 +206,32 @@ def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
     return d, dist, interrupted
 
 
-def walk_to(tx, ty, stop_dist=1500.0, max_steps=3, log=print, ly=FORWARD_LY):
+def move_step(want_deg, log=print, step_cm=1200.0, safety_guard=None):
+    """向指定方位走一步（一次短距离移动）。
+
+    为什么需要: route.py 一直调用 M.move_step()，
+    但该函数**从未存在** —— cmd_route 一跑就 AttributeError。
+    这是 2026-12-09 通读时发现的硬伤。
+
+    与 move_to 的区别: move_to 目标是**坐标**，自己算方位并转向；
+    move_step 目标是**方位角**，直接转到那个方向走一段。
+    route.py 的绕行逻辑需要后者（只知道要往哪个方向闪）。
+
+    返回 (位移 cm, 是否被中断)。
+    """
+    p = position()
+    if not p.get("x"):
+        return 0.0, False
+    cx, cy = p.get("x"), p.get("y")
+    tx = cx + math.cos(math.radians(want_deg)) * step_cm
+    ty = cy + math.sin(math.radians(want_deg)) * step_cm
+    d, _rest, interrupted = move_to(tx, ty, stop_dist=200.0, log=log,
+                                   max_ms=3000, safety_guard=safety_guard)
+    return d, interrupted
+
+
+def walk_to(tx, ty, stop_dist=1500.0, max_steps=3, log=print, ly=FORWARD_LY,
+            safety_guard=None):
     """走到 (tx,ty)。连续移动, 最多重试 max_steps 次。"""
     for step in range(max_steps):
         p = position()
@@ -158,7 +245,8 @@ def walk_to(tx, ty, stop_dist=1500.0, max_steps=3, log=print, ly=FORWARD_LY):
             return True
         want = math.degrees(math.atan2(ty - cy, tx - cx)) % 360
         log("  step%d dist %.0fcm target %.0f" % (step + 1, dist, want))
-        _d, rest, interrupted = move_to(tx, ty, stop_dist=stop_dist, log=log, ly=ly)
+        _d, rest, interrupted = move_to(tx, ty, stop_dist=stop_dist, log=log, ly=ly,
+                                    safety_guard=safety_guard)
         if interrupted:
             log("  被战斗中断")
             return False

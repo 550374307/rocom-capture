@@ -43,10 +43,15 @@ class Path:
         return "<Path %d格 cost=%.1f>" % (len(self.cells), self.cost)
 
 
-def find_path(grid, start_cell, goal_cell, avoid_water=True, max_expand=MAX_EXPAND):
+def find_path(grid, start_cell, goal_cell, avoid_water=True, max_expand=MAX_EXPAND,
+              blocked=None):
     """A* 求路。返回 Path 或 None。
 
     start_cell / goal_cell 是 (col, row)。若终点不可站立会自动找最近可站立格。
+
+    blocked: 已知阻挡格集合 {(col,row), ...}（2026-12-09 接入）。
+      来源是客户端撞墙时上报的坐标（pipeline/block.go 的 blockedAt），
+      经 /api/terrain/blocked 取回。此前 A* 完全不知道哪里撞过。
     """
     sc, sr = start_cell
     gc, gr = goal_cell
@@ -95,6 +100,11 @@ def find_path(grid, start_cell, goal_cell, avoid_water=True, max_expand=MAX_EXPA
             nc, nr = c0 + dc, r0 + dr
             if (nc, nr) in closed:
                 continue
+            # 撞过的点直接跳过（2026-12-09 接入）
+            # 客户端撞墙上报的是约 5cm 精度的世界坐标，转到栅格后会命中
+            # 相邻若干格；只要撞过一次就绕开。
+            if blocked and (nc, nr) in blocked:
+                continue
             step = grid.step_cost(c0, r0, nc, nr, avoid_water=avoid_water)
             if step is None:
                 continue
@@ -128,10 +138,12 @@ def _nearest_passable(grid, c, r, radius=12):
     return 0, 0, None
 
 
-def find_path_world(grid, start_xy, goal_xy, avoid_water=True, max_expand=MAX_EXPAND):
+def find_path_world(grid, start_xy, goal_xy, avoid_water=True, max_expand=MAX_EXPAND,
+                    blocked=None):
     """世界坐标(cm)版。返回 Path 或 None。"""
     return find_path(grid, grid.to_cell(*start_xy), grid.to_cell(*goal_xy),
-                     avoid_water=avoid_water, max_expand=max_expand)
+                     avoid_water=avoid_water, max_expand=max_expand,
+                     blocked=blocked)
 
 def find_path_segmented(grid, start_xy, goal_xy, seg_cm=60000.0, avoid_water=True,
                         log=None):

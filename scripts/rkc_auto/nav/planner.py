@@ -127,7 +127,7 @@ class Planner:
             return None, "搜索超限(%d 格)" % cnt
         return False, "不连通(泛洪 %d 格后耗尽)" % cnt
 
-    def plan_leg(self, a_xy, b_xy, log=None):
+    def plan_leg(self, a_xy, b_xy, log=None, blocked=None):
         """规划 A->B。返回 (Path|None, 说明)。"""
         lg = log or (lambda *x: None)
         ok, why = self.reachable(a_xy, b_xy)
@@ -135,7 +135,7 @@ class Planner:
             return None, why
         d = math.hypot(b_xy[0] - a_xy[0], b_xy[1] - a_xy[1])
         if d <= SEG_CM:
-            p = find_path_world(self.grid, a_xy, b_xy)
+            p = find_path_world(self.grid, a_xy, b_xy, blocked=blocked)
             return p, ("A* %d格" % len(p.cells)) if p else "A*失败"
         n = int(math.ceil(d / SEG_CM))
         cells = []
@@ -145,7 +145,7 @@ class Planner:
             wp = (a_xy[0] + (b_xy[0] - a_xy[0]) * t, a_xy[1] + (b_xy[1] - a_xy[1]) * t)
             if i == n - 1:
                 wp = b_xy
-            p = find_path_world(self.grid, cur, wp)
+            p = find_path_world(self.grid, cur, wp, blocked=blocked)
             if p is None:
                 if not cells:
                     return None, "第%d段失败" % (i + 1)
@@ -154,15 +154,19 @@ class Planner:
             cur = wp
         return Path(cells, 0.0, 0), "分段%d段" % n
 
-    def plan_route(self, start_xy, waypoints, log=None):
+    def plan_route(self, start_xy, waypoints, log=None, account=None):
         """规划整条路线。返回 (legs, skipped)。"""
         lg = log or print
+        # 拉一次阻挡点，整条路线共用（避免每个航点都请求）
+        blocked = blocked_cells(account, grid=self.grid)
+        if blocked:
+            lg('  已知阻挡格 %d 个，A* 将绕开' % len(blocked))
         legs = []
         skipped = []
         cur = start_xy
         for i, wp in enumerate(waypoints):
             tgt = (float(wp["x"]), float(wp["y"])) if isinstance(wp, dict) else tuple(wp)
-            p, why = self.plan_leg(cur, tgt, log=lg)
+            p, why = self.plan_leg(cur, tgt, log=lg, blocked=blocked)
             if p is None:
                 lg("  航点%d 跳过: %s" % (i + 1, why))
                 skipped.append((i, tgt, why))
@@ -172,3 +176,46 @@ class Planner:
             legs.append({"from": cur, "to": tgt, "path": p, "note": why})
             cur = tgt
         return legs, skipped
+
+
+# ── 阻挡点接入（2026-12-09）──────────────────────
+
+def blocked_cells(account=None, radius_cm=200.0, grid=None):
+    """从服务端拉已知阻挡点，转成栅格集合供 A* 绕开。
+
+    来源: GET /api/terrain/blocked → 客户端撞墙时上报的世界坐标。
+    此前 A* 完全不知道哪里撞过，会反复规划同一条撞墙路线。
+
+    radius_cm: 每个阻挡点周围一并标记的半径。
+      客户端上报精度约 5cm，但实际障碍有体积，标 200cm（一格）比较稳。
+
+    返回 {(col,row), ...}，失败返回空集。
+    """
+    from .. import common
+    g = grid
+    if g is None:
+        try:
+            g = Grid()
+        except Exception:
+            return set()
+
+    try:
+        path = '/api/terrain/blocked'
+        if account:
+            path += '?account=' + account
+        d = common.get(path) or {}
+    except Exception:
+        return set()
+
+    pts = d.get('points') or []
+    out = set()
+    r = int(max(1, radius_cm / g.spacing))
+    for pt in pts:
+        x, y = pt.get('x'), pt.get('y')
+        if x is None or y is None:
+            continue
+        c0, r0 = g.to_cell(x, y)
+        for dc in range(-r, r + 1):
+            for dr in range(-r, r + 1):
+                out.add((c0 + dc, r0 + dr))
+    return out
