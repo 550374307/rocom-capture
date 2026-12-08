@@ -20,6 +20,7 @@ import (
 func main() {
 	pcapPath := flag.String("pcap", "", "离线 pcap 文件路径(回放模式;可再跟多个,轮转出来的多份会当成一条流连读)")
 	keyArchive := flag.String("keys", "", "pcap 密钥存档(sidecar / global.json / 目录);给了就用它解密,不依赖 rocom.db(见 cmd/pcapkey)")
+	listIfaces := flag.Bool("list-ifaces", false, "列出可用网卡后退出")
 	iface := flag.String("iface", "", "实时抓包网卡名,支持逗号分隔多个(如 eth0,tailscale0),每个网卡一个独立抓包源")
 	forceAcc := flag.String("account", "", "离线回放时强制归属的账号(如 UID:436266821);pcap 从会话中途开始时无登录包,靠它归属")
 	ignoreIPs := flag.String("ignore-ip", "", "额外忽略的 IP(逗号分隔;两端命中即丢包)。实时抓包已自动忽略网卡自身 IP,此项用于离线回放或多网关等场景")
@@ -109,6 +110,9 @@ func main() {
 			log.Printf("提示: %d 个数据包因密钥错误(明文校验失败)被丢弃(缓存密钥失效时会出现)", d)
 		}
 		select {}
+	case *listIfaces:
+		livecap.ListIfaces()
+		return
 	case *iface != "":
 		ifaces := strings.Split(*iface, ",")
 		for _, name := range ifaces {

@@ -1,0 +1,290 @@
+/* 全图巡检页(二开新增)。
+   布局照搬实时地图页的三段式(顶栏 + 地图 + 右侧面板),但这里的侧栏是**常驻**的:
+   巡检时既要看地图又要看进度,折叠起来反而多一次点击。
+   颜色一律取 base.css 的 :root 变量;map.css 里那几个 var(--card)/var(--muted)/var(--text)
+   在本仓并未定义(实测取到的是默认值),这里不复用,免得抄进来一串无效声明。 */
+
+/* 占满 .content 剩余高度(同 map.css 的 :has 作用域手法,不影响别的页) */
+.content:has(.patrol-page) { display: flex; flex-direction: column; }
+/* 高度必须**算出来**,不能指望 flex 链把内容压住:.app 是 min-height:100%(不是 height),
+   内容一高就整页长高,于是 grid 的 minmax(0,1fr) 退化成 max-content —— 侧栏里历史批次 +
+   异色画廊两串列表(实测 scrollHeight 1031)会把页面顶到 1186px,超出 900 视口。
+   实时地图页侥幸没暴露,只是因为它侧栏的行数够少。这里按「视口 - 顶栏 - 内容区内边距」定死。 */
+.patrol-page {
+  height: calc(100vh - var(--topbar-h) - 32px);
+  min-height: 420px;
+  display: flex; flex-direction: column;
+  gap: 12px;
+}
+
+/* ---- 顶栏 ---- */
+.patrol-topbar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 12px;
+  background: var(--bg-1); border: 1px solid var(--line);
+}
+.patrol-topbar-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px; font-weight: 700; letter-spacing: .3px; white-space: nowrap;
+}
+.patrol-topbar-title .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+.patrol-topbar-title .dot.off { background: #6b7280; }
+.patrol-topbar-title .dot.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+.patrol-scene { width: auto; min-width: 180px; max-width: 260px; }
+.patrol-topbar-stat {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 12px; color: var(--fg-dim);
+}
+.patrol-topbar-stat b { color: var(--fg); font-weight: 600; }
+.patrol-topbar-stat .sep { width: 1px; height: 12px; background: var(--line); margin: 0 2px; }
+.patrol-topbar > .btn { margin-left: auto; }
+
+/* ---- 主体:地图 + 侧栏 ---- */
+.patrol-shell {
+  flex: 1 1 auto; min-height: 0;
+  display: grid; grid-template-columns: 1fr 320px; gap: 12px;
+  /* 行高必须显式写 minmax(0,1fr):默认的 auto 行会按侧栏内容的 max-content 撑高
+     (侧栏里有历史批次/画廊两串列表,实测把整页顶到 1154px,超出 900 视口),min-height:0
+     拦不住它 —— 那是 flex 项的规则,不是 grid 行的。 */
+  grid-template-rows: minmax(0, 1fr);
+}
+.patrol-stage { position: relative; min-width: 0; min-height: 0; }
+
+/* 视口:与 .map-vp 同一套交互(pan/zoom 组件在 usePanZoom 里,手势行为必须一致) */
+.patrol-vp {
+  position: absolute; inset: 0;
+  background: var(--bg);
+  border: 1px solid var(--line); border-radius: 12px;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.patrol-vp:active { cursor: grabbing; }
+/* 地图层只用 transform 平移(合成器操作,不触发布局);缩放改 width/height,全分辨率栅格化 */
+.patrol-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.patrol-base { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+
+/* 巡检路线:站点按 idx 顺序连成的折线。SVG 叠在底图上,不接指针事件(点它要能拖地图)。 */
+.patrol-route { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.patrol-route polyline {
+  fill: none;
+  stroke: rgba(122, 211, 255, .75);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  vector-effect: non-scaling-stroke; /* 线宽恒为屏幕 2px,放大不变粗 */
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 站点圆点:按状态着色(pending 灰 / done 绿 / found 金 / skipped 深灰)。
+   尺寸恒定不随缩放变大,故用 translate(-50%,-50%) 把圆心对准锚点。 */
+.patrol-dot {
+  position: absolute;
+  width: 14px; height: 14px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #0e1116;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .6);
+  cursor: pointer;
+  background: #64748b;
+}
+.patrol-dot.pending { background: #64748b; }
+.patrol-dot.done { background: #22c55e; }
+.patrol-dot.skipped { background: #475569; }
+/* 有发现:金色 + 一圈呼吸光晕,一眼能在几百个点里挑出来 */
+.patrol-dot.found { background: var(--gold); animation: patrol-pulse 1.8s ease-in-out infinite; }
+@keyframes patrol-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 185, 66, .55); }
+  50% { box-shadow: 0 0 0 7px rgba(245, 185, 66, 0); }
+}
+/* 当前站:白色外环,配合侧栏的「第 n 站」 */
+.patrol-dot.cur { outline: 2px solid #e8eef8; outline-offset: 2px; z-index: 2; }
+
+/* 空态(没有站点 / 表为空) */
+.patrol-nomap {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; text-align: center; padding: 24px; pointer-events: none;
+}
+.patrol-nomap-title { font-size: 15px; font-weight: 600; }
+.patrol-nomap-hint { font-size: 12px; color: var(--fg-dim); line-height: 1.7; max-width: 420px; }
+
+/* 缩放控件:竖排,右下 */
+.patrol-zoombar {
+  position: absolute; right: 14px; bottom: 14px; z-index: 40;
+  display: flex; flex-direction: column; align-items: center;
+  background: #0d1424dd; border: 1px solid #263048; border-radius: 10px;
+  backdrop-filter: blur(10px); overflow: hidden;
+}
+.patrol-zoombar button {
+  width: 36px; height: 34px; border: 0; background: none; cursor: pointer;
+  color: #c9d4e8; font-size: 15px; line-height: 1;
+}
+.patrol-zoombar button:hover { background: #ffffff12; color: #fff; }
+.patrol-zoombar .lvl { font-size: 10px; color: #7c8aa5; padding: 2px 0 5px; }
+
+/* 图例:左下,与缩放控件同一套毛玻璃 */
+.patrol-legend {
+  position: absolute; left: 14px; bottom: 14px; z-index: 40;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 6px 12px; border-radius: 16px;
+  background: #0d1424dd; border: 1px solid #263048;
+  backdrop-filter: blur(10px);
+  font-size: 11px; color: #b6c2d9;
+}
+.patrol-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.patrol-legend-item i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+/* 站点 tooltip:点中站点时浮在左上。不跟随鼠标(跟随要每帧写 style,而这里的信息量
+   一眼看完就关,固定在角落反而更稳)。 */
+.patrol-tip {
+  position: absolute; left: 14px; top: 14px; z-index: 50;
+  width: 240px; padding: 12px 14px;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.patrol-tip-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 13px; font-weight: 700; margin-bottom: 8px;
+}
+.patrol-tip-status { font-size: 11px; font-weight: 600; }
+.patrol-tip-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 12px; padding: 2px 0; color: var(--fg-dim);
+}
+.patrol-tip-row b { color: var(--fg); font-weight: 500; }
+.patrol-tip-pets {
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line);
+  font-size: 11px; color: var(--fg-dim); line-height: 1.6;
+}
+.patrol-tip-found { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.patrol-tip-found-head { font-size: 11px; color: var(--gold); font-weight: 600; margin-bottom: 3px; }
+.patrol-tip-found-row { font-size: 11px; color: var(--fg-dim); line-height: 1.6; }
+.patrol-tip-hint { margin-top: 8px; font-size: 10px; color: var(--fg-dim); opacity: .7; }
+
+/* ---- 右侧面板 ---- */
+.patrol-side {
+  min-height: 0; display: flex; flex-direction: column;
+  background: var(--bg-1); border: 1px solid var(--line); border-radius: 12px;
+  overflow: hidden;
+}
+.patrol-side-scroll {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.patrol-side-scroll::-webkit-scrollbar { width: 6px; }
+.patrol-side-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+
+.patrol-card {
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); padding: 12px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.patrol-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.patrol-card-head h3 { margin: 0; font-size: 13px; font-weight: 700; }
+.patrol-progress { font-size: 12px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.patrol-link {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font-size: 11px; color: var(--accent);
+}
+.patrol-link:hover { text-decoration: underline; }
+
+/* 参数滑块 */
+.patrol-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--fg-dim); }
+.patrol-field > span { display: flex; align-items: baseline; justify-content: space-between; }
+.patrol-field b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.patrol-field input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+.patrol-wide { width: 100%; }
+.patrol-row { display: flex; gap: 8px; }
+.patrol-row .btn { flex: 1 1 0; }
+.patrol-note { margin: 0; font-size: 11px; color: var(--fg-dim); line-height: 1.6; }
+
+/* 当前站卡片 */
+.patrol-cur {
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  background: var(--bg-2);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.patrol-cur-head { font-size: 12px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+.patrol-cur-hit { font-size: 11px; color: var(--gold); font-weight: 500; }
+.patrol-cur-coord { font-size: 11px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.patrol-cur-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.patrol-hit {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; padding: 1px 6px; border-radius: 6px;
+  background: var(--bg-3); border: 1px solid var(--line);
+}
+
+/* 标签:异色(蓝)/ 炫彩(紫)/ 等级(灰)。与 useWildPets 里那套图层色对齐,用户不用换一套认知。 */
+.patrol-tag {
+  font-style: normal; font-size: 10px; padding: 0 5px; border-radius: 4px;
+  background: var(--bg-3); color: var(--fg-dim);
+}
+.patrol-tag.shiny { background: rgba(122, 211, 255, .18); color: #7ad3ff; }
+.patrol-tag.glass { background: rgba(199, 146, 234, .18); color: #c792ea; }
+.patrol-tag.lv { background: rgba(154, 167, 180, .14); color: var(--fg-dim); }
+
+/* 汇总数字 */
+.patrol-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.patrol-stat {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 4px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line);
+}
+.patrol-stat b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.patrol-stat span { font-size: 10px; color: var(--fg-dim); }
+.patrol-species { display: flex; flex-wrap: wrap; gap: 5px; }
+.patrol-species-tag {
+  font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  background: var(--bg-3); border: 1px solid var(--line); color: var(--fg-dim);
+}
+
+/* 历史批次列表 */
+.patrol-runs { display: flex; flex-direction: column; gap: 4px; }
+.patrol-run {
+  display: flex; align-items: center; gap: 7px;
+  padding: 6px 8px; border-radius: 7px; cursor: pointer; text-align: left;
+  background: var(--bg-2); border: 1px solid transparent; color: var(--fg);
+  font-size: 11px;
+}
+.patrol-run:hover { border-color: var(--line); }
+.patrol-run.on { border-color: var(--accent); background: var(--bg-3); }
+.patrol-run-id { font-weight: 700; font-variant-numeric: tabular-nums; }
+.patrol-run-time { color: var(--fg-dim); }
+.patrol-run-num { margin-left: auto; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.patrol-run-found { color: var(--gold); font-weight: 600; }
+.patrol-run-badge {
+  font-size: 10px; padding: 0 5px; border-radius: 4px;
+  background: var(--bg-3); color: var(--fg-dim);
+}
+.patrol-run-badge.done { background: rgba(34, 197, 94, .18); color: #22c55e; }
+.patrol-run-badge.running { background: rgba(76, 141, 255, .18); color: var(--accent); }
+.patrol-run-badge.aborted { background: rgba(248, 81, 73, .18); color: var(--red); }
+
+/* 异色画廊 */
+.patrol-gallery { display: flex; flex-direction: column; gap: 6px; }
+.patrol-shiny {
+  padding: 7px 9px; border-radius: 8px;
+  background: var(--bg-2); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.patrol-shiny-name { font-size: 12px; font-weight: 600; }
+.patrol-shiny-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.patrol-shiny-meta { font-size: 10px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+
+.patrol-kv {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 12px; color: var(--fg-dim);
+}
+.patrol-kv b { color: var(--fg); font-weight: 600; }
+.patrol-empty { font-size: 12px; color: var(--fg-dim); text-align: center; padding: 10px 0; }
+
+/* ---- 窄屏:侧栏落到地图下方(高度受限 + 自己滚) ---- */
+@media (max-width: 900px) {
+  /* 窄屏竖向堆叠:地图固定 60vh,侧栏按内容自然铺开、由页面滚动(挤在一屏里两边都不能看) */
+  .patrol-page { height: auto; }
+  .patrol-shell { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
+  .patrol-tip { width: 200px; }
+}

@@ -13,6 +13,7 @@ import Online from './pages/Online'
 import Natures from './pages/Natures'
 import Bag from './pages/bag/Bag'
 import Character from './pages/char/Character'
+import PatrolPage from './pages/patrol/PatrolPage'
 import { probePets } from './pets'
 // 样式按「基础 → 壳 → 共用面板/部件 → 各页」顺序引入(同名选择器的层叠顺序有意义)。
 import './styles/base.css'
@@ -34,6 +35,7 @@ import './styles/bag.css'
 import './styles/gather.css'
 import './styles/explore.css'
 import './styles/char.css'
+import './styles/patrol.css'
 
 // 页面打开时探一次本机桌宠(色卡据此决定唤起桌宠预览还是跳 rkpet,见 pets.js)。
 probePets()
@@ -61,6 +63,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="natures" element={<Natures />} />
           <Route path="bag" element={<Bag />} />
           <Route path="char" element={<Character />} />
+          <Route path="patrol" element={<PatrolPage />} />
         </Route>
       </Routes>
       </Boundary>

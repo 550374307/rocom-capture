@@ -88,6 +88,12 @@ func New(path string, gd *gamedata.DB) (*Store, error) {
 	// 老库升级: 给已存在的 throw_log 补命中信息列(幂等)
 	s.ensureThrowColumns()
 	s.ensureSelectedBallColumns()
+	// 全图巡检:建表 + (表空时)从 CSV 幂等导入 wild_area。导入读不到文件只记日志、不报错。
+	if err := s.initPatrol(); err != nil {
+		db.Close()
+		rdb.Close()
+		return nil, err
+	}
 	return s, nil
 }
 

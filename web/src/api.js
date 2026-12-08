@@ -227,3 +227,33 @@ export const cleanThrows = (acc, mode = "") => {
   if (mode) q.set("mode", mode)
   return postJSON("/api/admin/clean_throws?" + q.toString())
 }
+
+
+// —— 全图巡检(只发现不捕捉,见 internal/server/api_script_patrol.go)——
+
+// getPatrolPlan 聚类出巡检站点序列。radius 单位米,limit 是站点数上限,scene 是 scene_res_cfg_id。
+// 返回里带 map(底图投影参数)与 scenes(全部有刷新区域的场景,供场景下拉)。
+export const getPatrolPlan = (params) =>
+  getJSON('/api/script/patrol/plan?' + buildQuery(params), { stations: [], scenes: [] })
+
+// getPatrolRuns 历史批次。
+export const getPatrolRuns = (limit = 20) =>
+  getJSON('/api/script/patrol/runs?' + buildQuery({ limit }), { runs: [] })
+
+// getPatrolRun 单批次详情(站点带 hits,另有该批次的异色记录)。
+export const getPatrolRun = (id) =>
+  getJSON('/api/script/patrol/run?' + buildQuery({ id }), { run: null, stations: [], found: [] })
+
+// getPatrolStats 汇总 + 最近发现记录(异色画廊)。
+export const getPatrolStats = (limit = 200) =>
+  getJSON('/api/script/patrol/stats?' + buildQuery({ limit }), { bySpecies: [], found: [] })
+
+// beginPatrol 建批次,返回 {runId}。stations 直接把 /plan 的站点数组贴回去即可。
+export const beginPatrol = (body) => postJSON('/api/script/patrol/begin', body)
+
+// postPatrolStation 报一站结果;hitsJson 里的异色/炫彩由后端挑出来入库。
+export const postPatrolStation = (body) => postJSON('/api/script/patrol/station', body)
+
+// endPatrol 收尾批次。
+export const endPatrol = (runId, status = 'done') =>
+  postJSON('/api/script/patrol/end', { runId, status })

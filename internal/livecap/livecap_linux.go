@@ -1,3 +1,5 @@
+//go:build linux
+
 // Package livecap 是实时抓包源:在指定网卡上用 AF_PACKET(cgo,无需 libpcap)读包,
 // 交给 rocom-parse 的 capture.Engine 重组/解密。离线回放不经这里(Engine.RunOfflineFiles)。
 package livecap
@@ -79,5 +81,29 @@ func ignoreSelfIPs(e *capture.Engine, iface string) {
 	}
 	if len(ips) > 0 {
 		log.Printf("单臂网关去重: 忽略本机 %s 的 IP %v", iface, ips)
+	}
+}
+
+
+// ListIfaces 列出可用网卡(Linux 用 net.Interfaces)。
+func ListIfaces() {
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		log.Printf("枚举网卡失败: %v", err)
+		return
+	}
+	log.Printf("可用网卡:")
+	for i, f := range ifaces {
+		addrs, _ := f.Addrs()
+		s := ""
+		for _, a := range addrs {
+			if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
+				if s != "" {
+					s += ","
+				}
+				s += ipn.IP.String()
+			}
+		}
+		log.Printf("  %2d. %-20s %s", i+1, f.Name, s)
 	}
 }
