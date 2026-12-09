@@ -115,8 +115,10 @@ def _flee(log=None):
         return False
 
 
-def recover_world(max_rounds=8, log=None, allow_home=True):
+def recover_world(max_rounds=8, log=None, allow_home=True, settle_ms=600):
     """清理现场，回到可操作状态。返回 (成功, 说明)。"""
+    if settle_ms > 0:
+        time.sleep(settle_ms / 1000.0)
     ok_states = (SCENE_WORLD,) + (("家园室内",) if allow_home else ())
 
     for rd in range(max_rounds):
@@ -142,9 +144,23 @@ def recover_world(max_rounds=8, log=None, allow_home=True):
                     break
 
         if key is None:
-            key = FALLBACK_KEYS[min(rd, len(FALLBACK_KEYS) - 1)]
-            if log:
-                log("  [清理] 未知场景(识别=%s) -> 试 %s" % (sc or "None", key))
+            # 未知场景先短等一次再动手：切场景的过渡期 /scene 也会返回 None。
+            if rd == 0:
+                if log:
+                    log("  [清理] 未知场景(识别=%s)，先等 0.8s 再看" % (sc or "None"))
+                time.sleep(0.8)
+                sc = _scene()
+                if sc in ok_states:
+                    return True, "已就绪(%s)，过渡期后" % sc
+                if sc:
+                    for k, (kk, ww) in EXIT_KEY.items():
+                        if k in sc:
+                            key = kk
+                            break
+            if key is None:
+                key = FALLBACK_KEYS[min(rd, len(FALLBACK_KEYS) - 1)]
+                if log:
+                    log("  [清理] 未知场景(识别=%s) -> 试 %s" % (sc or "None", key))
 
         _press(key, PRESS_BACK)
         _neutral()

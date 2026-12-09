@@ -316,7 +316,7 @@ class TeleportV4:
 				prev = cur
 			else:
 				prev = None
-			time.sleep(0.18)
+			time.sleep(0.10)
 		if not btns:
 			btns = prev or []
 		if not btns:
@@ -338,11 +338,19 @@ class TeleportV4:
 		t0 = time.time()
 		bx, by = btns[-1]
 		Touch.tap(*f.win.to_screen(bx, by), 60)
+		# 2026-12-09 提速: _frame 37ms + panel_state 6ms = 43ms/轮，
+		# 原 sleep(0.2) 让每轮白等 200ms。改成 80ms、轮数加到 16，
+		# 总窗口仍约 2.0s（16*123ms），但面板一关就立刻返回。
+		# 2026-12-09 修: 原来用 panel_state 判「面板关闭」，但它只看右侧黄色像素，
+		# 大世界里右侧有黄色元素时 n 落在 200~3000，会一直报 tooltip，
+		# 永远等不到 None -> 误判「传送按钮未生效」并重试，白烧 6~7 秒。
+		# 真正可靠的判据是 in_map（左上角标题栏黄像素 > 2600），
+		# 地图一关就立刻 False。
 		closed = False
-		for _w in range(10):
-			time.sleep(0.2)
-			k2, _n2, _p2 = self.panel_state(self._frame())
-			if k2 is None:
+		for _w in range(20):
+			time.sleep(0.08)
+			img2 = self._frame()
+			if not self.in_map():
 				closed = True
 				break
 		# 2026-12-09: 点一次没关面板很常见（按钮位置在动画中漂移）。
@@ -351,16 +359,16 @@ class TeleportV4:
 		while not closed and _retry < 2:
 			_retry += 1
 			self._log("传送按钮未生效，就地重试 %d" % _retry)
-			time.sleep(0.5)
+			time.sleep(0.25)
 			img2 = self._frame()
 			btns2 = self.bottom_buttons(img2)
 			if btns2:
 				# 用最新的按钮位置，优先取最靠右下的（传送按钮特征）
 				bx, by = max(btns2, key=lambda p: p[0] + p[1])
 			Touch.tap(*f.win.to_screen(bx, by), 70)
-			for _w in range(12):
-				time.sleep(0.25)
-				if not self.panel_state(self._frame())[0]:
+			for _w in range(20):
+				time.sleep(0.08)
+				if not self.in_map():
 					closed = True
 					break
 		self._step("click_tp", closed, "按钮(%d,%d) %s (重试%d)" % (
