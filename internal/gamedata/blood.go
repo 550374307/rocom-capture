@@ -33,6 +33,8 @@ type NatureInfo struct {
 	Neg     int32  `json:"neg,omitempty"`
 	PosProp int32  `json:"posProp,omitempty"`
 	NegProp int32  `json:"negProp,omitempty"`
+	// PosGrow 是每升 1 星追加的增益比例(万分比, 200 = +2%/星); 减益不成长。
+	PosGrow int32  `json:"posGrow,omitempty"`
 }
 
 // BloodInfo 返回血脉信息。
@@ -66,12 +68,13 @@ func loadNatures() map[uint32]NatureInfo {
 		Neg     int32  `json:"neg"`
 		PosProp int32  `json:"posProp"`
 		NegProp int32  `json:"negProp"`
+	PosGrow int32  `json:"posGrow"`
 	}
 	_ = json.Unmarshal(petNatureRaw, &raw)
 	out := make(map[uint32]NatureInfo, len(raw))
 	for k, v := range raw {
 		if id, err := parseUint32(k); err == nil {
-			out[id] = NatureInfo{Name: v.Name, Pos: v.Pos, Neg: v.Neg, PosProp: v.PosProp, NegProp: v.NegProp}
+			out[id] = NatureInfo{Name: v.Name, Pos: v.Pos, Neg: v.Neg, PosProp: v.PosProp, NegProp: v.NegProp, PosGrow: v.PosGrow}
 		}
 	}
 	return out

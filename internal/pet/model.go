@@ -26,6 +26,9 @@ type Stat struct {
 	Value    int32 `json:"value"`    // 最终面板值
 	TalentLv int32 `json:"talentLv"` // 天分等级(1-10，0 表示该维度无天分)
 	Nature   int8  `json:"nature"`   // 性格影响：1=增益(+10%) -1=减益(-10%) 0=无
+	// NaturePct 是性格对**这一维**的实际百分比(百分数, 如 12 表示 +12%)。
+	// 增益随星级成长(见 gamedata.NatureBonus), 减益恒为 10。0 表示该维无性格影响。
+	NaturePct int32 `json:"naturePct,omitempty"`
 }
 
 // Pet 是用于前端展示/存储的业务模型(已中文化)。
@@ -42,6 +45,10 @@ type Pet struct {
 
 	NatureID uint32   `json:"natureId"`
 	Nature   string   `json:"nature"` // 性格名
+	// GrowTimes 是成长次数(协议 PetData.grow_times); 每 10 次升 1 星。
+	GrowTimes uint32 `json:"growTimes,omitempty"`
+	// NatureStars 是星级, 决定性格增益幅度(见 gamedata.NatureBonus)。
+	NatureStars int32 `json:"natureStars,omitempty"`
 	Gender   string   `json:"gender"` // ♂ / ♀
 	Types    []string `json:"types"`  // 系别中文(可多系)
 	// 系别图标相对路径(与 Types 一一对应;无图为空串,由前端拼到 /img/ 下)。
@@ -143,6 +150,8 @@ func ToPet(p *pb.PetData, db *gamedata.DB) *Pet {
 		Level:      p.GetLevel(),
 		NatureID:   p.GetNature(),
 		Nature:     db.Nature(p.GetNature()),
+		GrowTimes:   p.GetGrowTimes(),
+		NatureStars: gamedata.NatureStars(p.GetGrowTimes()),
 		Gender:     gamedata.GenderName(p.GetGender()),
 		Types:      types,
 		TypeIcons:  typeIcons,
@@ -198,12 +207,16 @@ func ToPet(p *pb.PetData, db *gamedata.DB) *Pet {
 	if t := int32(p.GetChangedNatureNegAttrType()); t != 0 {
 		negAttr = t
 	}
+	// 实际百分比: 增益按星级成长, 减益恒为 -10%(见 gamedata.NatureBonus)。
+	posPct, negPct := db.NatureBonus(p.GetNature(), p.GetGrowTimes())
 	for i, s := range stats {
 		idx := int32(i + 1)
 		if idx == posAttr {
 			s.Nature = 1
+			s.NaturePct = posPct / 100 // 万分比 -> 百分数
 		} else if idx == negAttr {
 			s.Nature = -1
+			s.NaturePct = negPct / 100
 		}
 	}
 
@@ -247,6 +260,7 @@ func ToPet(p *pb.PetData, db *gamedata.DB) *Pet {
 // 等下次登录全量快照重写这一行就补齐了。非炫彩的污染血脉宠物给污染卡(炫彩的仍画炫彩卡)。
 func FillDerived(db *gamedata.DB, pets ...*Pet) {
 	for _, p := range pets {
+		fillNaturePct(db, p)
 		if g := db.Glass(p.GlassType, p.GlassValue, p.Shiny); g != nil {
 			p.Glass = g
 		} else if !p.Colorful && p.BloodID == gamedata.BloodPollution {
@@ -277,4 +291,24 @@ func SizePercentile(cur, min, max float64) *float64 {
 	}
 	v = math.Round(v*100) / 100
 	return &v
+}
+
+// fillNaturePct 按「性格 + 成长星级」重算六维的性格百分比。
+//
+// 放在读取时算, 老库也能显示正确值(性格增益随星级成长, 见 gamedata.NatureBonus)。
+func fillNaturePct(db *gamedata.DB, p *Pet) {
+	if p == nil || p.NatureID == 0 {
+		return
+	}
+	p.NatureStars = gamedata.NatureStars(p.GrowTimes)
+	posPct, negPct := db.NatureBonus(p.NatureID, p.GrowTimes)
+	stats := []*Stat{&p.HP, &p.Attack, &p.SpAttack, &p.Defense, &p.SpDefense, &p.Speed}
+	for _, st := range stats {
+		switch st.Nature {
+		case 1:
+			st.NaturePct = posPct / 100
+		case -1:
+			st.NaturePct = negPct / 100
+		}
+	}
 }

@@ -30,6 +30,10 @@ type NatureRow struct {
 	Pos     string `json:"pos,omitempty"`     // +10% 的维度键(hp/attack/…)
 	Neg     string `json:"neg,omitempty"`     // -10% 的维度键
 	PosName string `json:"posName,omitempty"` // 中文维度名
+	// PosP/NegP 初始比例(百分数, 10 = 10%); PosGrow 每星追加(百分数, 2 = +2%/星)。
+	PosP    int32  `json:"posP,omitempty"`
+	NegP    int32  `json:"negP,omitempty"`
+	PosGrow int32  `json:"posGrow,omitempty"`
 	NegName string `json:"negName,omitempty"`
 }
 
@@ -51,6 +55,7 @@ func (s *Server) handleNatures(w http.ResponseWriter, r *http.Request) {
 			ID: id, Name: ni.Name,
 			Pos: natureEffectDim[ni.Pos], Neg: natureEffectDim[ni.Neg],
 			PosName: dimCN[natureEffectDim[ni.Pos]], NegName: dimCN[natureEffectDim[ni.Neg]],
+			PosP:    ni.PosProp / 100, NegP: ni.NegProp / 100, PosGrow: ni.PosGrow / 100,
 		})
 	}
 	writeJSON(w, map[string]any{"natures": out, "count": len(out)})

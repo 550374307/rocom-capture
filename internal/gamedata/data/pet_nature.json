@@ -1,1 +1,242 @@
-{"1": {"name": "大胆", "pos": 80, "neg": 82, "posProp": 1000, "negProp": 1000, "desc": ""}, "2": {"name": "固执", "pos": 80, "neg": 81, "posProp": 1000, "negProp": 1000, "desc": ""}, "3": {"name": "调皮", "pos": 80, "neg": 83, "posProp": 1000, "negProp": 1000, "desc": ""}, "4": {"name": "勇敢", "pos": 80, "neg": 84, "posProp": 1000, "negProp": 1000, "desc": ""}, "5": {"name": "逞强", "pos": 80, "neg": 79, "posProp": 1000, "negProp": 1000, "desc": ""}, "6": {"name": "稳重", "pos": 82, "neg": 80, "posProp": 1000, "negProp": 1000, "desc": ""}, "7": {"name": "天真", "pos": 82, "neg": 81, "posProp": 1000, "negProp": 1000, "desc": ""}, "8": {"name": "懒散", "pos": 82, "neg": 83, "posProp": 1000, "negProp": 1000, "desc": ""}, "9": {"name": "悠闲", "pos": 82, "neg": 84, "posProp": 1000, "negProp": 1000, "desc": ""}, "10": {"name": "坦率", "pos": 82, "neg": 79, "posProp": 1000, "negProp": 1000, "desc": ""}, "11": {"name": "聪明", "pos": 81, "neg": 80, "posProp": 1000, "negProp": 1000, "desc": ""}, "12": {"name": "专注", "pos": 81, "neg": 82, "posProp": 1000, "negProp": 1000, "desc": ""}, "13": {"name": "偏执", "pos": 81, "neg": 83, "posProp": 1000, "negProp": 1000, "desc": ""}, "14": {"name": "冷静", "pos": 81, "neg": 84, "posProp": 1000, "negProp": 1000, "desc": ""}, "15": {"name": "理性", "pos": 81, "neg": 79, "posProp": 1000, "negProp": 1000, "desc": ""}, "16": {"name": "警惕", "pos": 83, "neg": 80, "posProp": 1000, "negProp": 1000, "desc": ""}, "17": {"name": "温顺", "pos": 83, "neg": 82, "posProp": 1000, "negProp": 1000, "desc": ""}, "18": {"name": "害羞", "pos": 83, "neg": 81, "posProp": 1000, "negProp": 1000, "desc": ""}, "19": {"name": "慎重", "pos": 83, "neg": 84, "posProp": 1000, "negProp": 1000, "desc": ""}, "20": {"name": "焦虑", "pos": 83, "neg": 79, "posProp": 1000, "negProp": 1000, "desc": ""}, "21": {"name": "胆小", "pos": 84, "neg": 80, "posProp": 1000, "negProp": 1000, "desc": ""}, "22": {"name": "急躁", "pos": 84, "neg": 82, "posProp": 1000, "negProp": 1000, "desc": ""}, "23": {"name": "开朗", "pos": 84, "neg": 81, "posProp": 1000, "negProp": 1000, "desc": ""}, "24": {"name": "莽撞", "pos": 84, "neg": 83, "posProp": 1000, "negProp": 1000, "desc": ""}, "25": {"name": "热情", "pos": 84, "neg": 79, "posProp": 1000, "negProp": 1000, "desc": ""}, "26": {"name": "沉默", "pos": 79, "neg": 80, "posProp": 1000, "negProp": 1000, "desc": ""}, "27": {"name": "忧郁", "pos": 79, "neg": 82, "posProp": 1000, "negProp": 1000, "desc": ""}, "28": {"name": "平和", "pos": 79, "neg": 81, "posProp": 1000, "negProp": 1000, "desc": ""}, "29": {"name": "粗心", "pos": 79, "neg": 83, "posProp": 1000, "negProp": 1000, "desc": ""}, "30": {"name": "踏实", "pos": 79, "neg": 84, "posProp": 1000, "negProp": 1000, "desc": ""}, "31": {"name": "平和", "pos": 84, "neg": 79, "posProp": 1, "negProp": 1, "desc": ""}}
+{
+ "1": {
+  "name": "大胆",
+  "pos": 2,
+  "neg": 4,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "2": {
+  "name": "固执",
+  "pos": 2,
+  "neg": 3,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "3": {
+  "name": "调皮",
+  "pos": 2,
+  "neg": 5,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "4": {
+  "name": "勇敢",
+  "pos": 2,
+  "neg": 6,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "5": {
+  "name": "逞强",
+  "pos": 2,
+  "neg": 1,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "6": {
+  "name": "稳重",
+  "pos": 4,
+  "neg": 2,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "7": {
+  "name": "天真",
+  "pos": 4,
+  "neg": 3,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "8": {
+  "name": "懒散",
+  "pos": 4,
+  "neg": 5,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "9": {
+  "name": "悠闲",
+  "pos": 4,
+  "neg": 6,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "10": {
+  "name": "坦率",
+  "pos": 4,
+  "neg": 1,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "11": {
+  "name": "聪明",
+  "pos": 3,
+  "neg": 2,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "12": {
+  "name": "专注",
+  "pos": 3,
+  "neg": 4,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "13": {
+  "name": "偏执",
+  "pos": 3,
+  "neg": 5,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "14": {
+  "name": "冷静",
+  "pos": 3,
+  "neg": 6,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "15": {
+  "name": "理性",
+  "pos": 3,
+  "neg": 1,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "16": {
+  "name": "警惕",
+  "pos": 5,
+  "neg": 2,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "17": {
+  "name": "温顺",
+  "pos": 5,
+  "neg": 4,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "18": {
+  "name": "害羞",
+  "pos": 5,
+  "neg": 3,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "19": {
+  "name": "慎重",
+  "pos": 5,
+  "neg": 6,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "20": {
+  "name": "焦虑",
+  "pos": 5,
+  "neg": 1,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "21": {
+  "name": "胆小",
+  "pos": 6,
+  "neg": 2,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "22": {
+  "name": "急躁",
+  "pos": 6,
+  "neg": 4,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "23": {
+  "name": "开朗",
+  "pos": 6,
+  "neg": 3,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "24": {
+  "name": "莽撞",
+  "pos": 6,
+  "neg": 5,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "25": {
+  "name": "热情",
+  "pos": 6,
+  "neg": 1,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "26": {
+  "name": "沉默",
+  "pos": 1,
+  "neg": 2,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "27": {
+  "name": "忧郁",
+  "pos": 1,
+  "neg": 4,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "28": {
+  "name": "平和",
+  "pos": 1,
+  "neg": 3,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "29": {
+  "name": "粗心",
+  "pos": 1,
+  "neg": 5,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ },
+ "30": {
+  "name": "踏实",
+  "pos": 1,
+  "neg": 6,
+  "posProp": 1000,
+  "posGrow": 200,
+  "negProp": 1000
+ }
+}

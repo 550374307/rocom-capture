@@ -52,10 +52,20 @@ type EggGroup struct {
 	Desc string `json:"desc"`
 }
 
-// NatureEffect 是性格对六维的增减维度(六维编号 1-6:1生命2物攻3魔攻4物防5魔防6速度)。
+// NatureEffect 是性格对六维的增减。
+//
+// 注意: **增益不是固定 +10%, 而是随星级成长**; 减益恒为 -10%。
+// 依据 NATURE_CONF: positive_effect_grow=200(万分之2/星),
+// 每 10 次成长等级(grow_times)升 1 星, 故实际增益 = PosP + PosGrow*星级。
+// 详见 docs/MECHANICS_LIB.md。
 type NatureEffect struct {
-	Pos int32 `json:"pos"` // +10% 维度
-	Neg int32 `json:"neg"` // -10% 维度
+	Pos int32 `json:"pos"` // 增益维度(六维 1-6)
+	Neg int32 `json:"neg"` // 减益维度
+	// PosP / NegP 是初始比例(万分之一, 1000=10%); 缺省视为 1000。
+	PosP int32 `json:"posP,omitempty"`
+	NegP int32 `json:"negP,omitempty"`
+	// PosGrow 是每升 1 星追加的比例(万分之一, 实测 200=2%); 减益不成长。
+	PosGrow int32 `json:"posGrow,omitempty"`
 }
 
 // PetImage 返回宠物各尺寸图片的相对路径(经 base_id 归并到 petbase 形态;缺图为空串);
@@ -191,6 +201,29 @@ func (db *DB) EvolutionChain(petbaseID uint32) []ChainStep {
 
 // NatureEffect 返回性格的 +10%/-10% 维度(六维编号 1-6;0 表示无)。
 func (db *DB) NatureEffect(natureID uint32) NatureEffect { return db.natureEffect[key(natureID)] }
+
+// NatureBonus 按成长次数算出性格的实际增减比例(万分之一)。
+//
+// 规则(实测 + 配置): 每 10 次成长等级升 1 星; 每星增益 +PosGrow, 减益不变。
+// 返回 (pos, neg) 两个万分比, 例如 1000/1000 = +10% / -10%。
+func (db *DB) NatureBonus(natureID uint32, growTimes uint32) (pos, neg int32) {
+	ne := db.NatureEffect(natureID)
+	pos, neg = ne.PosP, ne.NegP
+	if pos == 0 {
+		pos = 1000 // 缺省 10%
+	}
+	if neg == 0 {
+		neg = 1000
+	}
+	stars := int32(growTimes / 10)
+	if stars > 0 && ne.PosGrow > 0 {
+		pos += ne.PosGrow * stars
+	}
+	return pos, neg
+}
+
+// NatureStars 把成长次数换成星级(每 10 次 1 星)。
+func NatureStars(growTimes uint32) int32 { return int32(growTimes / 10) }
 
 // Species 返回种类名(conf_id)。
 func (db *DB) Species(confID uint32) string { return db.species[key(confID)] }
