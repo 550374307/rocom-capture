@@ -64,6 +64,28 @@ EXIT_KEY = {
 
 FALLBACK_KEYS = ("back", "b", "back")
 
+# ── 用户活动守卫 ──────────────────────────────────────
+# 2026-12-09 修: 用户实测指出「我刚才在操作啊」。
+# 本模块直接发 HTTP 到 pad 服务，绕过了 pad.py 的 _guard_user，
+# 导致清理逻辑会在用户操作时抢输入（按 back 把界面搞乱）。
+# 现在所有输入前都过一遍 pad 层守卫。
+GUARD_WAIT_S = 60      # 最多等用户停手 60 秒
+
+
+def _guard(log=None):
+    """等用户停手。返回 True=可以输入。"""
+    try:
+        from ...common import pad as _pad
+        if not _pad.user_active():
+            return True
+        if log:
+            log("  [清理] 用户在操作（空闲 %dms），等待…" % _pad.user_idle_ms())
+        return _pad.wait_user_idle(max_wait_s=GUARD_WAIT_S, log=log)
+    except Exception as e:
+        if log:
+            log("  [清理] 守卫异常: %s" % str(e)[:50])
+        return False
+
 
 def _scene():
     """当前场景名。识别失败返回空串。"""
@@ -75,7 +97,11 @@ def _scene():
         return ""
 
 
-def _press(key, ms=120):
+def _press(key, ms=120, log=None):
+    if not _guard(log=log):
+        if log:
+            log("  [清理] 用户仍在操作，放弃按 %s" % key)
+        return False
     import urllib.request
     try:
         body = json.dumps({"keys": [key], "ms": ms}).encode()
@@ -162,7 +188,7 @@ def recover_world(max_rounds=8, log=None, allow_home=True, settle_ms=600):
                 if log:
                     log("  [清理] 未知场景(识别=%s) -> 试 %s" % (sc or "None", key))
 
-        _press(key, PRESS_BACK)
+        _press(key, PRESS_BACK, log=log)
         _neutral()
         time.sleep(1.2)
 
@@ -181,7 +207,7 @@ def open_map_safe(log=None, tries=4):
         return False, "清理失败: " + why
 
     for i in range(tries):
-        _press("start", PRESS_START_SHORT)
+        _press("start", PRESS_START_SHORT, log=log)
         _neutral()
         for _ in range(14):
             time.sleep(0.25)
@@ -198,7 +224,7 @@ def open_map_safe(log=None, tries=4):
 def close_map_safe(log=None):
     """关地图。**必须用 b，back 无效**（实测）。"""
     if _scene() == SCENE_MAP:
-        _press("b", PRESS_BACK)
+        _press("b", PRESS_BACK, log=log)
         for _ in range(10):
             time.sleep(0.25)
             if _scene() != SCENE_MAP:
