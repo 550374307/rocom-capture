@@ -48,6 +48,7 @@ from ..common import battle as B
 from ..common import pad
 from ..nav import safety_client as S
 from ..nav import ride as R
+from ..nav import climb as CL
 
 # ── 本模块专属常量 ──────────────────────────────
 # 2026-12-08 修正: 原来 FORWARD_LY=28000 是「走路与跑步之间的中间档」，
@@ -203,6 +204,7 @@ def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
     stuck_rounds = 0
     stuck_pos = (cx0, cy0)
     _ck = 0          # 悬崖检查计数器
+    _stall_ck = 0    # 攀爬停滞检查计数器
     try:
         while time.time() < t_end:
             # 1) 战斗检测(赋值跳变, 只查抓包 0.015s)
@@ -217,6 +219,19 @@ def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
                 log("    [安全] %s" % safety_guard.reason)
                 interrupted = True
                 break
+
+            # 1c) 攀爬/卡死检测（2026-12-09）
+            #     这个游戏爬墙不发移动包，climbing 恒 False，
+            #     moveMode 停在攀爬前的值，坐标冻结。
+            #     可靠信号是「心跳活 + 位置包停」。
+            if _stall_ck % 3 == 0:
+                _ss = CL.stall_state(p)
+                if _ss["stalled"] and _ss["kind"] in ("climb", "climb_suspect", "airborne"):
+                    log("    [攀爬/卡死] %s" % "; ".join(_ss["evidence"]))
+                    CL.unclimb(log=log)
+                    interrupted = True
+                    break
+            _stall_ck += 1
 
             # 2) 到达检测
             p = position()
@@ -279,7 +294,9 @@ def move_to(tx, ty, stop_dist=1500.0, log=print, guard=None, ly=FORWARD_LY,
             _ly = ly
             if _need_turn and abs(need) > 35.0:
                 _ly = int(ly * 0.55)
-            pad.stick(lx=0, ly=_ly, ms=chunk_ms)
+            # hold=True: 结束不归零，让分块续期真正等价于「一直按住」。
+            # 2026-12-09 实测: False 时 254cm/s，True 时 416cm/s。
+            pad.stick(lx=0, ly=_ly, ms=chunk_ms, hold=True)
 
             # 4b) 卡住检测: 位移太小就侧向脱困(被墙/山卡住)
             pn = position()
