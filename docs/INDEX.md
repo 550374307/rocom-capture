@@ -11,6 +11,7 @@
 | ✅ **最新** | `SESSION_2026_12_09.md` | **2026-12-09 实测成果汇总**（飞行/落体伤害/魔力值/三维地形/惯性）|
 | ✅ **按键权威** | `GAME_KEYMAPPING.md` | **按键唯一权威文档**（392 行）：三层映射/证据等级/整套操作链/落体伤害 |
 | ⚠️ 原始记录 | `INPUT_SYSTEM.md` | IMC 层逆向原始记录；按键请用 `GAME_KEYMAPPING.md` |
+| [TRANSPORT.md](TRANSPORT.md) | **地图传送实测**：定位中位 4.1s / 成功 88%，含 NCC 解 S、并行平移、现场清理 | 传送能力与性能 |
 | ⚠️ 部分过时 | `AUTOMATION.md` | 手柄映射表缺长按（Y→X 等） |
 | ⚠️ 部分过时 | `WEGAME_PAD_MAPPING.md` | 基于 2026-11 旧快照，缺 ChordedPress+LB 与 turbo |
 | ✅ 有效 | 其余文档 | 见下方分类 |
