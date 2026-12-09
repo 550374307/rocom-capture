@@ -65,6 +65,9 @@
 | [eggs.md](eggs.md) | 精灵蛋与孵化（34KB） |
 | [NATURE_ONLINE.md](NATURE_ONLINE.md) | 性格固定增减表、六维口径、同世界玩家数据 |
 | [REVERSE_CROSSCHECK.md](REVERSE_CROSSCHECK.md) | **逆向对照工作法**：怎么用解包 Lua 校协议字段，省时间的关键 |
+| [ACTIVITY_LIB.md](ACTIVITY_LIB.md) | S1–S4 历史活动库（周期规律、大量出没、领地试炼、星光系列） |
+| [MECHANICS_LIB.md](MECHANICS_LIB.md) | 玩法机制库 41 章（战斗/排位/捕捉/炫彩/噩梦/印记/家园/骑乘/日常重置等） |
+| [WINDOWS.md](WINDOWS.md) | Windows 版构建与部署（交叉编译、Npcap 依赖、平台拆分） |
 | [THROW_STATS.md](THROW_STATS.md) | **投掷（丢球）统计**：抓哪些包、字段布局、频率算法、踩坑 |
 
 ---
