@@ -25,6 +25,17 @@ type petSweep struct {
 func (p *Pipeline) handlePet(m capture.Message, acc string) {
 	sc := p.st.For(acc)
 
+	// 大世界切出战精灵(0x18ba):请求体只带 gid，序号靠 team_team 的 slots 反查。
+	// 2026-12-09。用户要求「能判断当前选中的出战精灵是序号几」。
+	if m.Direction == gcp.C2S && m.Opcode == pet.OpSelectMainTeamPetReq {
+		if gid, ok := pet.ParseSelectMainTeamPet(m.AppBody); ok {
+			_ = sc.SetMainPetGid(gid)
+			mp := sc.MainPet()
+			p.srv.Hub().Broadcast("mainpet", acc, mp)
+		}
+		return
+	}
+
 	// 盒子布局:登录数据(0x0102)或盒子操作回包携带完整背包 PetBackpackInfo,
 	// 解出 gid->(盒子,格位) 全量快照存入 pet_box,读取宠物时 JOIN 注入位置。
 	if m.Direction == gcp.S2C && pet.CarriesTeam(m.Opcode) {

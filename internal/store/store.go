@@ -164,6 +164,11 @@ CREATE TABLE IF NOT EXISTS pet_medal (
   PRIMARY KEY(account, gid, medal_id)
 );
 
+-- 账号级简单状态(键值对)。用于「当前出战精灵」这类单值状态。
+CREATE TABLE IF NOT EXISTS account_state (
+  account TEXT NOT NULL, key TEXT NOT NULL, val TEXT,
+  PRIMARY KEY(account, key)
+);
 CREATE TABLE IF NOT EXISTS accounts (
   account TEXT PRIMARY KEY, name TEXT, updated_at INTEGER
 );

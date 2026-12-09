@@ -233,6 +233,7 @@ func (p *Pipeline) handle(m capture.Message) {
 	}
 	server.NoteOpcode(int32(m.Opcode), m.Direction == gcp.S2C)
 	p.DumpOp(m)
+	server.NotePacket(m)
 	// 登录回包:解析 user_id → 账号并登记 connID 映射(必须在下面归属 acc 之前)。
 	if m.Direction == gcp.S2C && m.Opcode == pet.OpLoginRsp {
 		p.registerLogin(m)

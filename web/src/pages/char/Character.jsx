@@ -170,6 +170,19 @@ function CharDetail({ st }) {
         )}
       </Card>
 
+      {/* 当前出战精灵：来自 0x18ba 切换请求。大世界按 up/down（数字1-6）切换，
+          协议只带 gid，序号由 /api/teams 的 slots 反查。 */}
+      {st.mainPet ? (
+        <Card title="出战精灵" extra={'队伍第 ' + (st.mainPet.slot >= 0 ? st.mainPet.slot + 1 : '?') + ' 只'}>
+          <KV k="GID" v={st.mainPet.gid} />
+          <KV k="槽位" v={st.mainPet.slot >= 0 ? 'slot[' + st.mainPet.slot + ']' : '不在队伍'} />
+          {st.mainPet.head ? (
+            <KV k="头像" v={<img className="char-mainpet-head" src={'/assets/' + st.mainPet.head}
+              alt="出战精灵头像" style={{ width: 40, height: 40, borderRadius: 8 }} />} />
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card title="战斗">
         <KV k="状态" v={<span className="char-inline"><Dot on={st.inBattle} />{st.inBattle ? '战斗中' : '空闲'}</span>} />
         {st.inBattle ? (

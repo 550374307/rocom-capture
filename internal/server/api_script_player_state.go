@@ -15,10 +15,12 @@ package server
 // 只读、无副作用、字段只增不改。
 
 import (
-	"strconv"
+	"github.com/whoisnian/rocom-capture/internal/store"
 	"math"
 	"net/http"
+	"strconv"
 )
+
 // battleOpenMaxAgeSec 是「库里未结束的战斗行」的有效期上限。
 // 超过这么久还没收到结算的,一律当残留行(异常断线留下的)处理,不当成当前战斗。
 //
@@ -26,7 +28,6 @@ import (
 // 而异常断线留下的残留行实测都在 49 分钟以上。故取 5 分钟:
 // 足够覆盖正常战斗与挂机,又能把全部残留行排除掉。
 const battleOpenMaxAgeSec = 5 * 60
-
 
 // scriptPlayerState 是 /api/script/player_state 的响应,也是
 // /api/script/characters 每一项的内嵌主体(见 api_script_characters.go)。
@@ -55,7 +56,7 @@ type scriptPlayerState struct {
 	U         float64 `json:"u"`
 	V         float64 `json:"v"`
 	Heading   float64 `json:"heading"`
-	CamYaw    float64 `json:"camYaw"` // 相机偏航(度), 3D 视角水平转向
+	CamYaw    float64 `json:"camYaw"`   // 相机偏航(度), 3D 视角水平转向
 	CamPitch  float64 `json:"camPitch"` // 相机俯仰(度), 抬头正低头负
 	AgeMs     int64   `json:"ageMs"`
 
@@ -74,24 +75,31 @@ type scriptPlayerState struct {
 	Spurting      bool    `json:"spurting"`
 	StaminaDrain  bool    `json:"staminaDrain"`
 
-	StaminaOK    bool    `json:"staminaOk"`
-	StaminaCur   int64   `json:"staminaCur"`
-	StaminaMax   int64   `json:"staminaMax"`
-	StaminaRatio float64 `json:"staminaRatio"`
-	StaminaLow   bool    `json:"staminaLow"`
-	StaminaCrit  bool    `json:"staminaCritical"`
+	// MainPet 当前大世界出战精灵(来自 0x18ba 切换请求), Slot 是队伍槽位下标；
+	// -1 表示不在队伍里(数据可能过期)。
+	MainPet      *store.MainPet `json:"mainPet,omitempty"`
+	StaminaOK    bool           `json:"staminaOk"`
+	StaminaCur   int64          `json:"staminaCur"`
+	StaminaMax   int64          `json:"staminaMax"`
+	StaminaRatio float64        `json:"staminaRatio"`
+	StaminaLow   bool           `json:"staminaLow"`
+	StaminaCrit  bool           `json:"staminaCritical"`
+	// StaminaStatus 是服务端的体力状态枚举(0x035f field4):
+	// 0=NONE 1=WAITING 2=RECOVERING 3=COSTING 4=FORBIDEN
+	// 只有 3(COSTING) 才需要监控体力 —— 静止/恢复时不消耗。
+	StaminaStatus int32 `json:"staminaStatus"`
 
 	// 当前选中的投掷物(球或精灵)。数据来自 0x0204 切球包 + 0x0200 投掷包。
-	SelectedBall      int32 `json:"selectedBall"`
-	SelectedBallCount int32 `json:"selectedBallCount"`
-	SelectedBallKind  int32 `json:"selectedBallKind"` // 1=球 2=精灵/其它
+	SelectedBall      int32  `json:"selectedBall"`
+	SelectedBallCount int32  `json:"selectedBallCount"`
+	SelectedBallKind  int32  `json:"selectedBallKind"` // 1=球 2=精灵/其它
 	SelectedBallName  string `json:"selectedBallName"`
-	InBattle    bool  `json:"inBattle"`
-	BattleID    int64 `json:"battleId"`
-	BattleCfg   int32 `json:"battleCfgId"`
-	BattleMode  int32 `json:"battleMode"`
-	BattleRound int32 `json:"battleRound"`
-	BattleChess bool  `json:"battleChess"`
+	InBattle          bool   `json:"inBattle"`
+	BattleID          int64  `json:"battleId"`
+	BattleCfg         int32  `json:"battleCfgId"`
+	BattleMode        int32  `json:"battleMode"`
+	BattleRound       int32  `json:"battleRound"`
+	BattleChess       bool   `json:"battleChess"`
 
 	NearbyThreats []scriptThreat `json:"nearbyThreats"`
 	// TerrainAhead 是前方地形风险(悬崖/水域/屏障), 由 ProbePath 计算。
@@ -223,6 +231,7 @@ func (s *Server) playerStateFor(acc string, tx, ty int32) (scriptPlayerState, bo
 
 	out := scriptPlayerState{
 		Account:       pos.Account,
+		MainPet:       mainPetOrNil(s, pos.Account),
 		HasPosition:   pos.HasPos,
 		SceneSource:   pos.SceneSource,
 		HasData:       hasData,
@@ -377,6 +386,7 @@ func (s *Server) playerStateFor(acc string, tx, ty int32) (scriptPlayerState, bo
 		out.StaminaRatio = ratio
 		out.StaminaLow = ratio < 0.25
 		out.StaminaCrit = ratio < 0.10
+		out.StaminaStatus = st.State
 	}
 
 	// 战斗状态:内存优先(毫秒级),内存没有就查库兜底。
@@ -491,8 +501,10 @@ func moveModeLabelEx(m int32, riding bool) string {
 
 // currentThrowSlot 返回当前选中的投掷物。
 // 返回 (kind, conf_id, name, count):
-//   kind: 1=球 2=精灵/其它 0=未知
-//   conf_id: 球=配置ID; 精灵=实例 gid
+//
+//	kind: 1=球 2=精灵/其它 0=未知
+//	conf_id: 球=配置ID; 精灵=实例 gid
+//
 // 权威依据: 最近一次投掷(0x0200)的 item_conf_id —— 0=精灵, >0=球。
 // selected_ball 表(0x0204 切包)提供类型码与剩余数量, 辅助显示。
 func (s *Server) currentThrowSlot(account string) (int32, int32, string, int32) {
@@ -589,4 +601,13 @@ func qTx(r *http.Request) int32 {
 func qTy(r *http.Request) int32 {
 	v, _ := strconv.ParseInt(r.URL.Query().Get("ty"), 10, 32)
 	return int32(v)
+}
+
+// mainPetOrNil 取当前出战精灵；无记录返回 nil（前端不必区分 0 与缺失）。
+func mainPetOrNil(s *Server, acc string) *store.MainPet {
+	mp := s.store.For(acc).MainPet()
+	if mp.Gid == 0 {
+		return nil
+	}
+	return &mp
 }

@@ -197,3 +197,11 @@ func (s *Server) handleEvolution(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, chain)
 }
+
+// handleMainPet 返回当前大世界出战精灵(gid + 队伍槽位)。
+//
+// 2026-12-09。数据来自 0x18ba ZoneSelectMainTeamPetReq，
+// 序号通过 /api/teams 的 slots 反查。
+func (s *Server) handleMainPet(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.store.For(s.acct(r)).MainPet())
+}
