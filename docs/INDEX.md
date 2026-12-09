@@ -68,6 +68,7 @@
 | [ACTIVITY_LIB.md](ACTIVITY_LIB.md) | S1–S4 历史活动库（周期规律、大量出没、领地试炼、星光系列） |
 | [MECHANICS_LIB.md](MECHANICS_LIB.md) | 玩法机制库 41 章（战斗/排位/捕捉/炫彩/噩梦/印记/家园/骑乘/日常重置等） |
 | [WINDOWS.md](WINDOWS.md) | Windows 版构建与部署（交叉编译、Npcap 依赖、平台拆分） |
+| [CROSSCHECK.md](CROSSCHECK.md) | **第三方攻略 vs 解包数据交叉验证报告**（5 项全部一致） |
 | [THROW_STATS.md](THROW_STATS.md) | **投掷（丢球）统计**：抓哪些包、字段布局、频率算法、踩坑 |
 
 ---
