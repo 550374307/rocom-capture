@@ -146,3 +146,8 @@ web/src/pages/char/Character.jsx         「出战精灵」卡片
 | 切换后 gid 不变 | 在互访状态 / 窗口失焦 / 战斗界面 | 逐个排查上面三条前置 |
 | `/api/debug/packet?op=0x18ba` 为 0 | 同上，或服务刚重启还没包 | 先查一次接口，再操作 |
 | slot=-1 但 gid 有值 | gid 不在 slots 里（换了队伍/数据过期）| 切一次精灵刷新 |
+
+## 十、相关
+
+· [PIT_ACCOUNT.md](PIT_ACCOUNT.md) —— `/api/mainpet` **不传 account 会返回别的账号**，
+  这是切精灵「按了不生效」的真实原因之一。
