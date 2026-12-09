@@ -1,0 +1,367 @@
+{
+ "version": 1,
+ "nodes": {
+  "ui:主页": {
+   "name": "主页",
+   "aliases": [],
+   "spec": "主页",
+   "evidence": "ui_assets_work/ui_specs/主页.json"
+  },
+  "ui:互动轮盘": {
+   "name": "互动轮盘",
+   "aliases": [],
+   "spec": "互动轮盘",
+   "evidence": "ui_assets_work/ui_specs/互动轮盘.json"
+  },
+  "ui:剧情对话-1": {
+   "name": "剧情对话-1",
+   "aliases": [],
+   "spec": "剧情对话-1",
+   "evidence": "ui_assets_work/ui_specs/剧情对话-1.json"
+  },
+  "ui:剧情对话": {
+   "name": "剧情对话",
+   "aliases": [],
+   "spec": "剧情对话",
+   "evidence": "ui_assets_work/ui_specs/剧情对话.json"
+  },
+  "ui:地图": {
+   "name": "地图",
+   "aliases": [],
+   "spec": "地图",
+   "evidence": "ui_assets_work/ui_specs/地图.json"
+  },
+  "ui:大世界": {
+   "name": "大世界",
+   "aliases": [],
+   "spec": "大世界",
+   "evidence": "ui_assets_work/ui_specs/大世界.json"
+  },
+  "ui:家具装修": {
+   "name": "家具装修",
+   "aliases": [],
+   "spec": "家具装修",
+   "evidence": "ui_assets_work/ui_specs/家具装修.json"
+  },
+  "ui:家园室内": {
+   "name": "家园室内",
+   "aliases": [],
+   "spec": "家园室内",
+   "evidence": "ui_assets_work/ui_specs/家园室内.json"
+  },
+  "ui:战斗": {
+   "name": "战斗",
+   "aliases": [],
+   "spec": "战斗",
+   "evidence": "ui_assets_work/ui_specs/战斗.json"
+  },
+  "ui:拍照": {
+   "name": "拍照",
+   "aliases": [],
+   "spec": "拍照",
+   "evidence": "ui_assets_work/ui_specs/拍照.json"
+  },
+  "ui:背包": {
+   "name": "背包",
+   "aliases": [],
+   "spec": "背包",
+   "evidence": "ui_assets_work/ui_specs/背包.json"
+  },
+  "ui:赛季手册": {
+   "name": "赛季手册",
+   "aliases": [],
+   "spec": "赛季手册",
+   "evidence": "ui_assets_work/ui_specs/赛季手册.json"
+  },
+  "ui:精灵": {
+   "name": "精灵",
+   "aliases": [],
+   "spec": null,
+   "evidence": "keybinding_resolved.json"
+  },
+  "ui:任务": {
+   "name": "任务",
+   "aliases": [],
+   "spec": null,
+   "evidence": "keybinding_resolved.json"
+  },
+  "ui:图鉴": {
+   "name": "图鉴",
+   "aliases": [],
+   "spec": null,
+   "evidence": "keybinding_resolved.json"
+  },
+  "ui:魔法师手册": {
+   "name": "魔法师手册",
+   "aliases": [],
+   "spec": null,
+   "evidence": "UMG_LobbyMainInner"
+  }
+ },
+ "edges": [
+  {
+   "from": "ui:大世界",
+   "to": "ui:主页",
+   "trigger": {
+    "kind": "key",
+    "key": "escape",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开菜单界面/退出"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:地图",
+   "trigger": {
+    "kind": "key",
+    "key": "m",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开地图界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:精灵",
+   "trigger": {
+    "kind": "key",
+    "key": "p",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开精灵界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:任务",
+   "trigger": {
+    "kind": "key",
+    "key": "j",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开任务界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:背包",
+   "trigger": {
+    "kind": "key",
+    "key": "b",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开背包界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:赛季手册",
+   "trigger": {
+    "kind": "key",
+    "key": "f1",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开赛季界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:图鉴",
+   "trigger": {
+    "kind": "key",
+    "key": "f4",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "打开图鉴界面"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:拍照",
+   "trigger": {
+    "kind": "key",
+    "key": "i",
+    "hold_ms": 120
+   },
+   "source": "reverse",
+   "confidence": 0.9,
+   "note": "进入拍照模式"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:主页",
+   "trigger": {
+    "kind": "key",
+    "key": "back",
+    "hold_ms": 150
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "2026-12-09 实测: 手柄 back -> 轮盘菜单"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:大世界",
+   "trigger": {
+    "kind": "key",
+    "key": "b",
+    "hold_ms": 150
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "2026-12-09 实测: b 关轮盘（back 无效）"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:任务",
+   "trigger": {
+    "kind": "click",
+    "elem": "任务",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_TaskIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:地图",
+   "trigger": {
+    "kind": "click",
+    "elem": "地图",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_MapIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:图鉴",
+   "trigger": {
+    "kind": "click",
+    "elem": "图鉴",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_HandbookIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:精灵",
+   "trigger": {
+    "kind": "click",
+    "elem": "精灵",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_PetIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:背包",
+   "trigger": {
+    "kind": "click",
+    "elem": "背包",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_BagIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:赛季手册",
+   "trigger": {
+    "kind": "click",
+    "elem": "S5赛季",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner_BattleIcon"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:魔法师手册",
+   "trigger": {
+    "kind": "click",
+    "elem": "魔法师手册",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "UMG_LobbyMainInner 手册入口"
+  },
+  {
+   "from": "ui:主页",
+   "to": "ui:大世界",
+   "trigger": {
+    "kind": "click",
+    "elem": "关闭",
+    "ui": "主页"
+   },
+   "source": "reverse",
+   "confidence": 0.6,
+   "note": "关闭圆钮"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:地图",
+   "trigger": {
+    "kind": "key",
+    "key": "start",
+    "hold_ms": 120
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "实测: 短按开地图"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:大世界",
+   "trigger": {
+    "kind": "key",
+    "key": "start",
+    "hold_ms": 700
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "实测: 长按不开界面（预期背包未生效）"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:大世界",
+   "trigger": {
+    "kind": "key",
+    "key": "y",
+    "hold_ms": 150
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "实测: 该键不改变界面（y=R 骑乘, x=F 交互）"
+  },
+  {
+   "from": "ui:大世界",
+   "to": "ui:大世界",
+   "trigger": {
+    "kind": "key",
+    "key": "x",
+    "hold_ms": 150
+   },
+   "source": "measured",
+   "confidence": 1.0,
+   "note": "实测: 该键不改变界面（y=R 骑乘, x=F 交互）"
+  }
+ ]
+}

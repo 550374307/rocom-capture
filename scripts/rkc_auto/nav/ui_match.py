@@ -61,6 +61,19 @@ import numpy as np
 # 素材根目录（Windows 本机）
 ASSET_ROOT = "F:/Portable/ui_assets_work"
 
+# 规格坐标 -> 本机截图的固定偏移（2026-12-09 实测）
+#
+# ui_assets_work 的源截图顶部比本机游戏窗口多约 39px（窗口标题栏），
+# 横向多约 3px。用 16 个元素全图匹配反推得出：
+#
+#   左侧竖排 9 个元素: dx 中位 +3, dy 恒定 -38~-40
+#   顶部资源条/关闭  : dy -38~-41
+#   右侧轮盘图标     : 偏移不规律（有呼吸动画，坐标本身在动）
+#
+# 所以只对静态元素用固定偏移；动态元素靠 pad_px 放宽搜索区。
+SPEC_DX = 3
+SPEC_DY = -39
+
 # 缓存
 _TPL = {}
 _SPEC = {}
@@ -121,23 +134,47 @@ def load_tpl(ui_name, elem_name):
     return _TPL[key]
 
 
-def best_match(shot_bgr, elem_name, ui_name="主页"):
-    """在截图里找某个元素。返回 {score, x, y, w, h} 或 None。"""
+def best_match(shot_bgr, elem_name, ui_name="主页", use_spec_box=True,
+               pad_px=45):
+    """在截图里找某个元素。返回 {score, x, y, w, h} 或 None。
+
+    use_spec_box: 用 ui_specs 里的 box 限定搜索区域。
+      · 全图匹配单次 270ms（1920x1080 上滑动窗口）
+      · 限定到 box+pad 后通常 <20ms，快 15 倍以上
+      · 这是「已知界面 + 已知元素位置」的场景，限定区域完全够用
+    """
     tpl = load_tpl(ui_name, elem_name)
     if tpl is None:
         return None
     bgr, m = tpl
+    h, w = bgr.shape[:2]
+
+    # 限定搜索区域
+    ox = oy = 0
+    region = shot_bgr
+    if use_spec_box:
+        spec = {e["name"]: e for e in load_spec(ui_name)}
+        e = spec.get(elem_name)
+        if e:
+            b = e["box"]
+            x0 = max(0, int(b[0]) + SPEC_DX - pad_px)
+            y0 = max(0, int(b[1]) + SPEC_DY - pad_px)
+            x1 = min(shot_bgr.shape[1], int(b[2]) + SPEC_DX + pad_px)
+            y1 = min(shot_bgr.shape[0], int(b[3]) + SPEC_DY + pad_px)
+            if x1 - x0 >= w and y1 - y0 >= h:
+                region = shot_bgr[y0:y1, x0:x1]
+                ox, oy = x0, y0
+
     try:
         if m is not None:
-            res = cv2.matchTemplate(shot_bgr, bgr, cv2.TM_CCOEFF_NORMED, mask=m)
+            res = cv2.matchTemplate(region, bgr, cv2.TM_CCOEFF_NORMED, mask=m)
         else:
-            res = cv2.matchTemplate(shot_bgr, bgr, cv2.TM_CCOEFF_NORMED)
+            res = cv2.matchTemplate(region, bgr, cv2.TM_CCOEFF_NORMED)
     except Exception:
         return None
     res = np.nan_to_num(res, nan=-1.0, posinf=-1.0, neginf=-1.0)
     _, mx, _, mr = cv2.minMaxLoc(res)
-    h, w = bgr.shape[:2]
-    return {"score": float(mx), "x": int(mr[0]), "y": int(mr[1]),
+    return {"score": float(mx), "x": int(mr[0]) + ox, "y": int(mr[1]) + oy,
             "w": int(w), "h": int(h)}
 
 
