@@ -21,6 +21,15 @@ type TypeChart struct {
 	Rst   map[string]int32 `json:"rst"` // 目标系别 id(字符串) → 克制类型
 }
 
+// nonBattleTypes 不是玩家可用的战斗系别, 统计/展示时应排除。
+//
+// 依据 TYPE_DICTIONARY: id1「无系别」、id7「岩系（废弃！）」、id21「空」、id90「Nonicon」。
+// 排除后正好 18 个真实系别, 与游戏内一致。
+var nonBattleTypes = map[uint32]bool{1: true, 7: true, 21: true, 90: true}
+
+// IsBattleType 判断某系别 id 是否为玩家可用的战斗系别。
+func IsBattleType(id uint32) bool { return !nonBattleTypes[id] }
+
 func loadTypeChart() map[uint32]TypeChart {
 	var raw map[string]TypeChart
 	if err := json.Unmarshal(typeChartRaw, &raw); err != nil {
@@ -29,9 +38,20 @@ func loadTypeChart() map[uint32]TypeChart {
 	}
 	out := make(map[uint32]TypeChart, len(raw))
 	for k, v := range raw {
-		if id, err := parseUint32(k); err == nil {
-			out[id] = v
+	if id, err := parseUint32(k); err == nil {
+		if !IsBattleType(id) {
+			continue // 跳过 4 个非系别项(无系别/岩系废弃/空/Nonicon)
 		}
+		// 同时剔除指向非系别的克制边, 保证表内只有真实系别之间的关系
+		if v.Rst != nil {
+			for tid := range v.Rst {
+				if t, e := parseUint32(tid); e == nil && !IsBattleType(t) {
+					delete(v.Rst, tid)
+				}
+			}
+		}
+		out[id] = v
+	}
 	}
 	return out
 }

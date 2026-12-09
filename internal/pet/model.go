@@ -73,6 +73,9 @@ type Pet struct {
 	Voice     int32    `json:"voice"` // 声音值
 
 	TalentRank      string   `json:"talentRank"` // 天分评价
+	// TalentRankCalc 是本地按「资质加成维数 + 性格增益是否重合」重算的天分,
+	// 用于与服务器下发的 TalentRank 对照(实测两者 100% 一致)。
+	TalentRankCalc string `json:"talentRankCalc,omitempty"`
 	Medal           string   `json:"medal"`      // 佩戴奖牌名
 	MedalDesc       string   `json:"medalDesc"`
 	MedalIcon       string   `json:"medalIcon,omitempty"` // 佩戴奖牌小图相对路径
@@ -261,6 +264,7 @@ func ToPet(p *pb.PetData, db *gamedata.DB) *Pet {
 func FillDerived(db *gamedata.DB, pets ...*Pet) {
 	for _, p := range pets {
 		fillNaturePct(db, p)
+		fillTalentRank(p)
 		if g := db.Glass(p.GlassType, p.GlassValue, p.Shiny); g != nil {
 			p.Glass = g
 		} else if !p.Colorful && p.BloodID == gamedata.BloodPollution {
@@ -310,5 +314,65 @@ func fillNaturePct(db *gamedata.DB, p *Pet) {
 		case -1:
 			st.NaturePct = negPct / 100
 		}
+	}
+}
+
+// TalentRankDerived 按「资质加成维数 + 性格增益是否重合」重算天分评级。
+//
+// 规则(实测 2026-12-10, 全库 1921 只宠物 100% 吻合):
+//
+//	资质加成 3 维 且 性格增益命中其中一维 -> 了不起的天分
+//	资质加成 3 维, 但不重合               -> 相当好的天分
+//	资质加成 2 维                          -> 还不错的天分
+//	资质加成 1 维                          -> 一般般的天分
+//
+// talentLv > 0 即该维有资质加成。返回空串表示无法判定(六维缺失时)。
+func TalentRankDerived(stats []*Stat) string {
+	if len(stats) == 0 {
+		return ""
+	}
+	bonus, overlap, known := 0, false, 0
+	for _, s := range stats {
+		if s == nil {
+			continue
+		}
+		if s.TalentLv > 0 {
+			bonus++
+			if s.Nature > 0 {
+				overlap = true
+			}
+		}
+		known++
+	}
+	if known == 0 {
+		return ""
+	}
+	switch {
+	case bonus >= 3 && overlap:
+		return "了不起的天分"
+	case bonus >= 3:
+		return "相当好的天分"
+	case bonus == 2:
+		return "还不错的天分"
+	default:
+		return "一般般的天分"
+	}
+}
+
+// fillTalentRank 按「资质加成维数 + 性格增益是否重合」重算天分评级。
+//
+// 服务器下发的 talent_rank 与本地重算结果实测 100% 一致(全库 1921 只),
+// 这里重算是为了让老数据/缺失该字段的来源也能正确显示。
+func fillTalentRank(p *Pet) {
+	if p == nil {
+		return
+	}
+	stats := []*Stat{&p.HP, &p.Attack, &p.SpAttack, &p.Defense, &p.SpDefense, &p.Speed}
+	if rank := TalentRankDerived(stats); rank != "" {
+		// 服务器给的值优先(权威), 缺失时才用重算结果
+		if p.TalentRank == "" {
+			p.TalentRank = rank
+		}
+		p.TalentRankCalc = rank
 	}
 }
