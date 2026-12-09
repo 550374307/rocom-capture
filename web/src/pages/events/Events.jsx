@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react'
-import { getEvents, getEventCount, clearEvents, subscribe } from '../../api'
+import { getEvents, getEventCount, clearEvents, subscribe, getNatures } from '../../api'
 import { useBattle } from '../../battle'
 import { AccountContext } from '../../context'
 import { useStoredState, useStoredFlag, useStoredJSON } from '../../hooks/useStoredState'
@@ -12,28 +12,58 @@ import { locTag, fmtTime, voiceHot, pctHot } from '../../utils/format'
 import { sanitizeRules, isHighlight, NOTABLE_BLOODS } from './highlight'
 import RulePanel from './RulePanel'
 
-// 性格对六维的影响是**固定**的(每种 +10% 一维 / -10% 另一维), 与个体无关。
-// 取自 NATURE_CONF.positive_effect/negative_effect(79-84), 已用 800 只宠物实测反推校验。
-// 前端内置一份, 免得多一次请求; 后端 GET /api/natures 提供同一份数据。
-const NATURE_GAIN = {
-  大胆: ['物攻', '物防'], 固执: ['物攻', '魔攻'], 调皮: ['物攻', '魔防'], 勇敢: ['物攻', '速度'],
-  逞强: ['物攻', '生命'], 稳重: ['物防', '物攻'], 天真: ['物防', '魔攻'], 懒散: ['物防', '魔防'],
-  悠闲: ['物防', '速度'], 坦率: ['物防', '生命'], 聪明: ['魔攻', '物攻'], 专注: ['魔攻', '物防'],
-  偏执: ['魔攻', '魔防'], 冷静: ['魔攻', '速度'], 理性: ['魔攻', '生命'], 警惕: ['魔防', '物攻'],
-  温顺: ['魔防', '物防'], 害羞: ['魔防', '魔攻'], 慎重: ['魔防', '速度'], 焦虑: ['魔防', '生命'],
-  胆小: ['速度', '物攻'], 急躁: ['速度', '物防'], 开朗: ['速度', '魔攻'], 莽撞: ['速度', '魔防'],
-  热情: ['速度', '生命'], 沉默: ['生命', '物攻'], 忧郁: ['生命', '物防'], 平和: ['生命', '魔攻'],
-  粗心: ['生命', '魔防'], 踏实: ['生命', '速度'],
+// useNatures 拉取并缓存性格表(全站共享一次请求)。
+//
+// 服务端 /api/natures 从 NATURE_CONF 生成, 比例字段以万分比返回,
+// 这里统一换算成百分数后缓存, 组件直接用。
+let _natureCache = null
+let _naturePromise = null
+
+function useNatures() {
+  const [map, setMap] = useState(_natureCache || {})
+  useEffect(() => {
+    if (_natureCache) return
+    if (!_naturePromise) {
+      _naturePromise = getNatures().then((d) => {
+        const m = {}
+        for (const n of d?.natures || []) {
+          m[n.name] = {
+            posName: n.posName || '?',
+            negName: n.negName || '?',
+            posP: (n.posP || 10),           // 已是百分数
+            negP: (n.negP || 10),
+            posGrow: (n.posGrow || 0),      // 每星追加的百分数
+          }
+        }
+        _natureCache = m
+        return m
+      }).catch(() => ({}))
+    }
+    _naturePromise.then((m) => setMap(m))
+  }, [])
+  return map
 }
 
-// NatureGain 渲染「性格 +10% / -10%」两个小标签; 查不到就不占位。
-function NatureGain({ name }) {
-  const g = NATURE_GAIN[name]
-  if (!g) return null
+// NatureGain 渲染「性格 +X% / -Y%」两个小标签。
+//
+// 数据从 /api/natures 动态获取(服务端从 NATURE_CONF 生成), 不再硬编码:
+//   - 比例是**万分比**, 除以 100 得到百分数
+//   - 增益随星级成长(posP + posGrow*星级), 减益恒为 -10%
+// 传入 stars 可显示该宠物实际星级的加成; 省略则按 0 星(基础值)显示。
+function NatureGain({ name, stars = 0 }) {
+  const map = useNatures()
+  const n = map[name]
+  if (!n) return null
+  const posPct = Math.round((n.posP + (n.posGrow || 0) * stars))
+  const negPct = Math.round(n.negP)
   return (
     <span className="ev-nat">
-      <span className="up" title={`${name}: ${g[0]} +10%`}>▲{g[0]}</span>
-      <span className="down" title={`${name}: ${g[1]} -10%`}>▼{g[1]}</span>
+      <span className="up" title={`${name}: ${n.posName} +${posPct}%${stars > 0 ? ` (${stars}星)` : ''}`}>
+        ▲{n.posName} +{posPct}%
+      </span>
+      <span className="down" title={`${name}: ${n.negName} -${negPct}%`}>
+        ▼{n.negName} -{negPct}%
+      </span>
     </span>
   )
 }
@@ -215,7 +245,7 @@ function BattleRow({ battle, account, rules, mode }) {
         </div>
         <div className="pet-sub">
           {p.nature || '未知'}
-          {p.nature ? <NatureGain name={p.nature} /> : null}
+          {p.nature ? <NatureGain name={p.nature} stars={p.natureStars || 0} /> : null}
           {p.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p.weightPct)}><StatRange value={p.weightKg} min={p.weightMin} max={p.weightMax} pct={p.weightPct} unit=" kg" stacked /></span>
@@ -247,7 +277,7 @@ function EventItem({ ev, seq, hl, onOpen }) {
         </div>
         <div className="pet-sub">
           {p?.nature}
-          {p?.nature ? <NatureGain name={p.nature} /> : null}
+          {p?.nature ? <NatureGain name={p.nature} stars={p.natureStars || 0} /> : null}
           {p?.speciality && p.speciality !== '无' ? ` · ${p.speciality}` : ''}
           {p?.talentRank ? ` · ${p.talentRank}` : ''}
           {' · W '}<span className={pctHot(p?.weightPct)}><StatRange value={p?.weightKg} min={p?.weightMin} max={p?.weightMax} pct={p?.weightPct} unit=" kg" stacked /></span>

@@ -257,3 +257,7 @@ export const postPatrolStation = (body) => postJSON('/api/script/patrol/station'
 // endPatrol 收尾批次。
 export const endPatrol = (runId, status = 'done') =>
   postJSON('/api/script/patrol/end', { runId, status })
+
+// getNatures 取全部性格及其固定增减(服务端从 NATURE_CONF 生成, 含成长字段)。
+// 返回 { natures: [{id,name,pos,neg,posName,negName,posP,negP,posGrow}], count }
+export const getNatures = () => getJSON('/api/natures')
