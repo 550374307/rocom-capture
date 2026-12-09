@@ -101,6 +101,25 @@ InputAction（IA_AbilitySlotOnPet / IA_CanelRideAbility …）
 | DPadDown | cycle_next | — |
 | DPadLeft | Q | — |
 | DPadRight | E | — |
+
+### 大世界 DpadUp/Down 的真实语义（2026-12-09 实测）
+
+`DPadUp` → WeGame「循环组 -」→ 上一只出战精灵
+`DPadDown` → WeGame「循环组 +」→ 下一只出战精灵
+长按 1s → 打开精灵编队界面
+
+实测序列（队伍 slots = [16946, 1, 64, 6, 627, 39167]）：
+```
+起点       gid=16946 slot=0
+down       gid=16946 slot=0   （首次按键可能被吞）
+down       gid=1     slot=1
+down       gid=64    slot=2
+up         gid=1     slot=1
+```
+
+**注意**：处于「互访」状态时该操作完全无效，0x18ba 不会发出。
+详见 [MAIN_PET.md](MAIN_PET.md)。
+
 | RB | V | — |
 | **LT** | — | **radial_menu**（8 项轮盘） |
 | **RT** | **LButton**（左键） | — |
