@@ -627,7 +627,7 @@ class TeleportFlow:
                 ok, det = True, "已在地图"
                 break
             self.win.focus()
-            Pad.press("start", 200)
+            Pad.press("start", 120)
             Pad.neutral()
             time.sleep(1.5 if attempt == 0 else 1.0)
             if self.in_map():

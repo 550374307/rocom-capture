@@ -477,7 +477,7 @@ def teleport_nearest(log=print, max_wait_s=30.0):
 
     log("开地图...")
     try:
-        pad.press("start", 320)
+        pad.press("start", 120)
     except Exception as e:
         return False, "按 start 失败: %s" % str(e)[:60]
     time.sleep(2.2)
@@ -493,7 +493,7 @@ def teleport_nearest(log=print, max_wait_s=30.0):
     if not _sc or _sc[0] != "地图":
         log("  地图没打开（scene=%r），再试一次" % (_sc and _sc[0]))
         try:
-            pad.press("start", 320)
+            pad.press("start", 120)
         except Exception:
             pass
         time.sleep(2.0)

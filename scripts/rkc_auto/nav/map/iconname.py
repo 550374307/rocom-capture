@@ -15,6 +15,8 @@ import numpy as np, cv2
 from scipy.optimize import linear_sum_assignment
 from .point_register import detect_icons, vote_register, refine_lsq, S_LIST
 
+# 底图（供玩家中心先验解 S 用；与 map_ops.RUNTIME 同源）
+RUNTIME_BASE = "D:/Portable/rkc_ctl/runtime/base_10003.png"
 TEMPLATE = "D:/Portable/rkc_ctl/runtime/wm/Interestplace_Campinglan_png.webp"
 
 
@@ -37,7 +39,7 @@ def detect_all(img_bgr, thr=0.075, verbose=False):
     return pts
 
 
-def match_names(pois, img_bgr, max_dist=26.0, verbose=False):
+def match_names(pois, img_bgr, max_dist=26.0, verbose=False, hint_uv=None):
     """把屏幕图标与 POI 名称配对。
 
     返回 dict: {
@@ -53,7 +55,35 @@ def match_names(pois, img_bgr, max_dist=26.0, verbose=False):
         return None
     a_uv = np.array([[q["u"], q["v"]] for q in pois], float)
     b_px = np.array([[p[0], p[1]] for p in pts], float)
-    res = vote_register(a_uv, b_px, s_list=S_LIST, min_peak=2)
+
+    # 有玩家中心先验时，不走投票枚举 S —— 直接用先验解 S。
+    # 2026-12-09: 实测 4 个图标时 vote_register 给出 S=4794（错），
+    # 而玩家中心 + 底图 NCC 给出 S=8234（对）。投票在点数少时会假峰。
+    if hint_uv is not None:
+        from .fast_locate import solve_S
+        try:
+            from .point_register import detect_icons as _di
+            import cv2 as _cv2
+            _g = _cv2.cvtColor(img_bgr, _cv2.COLOR_BGR2GRAY)
+            _base = _cv2.imread(RUNTIME_BASE, _cv2.IMREAD_GRAYSCALE) if RUNTIME_BASE else None
+            if _base is not None:
+                _S, _ncc, _c = solve_S(_g, hint_uv, _base, feat="edge")
+                if _S and _ncc >= 0.22:
+                    if verbose:
+                        print("      玩家中心先验: S=%.0f NCC=%.4f" % (_S, _ncc))
+                    uc, vc, inl = refine_lsq(a_uv, b_px, _S, hint_uv[0], hint_uv[1], tol_px=60.0)
+                    if inl >= 2:
+                        res = (inl, _S, uc, vc)
+                    else:
+                        res = (inl, _S, hint_uv[0], hint_uv[1])
+                else:
+                    res = vote_register(a_uv, b_px, s_list=S_LIST, min_peak=2)
+            else:
+                res = vote_register(a_uv, b_px, s_list=S_LIST, min_peak=2)
+        except Exception:
+            res = vote_register(a_uv, b_px, s_list=S_LIST, min_peak=2)
+    else:
+        res = vote_register(a_uv, b_px, s_list=S_LIST, min_peak=2)
     if not res:
         if verbose:
             print("      配准失败")

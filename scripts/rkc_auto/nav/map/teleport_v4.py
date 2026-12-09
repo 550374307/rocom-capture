@@ -112,9 +112,27 @@ class TeleportV4:
 		items.sort()
 		return items
 
+	def _in_battle(self):
+		"""当前是否在战斗界面。2026-12-09 加：
+
+		战斗时按 start 不会开地图（实测），必须先逃跑。
+		"""
+		try:
+			sc = Pad.scene(tries=1, timeout=4)
+			name = (sc or {}).get("scene") or ""
+			return "战斗" in name
+		except Exception:
+			return False
+
 	def ensure_map(self, tries=4):
 		if self.in_map():
 			return True, "已在地图"
+		# 开图前先回大世界（战斗/菜单/轮盘/对话等状态下 start 开不出地图）
+		# 2026-12-09: 之前 3/8 次「开图失败」都是角色停在非大世界状态。
+		from . import recover as _REC
+		_ok, _why = _REC.recover_world(max_rounds=5, log=self._log)
+		if not _ok:
+			self._log("回大世界失败: %s" % _why)
 		for i in range(tries):
 			self.f.win.focus()
 			if i >= 2:
@@ -122,12 +140,14 @@ class TeleportV4:
 				Pad.neutral()
 				time.sleep(0.8)
 			t0 = time.time()
-			Pad.press("start", 240)
+			Pad.press("start", 120)
 			Pad.neutral()
 			while (time.time() - t0) * 1000 < 2200:
 				if self.in_map():
 					return True, "第%d次 %dms" % (i + 1, int((time.time()-t0)*1000))
 				time.sleep(0.06)
+			if i < tries - 1:
+				_REC.recover_world(max_rounds=3, log=self._log)
 		return self.in_map(), "%d次未打开" % tries
 
 	def broaden_view(self, times=1):
@@ -182,7 +202,10 @@ class TeleportV4:
 
 		# 直接名字匹配（跳过缩到最小）
 		t0 = time.time()
-		mres = match_names(self.mana, self._frame(), verbose=False)
+		# 传玩家中心先验：刚打开地图时玩家在视野中心，
+		# 可让 match_names 跳过 20 档投票枚举（点数少时投票会假峰）。
+		_hint = (pre_u, pre_v) if (pre_u is not None and pre_v is not None) else None
+		mres = match_names(self.mana, self._frame(), verbose=False, hint_uv=_hint)
 		hit = None
 		if mres:
 			hit = find_target(mres, name=tgt.get("n"), u=tgt["u"], v=tgt["v"])
@@ -210,13 +233,41 @@ class TeleportV4:
 				except Exception as e:
 					self._log("缩小被拦截: %s" % str(e)[:60])
 					break
+			# 重试时不再用玩家中心先验（视野已移动），走投票''
 			mres = match_names(self.mana, self._frame(), verbose=False)
 			if mres:
 				hit = find_target(mres, name=tgt.get("n"), u=tgt["u"], v=tgt["v"])
 				self._log("第%d次调整: 检出%d %s" % (
 					wid + 1, mres["n_detected"], "命中" if hit else "未命中"))
+		# 目标被角色箭头遮挡时（刚开图，玩家坐在魔力之源上），
+		# 图标中心与角色图标重叠，模板匹配检不出。
+		# 处置: 把地图挪开一段，让目标脱离中心，再重新匹配。
 		if not hit:
-			return False, "目标不可见且调整无效"
+			_pu = pre_u if pre_u is not None else mres["uc"]
+			_pv = pre_v if pre_v is not None else mres["vc"]
+			_S = mres["S"]
+			_tx = 960 + (tgt["u"] - _pu) * _S if _S else 0
+			_ty = 540 + (tgt["v"] - _pv) * _S if _S else 0
+			_near_center = (abs(_tx - 960) < 90 and abs(_ty - 540) < 90) if _S else False
+			if _near_center:
+				self._log("目标在角色箭头下(%.0f,%.0f)偏%0.fpx，挪开视野" % (
+					_tx, _ty, ((_tx-960)**2+(_ty-540)**2)**0.5))
+				assert_in_map(f, "nudge", evidence="target_hidden")
+				# 只做横向挪动（拖拽可靠），幅度够让目标离开中心即可
+				f.win.focus()
+				Touch.drag(*f.win.to_screen(1000, 620),
+					*f.win.to_screen(760, 620),
+					hold_ms=150, steps=20, step_ms=10)
+				time.sleep(0.8)
+				mres2 = match_names(self.mana, self._frame(), verbose=False)
+				if mres2:
+					hit = find_target(mres2, name=tgt.get("n"), u=tgt["u"], v=tgt["v"])
+					if hit:
+						mres = mres2
+						self._step("nudge", True, "挪开后命中 (%.0f,%.0f)" % (
+							hit["px"], hit["py"]), 0)
+			if not hit:
+				return False, "目标不可见且调整无效"
 
 		tx, ty = hit["px"], hit["py"]
 		self._step("locate", True, "%s (%.0f,%.0f) 偏%.1fpx" % (
@@ -294,8 +345,26 @@ class TeleportV4:
 			if k2 is None:
 				closed = True
 				break
-		self._step("click_tp", closed, "按钮(%d,%d) %s" % (
-			bx, by, "面板已关" if closed else "面板仍在"), t0)
+		# 2026-12-09: 点一次没关面板很常见（按钮位置在动画中漂移）。
+		# 就地再点 2 次，比整轮 retry（10~20s）便宜得多。
+		_retry = 0
+		while not closed and _retry < 2:
+			_retry += 1
+			self._log("传送按钮未生效，就地重试 %d" % _retry)
+			time.sleep(0.5)
+			img2 = self._frame()
+			btns2 = self.bottom_buttons(img2)
+			if btns2:
+				# 用最新的按钮位置，优先取最靠右下的（传送按钮特征）
+				bx, by = max(btns2, key=lambda p: p[0] + p[1])
+			Touch.tap(*f.win.to_screen(bx, by), 70)
+			for _w in range(12):
+				time.sleep(0.25)
+				if not self.panel_state(self._frame())[0]:
+					closed = True
+					break
+		self._step("click_tp", closed, "按钮(%d,%d) %s (重试%d)" % (
+			bx, by, "面板已关" if closed else "面板仍在", _retry), t0)
 		if not closed:
 			return False, "点击传送后面板未关闭"
 

@@ -50,8 +50,14 @@ else:
 PAD = "http://127.0.0.1:8765"
 TOUCH = "http://127.0.0.1:8790"
 HERE = os.path.dirname(os.path.abspath(__file__))
-# runtime/ 在包的外部（rkc_ctl/runtime），不是包内
-RUNTIME = os.path.join(os.path.dirname(HERE), "runtime")
+# runtime/ 在仓库根（rkc_ctl/runtime），本文件位于
+# rkc_ctl/rkc_auto/nav/map/，所以向上 3 层才是 rkc_auto 的父目录。
+# 【2026-12-09 修】原来只上一层的 dirname(HERE) 落在 rkc_auto/nav/，
+# 导致 base_10003.png 找不到（指向 nav/map/runtime 或 nav/runtime）。
+_root = HERE
+for _ in range(3):
+    _root = os.path.dirname(_root)
+RUNTIME = os.path.join(_root, "runtime")
 if not os.path.isdir(RUNTIME):
     RUNTIME = os.path.join(HERE, "runtime")
 
@@ -367,7 +373,7 @@ class MapOps:
         if Pad.scene() == "地图":
             return True
         self.win.focus()
-        Pad.press("start", 200)
+        Pad.press("start", 120)
         Pad.neutral()
         time.sleep(wait)
         if Pad.scene() == "地图":
