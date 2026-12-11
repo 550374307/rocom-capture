@@ -1,0 +1,104 @@
+name: build
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # Android 只需要纯 Go 交叉编译, 不需要 NDK/SDK。
+  # 依据: 本项目零 cgo(gopacket/reassembly 与 layers 都是纯 Go),
+  #       livecap 的 android 实现只读 VpnService 的 tun fd。
+  android:
+    name: android/arm64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: true
+      # livecap 的 android 分支要能编过, 才说明抓包源没退化成 cgo
+      - name: Build livecap (android)
+        env:
+          CGO_ENABLED: '0'
+          GOOS: android
+          GOARCH: arm64
+        run: go build ./internal/livecap/
+      - name: Build all packages (android)
+        env:
+          CGO_ENABLED: '0'
+          GOOS: android
+          GOARCH: arm64
+        run: go build ./internal/... ./cmd/rocom-capture/
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocom-capture-android-arm64
+          path: rocom-capture
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Linux / Windows 保持原有产物形态, 与手工构建一致。
+  desktop:
+    name: ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            cgo: '1'
+          - goos: linux
+            goarch: arm64
+            cgo: '1'
+          - goos: windows
+            goarch: amd64
+            cgo: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: true
+      # linux 的 afpacket 需要 cgo; arm64 交叉编译装 gcc-aarch64-linux-gnu
+      - name: Install cross toolchain
+        if: matrix.goos == 'linux' && matrix.goarch == 'arm64'
+        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CC: ${{ matrix.goarch == 'arm64' && 'aarch64-linux-gnu-gcc' || 'gcc' }}
+        run: |
+          ext=""
+          [ "${{ matrix.goos }}" = "windows" ] && ext=".exe"
+          go build -trimpath -ldflags "-s -w" -o "rocom-capture-${{ matrix.goos }}-${{ matrix.goarch }}${ext}" ./cmd/rocom-capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rocom-capture-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: rocom-capture-${{ matrix.goos }}-${{ matrix.goarch }}*
+          retention-days: 7
+
+  # 仅在打 tag 时把产物附到 Release
+  release:
+    name: attach to release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*
+          fail_on_unmatched_files: false

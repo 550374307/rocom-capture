@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !android && !ios
 
 // Package livecap 在不支持的平台上只提供离线回放能力(-pcap),
 // 实时抓包(-iface)会明确报错而不是编译失败。

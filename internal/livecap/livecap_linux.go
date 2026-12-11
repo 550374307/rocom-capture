@@ -1,4 +1,4 @@
-//go:build linux
+//go:build linux && !android
 
 // Package livecap 是实时抓包源:在指定网卡上用 AF_PACKET(cgo,无需 libpcap)读包,
 // 交给 rocom-parse 的 capture.Engine 重组/解密。离线回放不经这里(Engine.RunOfflineFiles)。
