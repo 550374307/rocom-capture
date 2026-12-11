@@ -12,6 +12,7 @@
 | ✅ **行为模型** | [ROUTE_STYLE.md](ROUTE_STYLE.md) | **跑图操作偏好**：冲刺 2s/停 0.6s、转向 20° 小步修正、49% 覆盖率。用户实测 300s 提取 |
 | ✅ **跑图必读** | [ROUTE_MOVEMENT.md](ROUTE_MOVEMENT.md) | **跑图移动的正确入口**：用 `run_route` 不是 `move_to`（后者无威胁感知会反复卡住）|
 | ✅ **实操权威** | [RIDE_FACTS.md](RIDE_FACTS.md) | **坐骑实操数据**：纯飞行双击空格 / 深渊罗隐蓄力冲刺 / 迪莫是精灵视野。用户实测，优先级高于逆向数据 |
+| ✅ **实测权威** | [THROW_PET.md](THROW_PET.md) | **投掷精灵**：PetStatusFlag.THROW_IN_SCENE=1 判「已投出」/ selectedBallKind 映射 / ChargeStage 恒 0 / BALL_ACT 弹道 11.3m / 静止转向必须靠瞄准发包 + B 取消 |
 | ⚠️ **踩坑** | [PIT_KEYNAME.md](PIT_KEYNAME.md) | **键盘键名 vs 手柄键名**：发 `r` 直接被拒，所有召唤静默失败；手柄只有 `y`，靠按住时长区分乘骑/取消 |
 | ✅ 最新 | `AUDIT_PLAYBACK.md` | **移动状态/乘骑/手柄映射的权威来源**（2242 行） |
 | ✅ 最新 | `SCRIPT_API.md` | 20 个脚本接口全部覆盖（822 行） |
@@ -68,6 +69,7 @@
 | [ACTIVITY_LIB.md](ACTIVITY_LIB.md) | S1–S4 历史活动库（周期规律、大量出没、领地试炼、星光系列） |
 | [MECHANICS_LIB.md](MECHANICS_LIB.md) | 玩法机制库 41 章（战斗/排位/捕捉/炫彩/噩梦/印记/家园/骑乘/日常重置等） |
 | [WINDOWS.md](WINDOWS.md) | Windows 版构建与部署（交叉编译、Npcap 依赖、平台拆分） |
+| [ANDROID.md](ANDROID.md) | **Android 支持**：VpnService 抓包、build tag 陷阱、三平台 CI |
 | [CROSSCHECK.md](CROSSCHECK.md) | **第三方攻略 vs 解包数据交叉验证报告**（5 项全部一致） |
 | [THROW_STATS.md](THROW_STATS.md) | **投掷（丢球）统计**：抓哪些包、字段布局、频率算法、踩坑 |
 
